@@ -3691,7 +3691,7 @@ export async function styleSavedPiece(
   ])
   const composed = composeMemberVariants(taste, pool as any, itemId, STYLE_THIS_LOOKS + 2, undefined, lens, history, { ownedMode: 'blend', shuffle: opts.shuffle ?? 0 })
   if (!composed.length) return { looks: [], error: 'Nothing goes with this piece in your size right now' }
-  const judged = await judgeLooksForMember(admin, me.memberId, composed, 'unknown')
+  const judged = await judgeLooksForMember(admin, me.memberId, composed, 'none')
   const rank = (i: number) => (judged[i].check?.verdict === 'works' ? 0 : judged[i].check ? 1 : 2)
   const passing = composed.map((_, i) => i)
     .filter((i) => lookPasses(judged[i]))
@@ -3798,7 +3798,7 @@ export async function styleOwnedPiece(
 
     const composed = composeMemberVariants(taste, pool, itemId, STYLE_THIS_LOOKS + 2, occ, lens, history, { ownedMode: 'blend', shuffle: opts.shuffle ?? 0 })
     if (!composed.length) return { looks: [], error: 'Nothing goes with this piece in your size right now' }
-    const judged = await judgeLooksForMember(admin, me.memberId, composed, 'unknown')
+    const judged = await judgeLooksForMember(admin, me.memberId, composed, 'none')
     const rank = (i: number) => (judged[i].check?.verdict === 'works' ? 0 : judged[i].check ? 1 : 2)
     const passing = composed.map((_, i) => i)
       .filter((i) => lookPasses(judged[i]))

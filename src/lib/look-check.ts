@@ -158,12 +158,17 @@ export async function checkLook(
   try {
     const client = new Anthropic({ apiKey })
     const res = await client.beta.messages.create({
-      model: opts.model ?? 'claude-opus-5',
+      // The eye is a bounded rubric (clash / colour harmony / do these go
+      // together), not open reasoning — Sonnet at low effort judges it as well
+      // as Opus and several times faster, which is what keeps STYLE THIS under
+      // a few seconds. Override with LOOK_CHECK_MODEL on Vercel to roll back to
+      // 'claude-opus-5' with no deploy if a verdict ever looks off.
+      model: opts.model ?? process.env.LOOK_CHECK_MODEL ?? 'claude-sonnet-5-5',
       max_tokens: 16000,
       // A declined request re-runs server-side on Anthropic's recommended fallback.
       betas: ['server-side-fallback-2026-07-01'],
       ...({ fallbacks: 'default' } as Record<string, unknown>),
-      output_config: { format: { type: 'json_schema', schema: SCHEMA as any } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA as any } },
       messages: [{
         role: 'user',
         content: [

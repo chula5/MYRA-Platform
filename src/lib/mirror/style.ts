@@ -304,7 +304,7 @@ export async function styleExternalPiece(
       })),
     }
   }
-  const judged = await judgeLooksForMember(admin, member.member_id, composed, 'unknown')
+  const judged = await judgeLooksForMember(admin, member.member_id, composed, 'none')
   const rank = (i: number) => (judged[i].check?.verdict === 'works' ? 0 : judged[i].check ? 1 : 2)
   const survived = composed.map((_, i) => i)
     .filter((i) => lookPasses(judged[i]))

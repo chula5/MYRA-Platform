@@ -95,7 +95,7 @@ export async function outfitsFor(
   const composed = composeMemberLooks(taste, library as any, want + 2, occ, lens, history, { ownedMode: 'blend' })
   if (!composed.length) return { looks: [], occasionLabel: asked.label, error: 'Nothing in her size goes together for that right now' }
 
-  const judged = await judgeLooksForMember(admin, memberId, composed, 'unknown')
+  const judged = await judgeLooksForMember(admin, memberId, composed, 'none')
   const rank = (i: number) => (judged[i].check?.verdict === 'works' ? 0 : judged[i].check ? 1 : 2)
   const passing = composed.map((_, i) => i)
     .filter((i) => lookPasses(judged[i]))
@@ -154,7 +154,7 @@ export async function outfitsAroundPiece(memberId: string, query: string, opts: 
   const pool = (library as any[]).some((i) => i.item_id === hit.item_id) ? library : [...(library as any[]), hit]
   const composed = composeMemberVariants(taste, pool as any, hit.item_id, LOOKS + 2, undefined, lens, history, { ownedMode: 'blend' })
   if (!composed.length) return { piece: hit.product_name, looks: [], error: 'Nothing goes with it in her size right now' }
-  const judged = await judgeLooksForMember(admin, memberId, composed, 'unknown')
+  const judged = await judgeLooksForMember(admin, memberId, composed, 'none')
   const passing = composed.map((_, i) => i).filter((i) => lookPasses(judged[i]))
   if (!passing.length) return { piece: hit.product_name, looks: [], error: checkDidNotRun(judged) ? CHECK_DOWN_ERROR : 'Nothing with it passed the check right now' }
   const dims = new Map<string, any>((pool as any[]).map((i) => [i.item_id, i]))
