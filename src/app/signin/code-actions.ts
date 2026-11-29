@@ -1,5 +1,6 @@
 'use server'
 
+import { MEMBER_HOME } from '@/lib/member-home'
 // THE DOOR, EMAIL FIRST.
 //
 // A member types the email Chloe has for her. If it is on the list she is sent
@@ -150,7 +151,7 @@ export async function verifySignInCode(input: { email: string; code: string; nex
   // Where she was on her way to, if it is one of our own pages.
   const next = String(input?.next ?? '').trim()
   if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) return { ok: true, next }
-  return { ok: true, next: '/me' }
+  return { ok: true, next: MEMBER_HOME }
 }
 
 export type PasswordSet = { ok: true } | { ok: false; message: string }

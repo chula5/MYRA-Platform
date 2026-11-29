@@ -1,3 +1,4 @@
+import { MEMBER_HOME } from '@/lib/member-home'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase-server'
@@ -25,7 +26,7 @@ export default async function SignInPage({
   const { data: { user } } = await supabase.auth.getUser()
   if (user) {
     const isAdmin = user.id === process.env.ADMIN_USER_ID
-    if (isAdmin || (await resolveClientMember())) redirect(back ?? '/me')
+    if (isAdmin || (await resolveClientMember())) redirect(back ?? MEMBER_HOME)
     redirect('/')
   }
 

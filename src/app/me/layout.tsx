@@ -28,7 +28,7 @@ export default async function MeLayout({ children }: { children: React.ReactNode
   const asHer = isAdmin ? await resolveClientMember() : null
 
   return (
-    <div className="min-h-screen myra-pearl myra-safe-top-pad">
+    <div className="min-h-screen myra-app myra-safe-top-pad">
       <div className="myra-safe-top" aria-hidden />
       {asHer?.test && <HerViewBar name={asHer.name} />}
       <MeChrome />
@@ -36,7 +36,7 @@ export default async function MeLayout({ children }: { children: React.ReactNode
       {/* The rooms run edge to edge with -mx-6 sm:-ml-8 sm:-mr-10: out to the
           rail (250px wide, so 282 - 250 = 32px) and the right edge. Change
           this padding and those margins change with it. */}
-      <main className="w-full px-6 sm:pl-[282px] sm:pr-10 pt-10 pb-28 sm:pb-10">{children}</main>
+      <main className="w-full px-6 sm:pl-[282px] sm:pr-10 pt-4 sm:pt-6 pb-32 sm:pb-10">{children}</main>
       <MeTour />
       {/* The house of stylists, one button away on every page. */}
       <StylistChat />

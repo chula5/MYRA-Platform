@@ -1,5 +1,6 @@
 'use server'
 
+import { MEMBER_HOME } from '@/lib/member-home'
 import { redirect } from 'next/navigation'
 import { createServerClient, createAdminClient } from '@/lib/supabase-server'
 import { recordEarlyAccessLogin } from './activity'
@@ -36,7 +37,7 @@ export async function earlyAccessSignIn(formData: FormData) {
   if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) redirect(next)
   // Accepted members land in the private member area; anyone else is turned
   // away by the /me layout.
-  redirect('/me')
+  redirect(MEMBER_HOME)
 }
 
 // Public self-sign-up via the shareable invite link (/earlyaccess/join?key=…).
@@ -76,7 +77,7 @@ export async function earlyAccessSignUp(formData: FormData) {
   }
   if (data.user) await recordEarlyAccessLogin(data.user.id)
   await recordLandingEvent('account_signup')
-  redirect('/me')
+  redirect(MEMBER_HOME)
 }
 
 // Open, public sign-up (no invite key) — lets anyone create a login from the
@@ -115,7 +116,7 @@ export async function publicSignUp(formData: FormData) {
   // A sign-up from the middle of another flow (Mirror connect) returns there.
   const next = ((formData.get('next') as string) || '').trim()
   if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) redirect(next)
-  redirect('/me')
+  redirect(MEMBER_HOME)
 }
 
 export async function earlyAccessSignOut() {

@@ -1,5 +1,6 @@
 'use client'
 
+import { MEMBER_HOME } from '@/lib/member-home'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -42,7 +43,7 @@ export default function ResetPasswordPage() {
     const supabase = createClient()
     const { error } = await supabase.auth.updateUser({ password })
     if (error) { setErr('Could not update your password — the link may have expired'); setBusy(false); return }
-    router.push('/me')
+    router.push(MEMBER_HOME)
   }
 
   return (

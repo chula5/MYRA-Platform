@@ -27,7 +27,7 @@ import Hotspot from '@/components/hotspot/Hotspot'
 import ShopTheLookOverlay from '@/components/source-panel/ShopTheLookOverlay'
 import { getSavedItemIds, toggleSaveItem } from '@/app/edit/save-actions'
 import type { Item, Brand, ItemType } from '@/types/database'
-import { ArchiveCard } from '@/components/ArchiveCard'
+import { ArrowIcon, CloseIcon, PlusIcon, BackIcon } from '@/components/me/AppIcons'
 import OutfitDetailClient from '@/app/outfit/[id]/OutfitDetailClient'
 import WaysToWear from '@/components/me/WaysToWear'
 import { noticePieces } from '@/app/me/ways/actions'
@@ -45,19 +45,22 @@ import { useScrollTo } from '@/lib/smooth-scroll'
 import { journeySignal } from '@/lib/journey'
 
 // The feed's section heading pair, so her page reads at the feed's scale.
-function SectionHead({ label, note, heart = false }: { label: string; note?: string; heart?: boolean }) {
+function SectionHead({ label, note, heart = false, onSeeAll }: { label: string; note?: string; heart?: boolean; onSeeAll?: () => void }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 flex-wrap mb-5">
-      <p className="myra-section-label inline-flex items-center gap-2">
-        {heart && <span className="text-[#C8302A]" aria-hidden>♥</span>}
-        {label.toUpperCase()}
-      </p>
-      {note && <p className="myra-section-note">{note.toUpperCase()}</p>}
+    <div className="flex items-end justify-between gap-4 mb-4">
+      <div className="min-w-0">
+        <h2 className="app-h2 inline-flex items-center gap-2">
+          {heart && <span className="text-[#0B0C0E]" aria-hidden>♥</span>}
+          {label}
+        </h2>
+        {note && <p className="app-sub mt-1">{note}</p>}
+      </div>
+      {onSeeAll && <button type="button" onClick={onSeeAll} className="app-link shrink-0 mb-1">See all</button>}
     </div>
   )
 }
 
-const LOOK_GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[6px]'
+const LOOK_GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
 
 const REASONS = [
   { id: 'not_my_style', label: 'Not my style' },
@@ -94,7 +97,7 @@ const SHELVES: Record<ShelfKey, { label: string; note: (n: number) => string }> 
 /** Where a link put her: one look open, or one shelf (an email's, narrowed to one piece). */
 export interface LooksLanding { look?: string; emailed?: string; piece?: string; shelf?: ShelfKey; saved?: boolean }
 
-const ACTION = 'pointer-events-auto text-[11px] sm:text-[clamp(15px,1.05vw,32px)] tracking-[0.1em] uppercase font-light myra-action'
+const ACTION = 'pointer-events-auto rounded-full bg-white/85 backdrop-blur text-[#0B0C0E] text-[14px] sm:text-[16px] font-semibold px-3.5 py-2 shadow-[0_4px_14px_-6px_rgba(0,0,0,0.35)] hover:bg-white'
 
 export default function MyLooksClient({ view, readOnly = false, initialQuery = '', landing }: { view: ClientView; readOnly?: boolean; initialQuery?: string; landing?: LooksLanding }) {
   const [query, setQuery] = useState(initialQuery)
@@ -355,16 +358,19 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
   return (
     // Full width of the screen (design principle): breaks out of whatever
     // column holds it, on the set-wall grey texture the feed stands on.
-    <div className={`myra-pearl relative -mx-6 sm:-ml-8 sm:-mr-10 min-h-screen ${readOnly ? '' : '-my-10'}`}>
+    <div className="relative -mx-6 sm:-ml-8 sm:-mr-10 min-h-screen">
       {openLook && (() => {
         const idx = browsable.findIndex((l) => l.look_id === openLook.look_id)
         const close = () => { setOpenLook(null); setOpenItem(null); setOpenMode(null); setTrail([]) }
         const back = () => { const prev = trail[trail.length - 1]; if (!prev) { close(); return } setTrail(trail.slice(0, -1)); setOpenMode(null); setOpenItem(null); setOpenLook(prev) }
         const goTo = (id: string, mode?: 'similar' | 'explore') => { const next = browsable.find((l) => l.look_id === id); if (!next) return; noteViewed(id); setTrail([...trail, openLook]); setOpenMode(mode ?? null); setOpenItem(null); setOpenLook(next) }
-        return (
-          // Stops above the phone's tab bar, so every room is still a tap away from a look.
-          <div ref={overlayRef} data-lenis-prevent className="fixed inset-x-0 top-0 bottom-[calc(68px+env(safe-area-inset-bottom))] sm:bottom-0 z-[120] overflow-y-auto myra-pearl pt-[env(safe-area-inset-top,0px)]">
-            <div style={{ zoom }}>
+        return (<>
+          {/* The tab bar floats: fill the room around it (beneath the bar), so the page behind never shows. */}
+          <div aria-hidden className="sm:hidden fixed inset-x-0 bottom-0 h-[calc(68px+env(safe-area-inset-bottom))] z-[39] myra-app" />
+          {/* Stops above the phone's tab bar, so every room is still a tap away from a look.
+              The look itself is drawn full screen for a phone (LookHero), so no zoom. */}
+          <div ref={overlayRef} data-lenis-prevent className="fixed inset-x-0 top-0 bottom-[calc(68px+env(safe-area-inset-bottom))] sm:bottom-0 z-[120] overflow-y-auto myra-app pt-[env(safe-area-inset-top,0px)]">
+            <div>
               <OutfitDetailClient
                 key={`${openLook.look_id}-${openMode ?? ''}-${openItem ?? ''}`}
                 mode={openMode ?? undefined}
@@ -385,11 +391,37 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                   hasNext: idx >= 0 && idx < browsable.length - 1,
                   prevImage: browsable[idx - 1]?.image_url ?? null,
                   nextImage: browsable[idx + 1]?.image_url ?? null,
+                  look: {
+                    title: openLook.occasion_label,
+                    index: idx + 1,
+                    total: browsable.length,
+                    pieces: openLook.items,
+                    verdict: openLook.response,
+                    readOnly,
+                    reasons: REASONS,
+                    onVerdict: async (v, picked, words) => {
+                      const labels = picked.map((id) => REASONS.find((r) => r.id === id)?.label ?? id)
+                      const note = picked.length > 1 ? `${labels.join(' · ')}${words.trim() ? ` — ${words.trim()}` : ''}` : words
+                      const r = await reactToLook(openLook.look_id, v, picked[0] ?? null, note)
+                      if (!r.error) router.refresh()
+                      return r
+                    },
+                    share: (
+                      <ShareWithFriend
+                        variant="icon"
+                        className="app-circle"
+                        attachment={{
+                          kind: 'look', look_id: openLook.look_id, image_url: openLook.image_url, occasion_label: openLook.occasion_label,
+                          items: openLook.items.map((it) => ({ brand: it.brand, product_name: it.product_name, image_url: it.image_url, url: it.url, price_gbp: it.price_gbp, item_id: it.item_id })),
+                        }}
+                      />
+                    ),
+                  },
                 }}
               />
             </div>
           </div>
-        )
+        </>)
       })()}
       {styling && (
         <StyleOutfit
@@ -414,122 +446,133 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
       <div className="w-full px-6 sm:px-10 pb-16 flex flex-col">
         {/* The mirror — the original home page's opening: it arrives huge and
             docks above the headline, with the search and occasions beneath. */}
-        <div className="mb-14 -mx-6 sm:-mx-10 px-2 sm:px-10">
-          <ArchiveCard
-            className="w-full"
-            // The mirror wiggles in, then settles near the top — no scrolling
-            // to reach the question (Chloe, 2026-09-15).
-            intro="settle"
-            heading={
-              <div className="text-center">
-                <h1 className="text-[clamp(30px,5vw,86px)] tracking-[0.045em] text-[#4A4E57] leading-[1.05]">
-                  WHAT ARE YOU DRESSING FOR?
-                </h1>
-                <p className="myra-section-note mt-4">{`STYLED FOR ${(view.name.split(' ')[0] || '').toUpperCase()}`}</p>
-              </div>
-            }
-          >
-            {/* The label sits above so the field runs the full width (Chloe, 2026-11-15). */}
-            <div className="w-full flex flex-col items-stretch gap-3 mb-5 md:mb-7" data-tour="looks-search">
-              <span className="myra-field text-center text-[#55524C]">SEARCH A LOOK</span>
-              <div className="w-full min-w-0 rounded-full bg-white/70 border border-[rgba(43,43,43,0.15)] flex items-center">
-                <input
-                  value={query}
-                  onChange={(e) => { setQuery(e.target.value); setOccasion(null); setRelated(null); setShelf(null) }}
-                  placeholder="TROUSERS FOR DINNER"
-                  className="myra-field flex-1 min-w-0 bg-transparent border-0 px-4 md:px-6 py-3.5 md:py-4 placeholder:text-[#6E6B65] focus:outline-none"
-                />
-                {query && (
-                  <button onClick={() => setQuery('')} className="myra-field px-4 md:px-5 self-stretch border-l border-[#2B2B2B]">CLEAR</button>
-                )}
-              </div>
+        {/* LOOKS — where she lands (redesign 2026-11-29): the question, her
+            search, a picture in, then her occasions as a sideways row. */}
+        <div className="pt-2 sm:pt-4 mb-10 sm:mb-14">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="app-kicker">{readOnly ? `Testing as ${view.name.split(' ')[0] || 'her'}` : `Styled for ${view.name.split(' ')[0] || 'you'}`}</p>
+              <h1 className="app-h1 mt-3 max-w-[14ch]">What are you dressing for?</h1>
             </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/myra-mirror-transparent.png" alt="" aria-hidden className="myra-mirror-wiggle shrink-0 h-[92px] sm:h-[150px] w-auto -mt-1" />
+          </div>
 
-            {/* ASK MYRA — right under the search, where she will see it. In the
-                admin mirror it runs as a test for this member. */}
-            {/* Full width, not a column: the test results lay six pieces per
-                look across the screen and need the room. */}
-            <div className="w-full mb-8 md:mb-10">
-              {asking ? (
-                <AskPanel
-                  onDone={() => setAsking(false)}
-                  testMemberId={readOnly ? view.memberId ?? undefined : undefined}
-                  firstName={view.name.split(' ')[0] || 'her'}
-                  occasionIds={view.occasions}
-                />
-              ) : (
-                // Two doors side by side: an occasion in words, or a picture of
-                // a look she loves (lib/member-inspiration).
-                <div className="grid grid-cols-2 gap-2 md:gap-3 w-full max-w-[480px] mx-auto">
+          <div className="mt-6 sm:mt-8 flex items-center gap-3 max-w-[880px]" data-tour="looks-search">
+            <form
+              className="app-search flex-1 min-w-0"
+              onSubmit={(e) => { e.preventDefault(); if (!query.trim()) setAsking(true) }}
+            >
+              <input
+                value={query}
+                onChange={(e) => { setQuery(e.target.value); setOccasion(null); setRelated(null); setShelf(null) }}
+                placeholder="Search or create a look"
+                aria-label="Search your looks, or create a new one"
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery('')} aria-label="Clear" className="w-9 h-9 rounded-full flex items-center justify-center text-[#6B6F76] hover:text-[#0B0C0E]">
+                  <CloseIcon className="w-[18px] h-[18px]" />
+                </button>
+              )}
+              <button type="submit" className="app-search-go" aria-label={query.trim() ? 'Search' : 'Create a new look'}>
+                <ArrowIcon />
+              </button>
+            </form>
+            <InspirationToOutfit
+              circle
+              testMemberId={readOnly ? view.memberId ?? undefined : undefined}
+              firstName={view.name.split(' ')[0] || 'her'}
+              onLanded={(deliveryId) => { setRelated(null); setQuery(''); setOccasion(null); setShelf({ key: 'inspiration', deliveryId }) }}
+            />
+          </div>
+
+          {/* What she has asked for and not yet received: the occasion and
+              nothing else. The looks arrive once MYRA has checked them. */}
+          {!asking && pendingAsks.length > 0 && (
+            <div className="mt-5 flex flex-wrap gap-2">
+              {pendingAsks.map((a, i) => (
+                <div key={i} className="app-chip !gap-3">
+                  <span className="relative flex h-2.5 w-2.5" aria-hidden>
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0B0C0E] opacity-30" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#0B0C0E]" />
+                  </span>
+                  <span className="text-[#6B6F76]">On its way</span>
+                  <span>{a.occasion_label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* ASK MYRA — the brief, opened from the search's arrow or NEW LOOK. */}
+          {asking && (
+            <div className="w-full mt-8">
+              <AskPanel
+                onDone={() => setAsking(false)}
+                testMemberId={readOnly ? view.memberId ?? undefined : undefined}
+                firstName={view.name.split(' ')[0] || 'her'}
+                occasionIds={view.occasions}
+              />
+            </div>
+          )}
+
+          {/* OCCASIONS — each through one of her own looks, name over the foot
+              of the picture. NEW LOOK leads the row. */}
+          {!related && !searched && !occasion && !shelf && !asking && (
+            <section className="mt-10 sm:mt-14">
+              <h2 className="app-h2">Occasions</h2>
+              <p className="app-sub mt-1">Tap one for your looks, or ask for a new one</p>
+              <div className="app-row mt-4 -mx-6 px-6 sm:-mx-10 sm:px-10 pb-2" data-lenis-prevent>
+                <button
+                  type="button"
+                  onClick={() => setAsking(true)}
+                  className="app-card shrink-0 w-[150px] sm:w-[230px] aspect-[3/4.1] p-4 sm:p-5 flex flex-col justify-between text-left"
+                >
+                  <span className="w-11 h-11 rounded-full bg-[#0B0C0E] text-white flex items-center justify-center"><PlusIcon className="w-5 h-5" /></span>
+                  <span>
+                    <span className="block text-[18px] sm:text-[22px] font-bold tracking-[-0.02em] leading-tight">{readOnly ? 'New look (test)' : 'New look'}</span>
+                    <span className="block mt-1 text-[15px] text-[#5B5F66] leading-snug">Tell Myra the occasion</span>
+                  </span>
+                </button>
+                {occasions.map(([label, looks]) => {
+                  // The occasion through her first look that has a shoot; else its lead piece.
+                  const cover = looks.find((l) => l.image_url)?.image_url ?? null
+                  const piece = cover ? null : looks.flatMap((l) => l.items).find((i) => i.image_url)?.image_url ?? null
+                  return (
                   <button
-                    onClick={() => setAsking(true)}
-                    className="w-full h-full border border-[#2B2B2B] bg-[rgba(255,255,255,0.18)] px-4 md:px-6 py-4 myra-field tracking-[0.14em] text-[#2B2B2B] hover:bg-[#2B2B2B] hover:text-white transition-colors rounded-full"
+                    key={label}
+                    type="button"
+                    onClick={() => setOccasion(label)}
+                    className="group app-photo relative shrink-0 w-[150px] sm:w-[230px] aspect-[3/4.1]"
                   >
-                    {readOnly ? `NEW LOOKS — TEST AS ${(view.name.split(' ')[0] || 'HER').toUpperCase()}` : 'NEW LOOKS'}
+                    {cover ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={cover} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+                    ) : piece ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={piece} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-contain p-5 bg-white" />
+                    ) : null}
+                    <span className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/55 to-transparent" aria-hidden />
+                    <span className="absolute left-3.5 right-3 bottom-3 text-left text-white text-[17px] sm:text-[21px] font-bold tracking-[-0.01em] leading-[1.15]">
+                      {label}
+                      <span className="block text-[14px] font-medium text-white/80 mt-0.5">{looks.length} look{looks.length === 1 ? '' : 's'}</span>
+                    </span>
                   </button>
-                  <InspirationToOutfit
-                    testMemberId={readOnly ? view.memberId ?? undefined : undefined}
-                    firstName={view.name.split(' ')[0] || 'her'}
-                    onLanded={(deliveryId) => { setRelated(null); setQuery(''); setOccasion(null); setShelf({ key: 'inspiration', deliveryId }) }}
-                  />
-                </div>
-              )}
-              {/* What she has asked for and not yet received: one small card each,
-                  the occasion and nothing else. The looks arrive once MYRA has checked them. */}
-              {!asking && pendingAsks.length > 0 && (
-                <div className="mt-5 flex flex-wrap justify-center gap-[6px]">
-                  {pendingAsks.map((a, i) => (
-                    <div key={i} className="flex items-center gap-3 rounded-[14px] bg-[rgba(255,255,255,0.6)] px-4 py-3">
-                      <span className="relative flex h-2.5 w-2.5" aria-hidden>
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#2B2B2B] opacity-30" />
-                        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#2B2B2B]" />
-                      </span>
-                      <span className="text-[13px] tracking-[0.18em] text-[#7C838B]">ON ITS WAY</span>
-                      <span className="rounded-full border border-[#2B2B2B] px-3 py-1 text-[13px] tracking-[0.12em] text-[#2B2B2B]">{a.occasion_label.toUpperCase()}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                  )
+                })}
+              </div>
+            </section>
+          )}
 
-            {/* YOUR INSPIRATION — every picture she dropped in, right under the
-                door she used (Chloe, 2026-11-15: "I cannot find where the
-                outfits it made are… maybe an inspo>outfit image category"). */}
-            {!related && !searched && !occasion && !shelf && !asking && (view.inspirations?.length ?? 0) > 0 && (
+          {/* YOUR INSPIRATION — every picture she dropped in. */}
+          {!related && !searched && !occasion && !shelf && !asking && (view.inspirations?.length ?? 0) > 0 && (
+            <div className="mt-10 sm:mt-14">
               <InspirationRow
                 pictures={view.inspirations!}
                 onOpen={(deliveryId) => { setShelf({ key: 'inspiration', deliveryId }) }}
+                onSeeAll={() => setShelf({ key: 'inspiration' })}
               />
-            )}
-
-            {/* Occasion grid — the feed's 3-across contact grid, each occasion
-                through one of her own looks, name in white at the centre. */}
-            {!related && !searched && !occasion && !shelf && occasions.length > 0 && (
-              <div className="grid grid-cols-3 gap-[6px]">
-                {occasions.slice(0, 6).map(([label, looks]) => (
-                  <button
-                    key={label}
-                    onClick={() => setOccasion(label)}
-                    className="group relative w-full aspect-[3/4] overflow-hidden bg-[#E4E2DD] rounded-[14px]"
-                  >
-                    {looks[0]?.image_url && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={looks[0].image_url}
-                        alt=""
-                        loading="lazy"
-                        className="absolute inset-0 w-full h-full object-cover transition-opacity duration-500 group-hover:opacity-85"
-                      />
-                    )}
-                    <span className="absolute inset-0 bg-[rgba(0,0,0,0.18)]" aria-hidden />
-                    <span className="absolute inset-0 flex items-center justify-center px-3 md:px-6 text-center text-white text-[19px] md:text-[34px] tracking-[0.14em] leading-[1.2] drop-shadow-[0_1px_8px_rgba(0,0,0,0.5)]">
-                      {label.toUpperCase()}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </ArchiveCard>
+            </div>
+          )}
         </div>
 
         {/* ── Similar Looks / Explore Styles / Style Item ──────────────────── */}
@@ -676,7 +719,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
  * far MYRA has got. A picture still styling shows STYLING… and the page
  * re-reads every 10 seconds until it lands, so leaving the sheet never loses it.
  */
-function InspirationRow({ pictures, onOpen }: { pictures: ClientInspiration[]; onOpen: (deliveryId: string) => void }) {
+function InspirationRow({ pictures, onOpen, onSeeAll }: { pictures: ClientInspiration[]; onOpen: (deliveryId: string) => void; onSeeAll?: () => void }) {
   const router = useRouter()
   const styling = pictures.some((p) => p.status === 'queued' || p.status === 'running')
   useEffect(() => {
@@ -685,25 +728,25 @@ function InspirationRow({ pictures, onOpen }: { pictures: ClientInspiration[]; o
     return () => clearInterval(t)
   }, [styling, router])
   return (
-    <section className="mb-12 md:mb-16">
-      <SectionHead label="Your inspiration" note="Pictures you dropped in · tap one for its outfits" />
-      <div className="flex gap-[6px] overflow-x-auto pb-2 -mx-1 px-1" data-lenis-prevent>
+    <section>
+      <SectionHead label="Your inspiration" note="Pictures you dropped in · tap for their outfits" onSeeAll={onSeeAll} />
+      <div className="app-row -mx-6 px-6 sm:-mx-10 sm:px-10 pb-2" data-lenis-prevent>
         {pictures.map((p) => {
           const working = p.status === 'queued' || p.status === 'running'
           const ready = p.status === 'done' && !!p.delivery_id && p.looks_count > 0
-          const line = working ? 'STYLING…'
-            : ready ? `${p.looks_count} OUTFIT${p.looks_count === 1 ? '' : 'S'}`
-            : 'NONE KEPT'
+          const line = working ? 'Styling…'
+            : ready ? `${p.looks_count} outfit${p.looks_count === 1 ? '' : 's'}`
+            : 'None kept'
           return (
             <button
               key={p.id}
               type="button"
               disabled={!ready}
               onClick={() => ready && onOpen(p.delivery_id!)}
-              className="shrink-0 w-[140px] md:w-[190px] text-left disabled:cursor-default"
+              className="shrink-0 w-[132px] md:w-[190px] text-left disabled:cursor-default"
               title={p.title}
             >
-              <span className="relative block w-full aspect-[3/4] overflow-hidden rounded-[14px] bg-[#E4E2DD]">
+              <span className="app-photo relative block w-full aspect-[3/4]">
                 {p.image_url && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={p.image_url} alt="" loading="lazy" className={`absolute inset-0 w-full h-full object-cover ${ready || working ? '' : 'opacity-50'}`} />
@@ -715,8 +758,8 @@ function InspirationRow({ pictures, onOpen }: { pictures: ClientInspiration[]; o
                   </span>
                 )}
               </span>
-              <span className="block mt-2 text-[15px] md:text-[17px] tracking-[0.12em] text-[#2B2B2B]">{line}</span>
-              <span className="block text-[15px] md:text-[17px] tracking-[0.04em] text-[#7C838B] truncate">{p.title}</span>
+              <span className="block mt-2 text-[15px] md:text-[17px] font-semibold text-[#0B0C0E]">{line}</span>
+              <span className="block text-[15px] md:text-[17px] text-[#6B6F76] truncate">{p.title}</span>
             </button>
           )
         })}
@@ -737,15 +780,10 @@ function Shelf({ shelfKey, looks, cardProps, onSeeAll, heart = false }: {
   const { label, note } = SHELVES[shelfKey]
   return (
     <section className="mb-16">
-      <SectionHead label={label} note={note(looks.length)} heart={heart} />
+      <SectionHead label={label} note={note(looks.length)} heart={heart} onSeeAll={looks.length > SHELF_AT_REST ? onSeeAll : undefined} />
       <div className={LOOK_GRID}>
         {looks.slice(0, SHELF_AT_REST).map((l) => <LookCard key={l.look_id} {...(cardProps(l) as any)} />)}
       </div>
-      {looks.length > SHELF_AT_REST && (
-        <div className="mt-6 flex justify-center">
-          <button onClick={onSeeAll} className="myra-field underline underline-offset-[6px]">{`SEE ALL ${looks.length}`}</button>
-        </div>
-      )}
     </section>
   )
 }
@@ -762,15 +800,15 @@ function Results({
 }) {
   return (
     <section>
-      <div className="flex items-end justify-between gap-6 mb-6">
-        <div>
-          <p className="myra-section-label">{label.toUpperCase()}</p>
-          <p className="myra-section-note mt-3">{note.toUpperCase()}</p>
+      <div className="flex items-center gap-4 mb-6">
+        <button type="button" onClick={onBack} aria-label="Back" className="app-circle shrink-0"><BackIcon /></button>
+        <div className="min-w-0">
+          <h2 className="app-h2">{label}</h2>
+          <p className="app-sub mt-0.5">{note}</p>
         </div>
-        <button onClick={onBack} className="myra-field underline underline-offset-[6px] shrink-0">BACK</button>
       </div>
       {looks.length === 0 ? (
-        empty ?? <p className="text-center myra-section-note py-10">NOTHING HERE YET.</p>
+        empty ?? <p className="text-center app-sub py-10">Nothing here yet.</p>
       ) : (
         <div className={LOOK_GRID}>
           {looks.map((l) => <LookCard key={l.look_id} {...(cardProps(l) as any)} />)}
@@ -829,7 +867,7 @@ function LookCard({
   const total_gbp = look.items.reduce((n, i) => n + (i.owned ? 0 : (i.price_gbp ?? 0)), 0)
 
   return (
-    <article className="relative flex flex-col bg-[#EDEBE7] border border-[#C3BFB8]">
+    <article className="relative flex flex-col app-card overflow-hidden">
       <div
         data-tour="look-open"
         className="group relative aspect-[3/4] w-full overflow-hidden rounded-[14px] cursor-pointer"
@@ -895,12 +933,10 @@ function LookCard({
         <div className="absolute inset-x-0 bottom-0 z-40 pt-10 pb-3.5 px-3 bg-gradient-to-t from-black/55 via-black/20 to-transparent pointer-events-none">
           <div className="flex flex-nowrap sm:flex-wrap items-center justify-center gap-x-2 sm:gap-x-3 gap-y-2">
             <button data-tour="look-source" onClick={(e) => { e.stopPropagation(); if (!sourcePanelOpen) onOpen?.(); setSourcePanelOpen((v) => !v) }} className={ACTION}>
-              Source Items
+              Source
             </button>
-            <button data-tour="look-similar" onClick={(e) => { e.stopPropagation(); onSimilar?.() }} className={ACTION}>Similar Looks</button>
-          </div>
-          <div className="flex justify-center mt-2.5">
-            <button data-tour="look-explore" onClick={(e) => { e.stopPropagation(); onExplore?.() }} className={ACTION}>Explore Styles</button>
+            <button data-tour="look-similar" onClick={(e) => { e.stopPropagation(); onSimilar?.() }} className={ACTION}>Similar</button>
+            <button data-tour="look-explore" onClick={(e) => { e.stopPropagation(); onExplore?.() }} className={ACTION}>Explore</button>
           </div>
         </div>
       </div>
@@ -966,7 +1002,7 @@ function LookCard({
 
       <div className="px-5 py-5">
         <div className="flex items-baseline justify-between gap-3 mb-3">
-          <p className="text-[20px] text-[#55534E]">{total_gbp > 0 ? `${look.items.length} pieces · £${Math.round(total_gbp)}` : `${look.items.length} pieces`}</p>
+          <p className="text-[18px] font-semibold text-[#0B0C0E]">{total_gbp > 0 ? `${look.items.length} pieces · £${Math.round(total_gbp)}` : `${look.items.length} pieces`}</p>
           {/* Pass this look to a friend on MYRA — it lands in their chat. */}
           <ShareWithFriend
             variant="quiet"
@@ -992,14 +1028,14 @@ function LookCard({
               <button
                 onClick={() => send('yes')}
                 disabled={saving}
-                className={`text-[20px] px-5 py-3 border transition-colors ${verdict === 'yes' ? 'bg-[#2B2B2B] text-white border-[#2B2B2B]' : 'border-[#2B2B2B] text-[#2B2B2B] hover:bg-[rgba(255,255,255,0.35)]'} rounded-full`}
+                className={`${verdict === 'yes' ? 'app-pill-dark' : 'app-pill'} !text-[17px]`}
               >
                 I would wear this
               </button>
               <button
                 onClick={() => setVerdict('no')}
                 disabled={saving}
-                className={`text-[20px] px-5 py-3 border transition-colors ${verdict === 'no' ? 'bg-[#55534E] text-white border-[#55534E]' : 'border-[#9B978F] text-[#55534E]'}`}
+                className={`${verdict === 'no' ? 'app-pill-dark' : 'app-pill'} !text-[17px]`}
               >
                 Not for me
               </button>

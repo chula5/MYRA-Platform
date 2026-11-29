@@ -18,6 +18,7 @@ import { getRelatedOutfits, getStyleItemOutfits } from './related-actions'
 import { trackEngagement } from '@/lib/track'
 import { toggleSaveItem } from '@/app/edit/save-actions'
 import ShopLink from '@/components/ShopLink'
+import LookHero, { type LookHeroPiece } from '@/components/me/LookHero'
 import { formatGbp } from '@/lib/currency'
 import { useScrollTo } from '@/lib/smooth-scroll'
 import { recordOutfitView } from '@/components/RecentlyViewed'
@@ -74,6 +75,20 @@ interface OutfitDetailClientProps {
     hasNext?: boolean
     prevImage?: string | null
     nextImage?: string | null
+    /** Her Looks room (redesign 2026-11-29): when given, the look opens as the
+     *  full-screen LookHero instead of the feed's layout. Other hosts omit it. */
+    look?: {
+      title: string
+      /** 1-based place among her looks; 0 when reached from a result. */
+      index: number
+      total: number
+      pieces: LookHeroPiece[]
+      verdict: 'yes' | 'no' | null
+      onVerdict?: (v: 'yes' | 'no', reasons: string[], words: string) => Promise<{ error?: string }>
+      reasons: { id: string; label: string }[]
+      share?: React.ReactNode
+      readOnly?: boolean
+    }
   }
 }
 
@@ -173,6 +188,11 @@ export default function OutfitDetailClient({
   // Ordered list of sibling outfits so the user can swipe/arrow between looks.
   const [siblings, setSiblings] = useState<{ id: string; image: string }[]>([])
   const touchStartX = useRef<number | null>(null)
+  // Her Looks room: Similar / Explore results sit under the full-screen look, so bring them up.
+  const resultsRef = useRef<HTMLDivElement>(null)
+  // …and the full-screen look shows until she opens one of its pieces (a look
+  // not shot yet has a piece at photo 0, so the photo index alone cannot say).
+  const [heroShown, setHeroShown] = useState(!initialItemId)
   const touchStartY = useRef<number | null>(null)
 
   // A signed-in member opening a look on The Edit: its pieces are styled
@@ -314,6 +334,12 @@ export default function OutfitDetailClient({
     }
   }, [outfit, mode, fetchRelatedOutfits])
 
+  useEffect(() => {
+    if (!host?.look || !relatedOutfits.length) return
+    requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [relatedOutfits, activeMode])
+
   // ── Handlers ──────────────────────────────────────────────
   const handleStyleItem = (itemId: string, iType: ItemType) => {
     trackEngagement('style_item', itemId)
@@ -418,9 +444,62 @@ export default function OutfitDetailClient({
     }
   }
 
-  return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-10 py-4 sm:py-8">
+  // Her Looks room opens the look full screen (LookHero); a piece inside it,
+  // and every other host and the public page, keep the feed's own layout.
+  const heroMode = !!host?.look && (heroShown || !currentItem)
+  const openPiece = (p: LookHeroPiece) => {
+    const at = p.image_url ? allImages.indexOf(p.image_url) : -1
+    if (at >= 0) { setSourcePanelOpen(false); setCurrentImageIndex(at); setHeroShown(false); return }
+    const oi = (outfit.outfit_item ?? []).find((x) => x.item?.item_id === p.item_id)
+    if (oi?.item) handleStyleItem(oi.item.item_id, (oi.item.item_type ?? 'top') as ItemType)
+  }
 
+  return (
+    <div className={heroMode
+      ? 'pb-10 [&>*:not(:first-child)]:mx-4 sm:[&>*:not(:first-child)]:mx-10'
+      : 'max-w-[1440px] mx-auto px-4 sm:px-10 py-4 sm:py-8'}>
+
+      {heroMode && host?.look && (
+        <LookHero
+          imageUrl={outfit.image_url}
+          title={host.look.title}
+          pieces={host.look.pieces}
+          index={host.look.index}
+          total={host.look.total}
+          positionOf={getDetailHotspotPosition}
+          onBack={host.onBack}
+          onSwipe={goToSibling}
+          onSource={openSourcePanel}
+          sourceOpen={sourcePanelOpen}
+          overlay={items.length > 0 ? (
+            <ShopTheLookOverlay
+              items={items}
+              outfitId={outfitId}
+              onClose={() => setSourcePanelOpen(false)}
+              canSave={canSave}
+              savedItemIds={[...savedItemSet]}
+              onToggleItem={toggleItem}
+              size="large"
+              onOpen={(id) => {
+                const oi = ((outfit?.outfit_item ?? []) as any[]).find((x) => x.item?.item_id === id)
+                setWaysFor({ item_id: id, product_name: oi?.item?.product_name ?? '', brand: oi?.item?.brand?.name ?? null, image_url: oi?.item?.image_url ?? null })
+              }}
+            />
+          ) : undefined}
+          onSimilar={handleSimilarLooks}
+          onExplore={handleExploreStyles}
+          onStyle={host.onStyle}
+          onOpenPiece={openPiece}
+          verdict={host.look.verdict}
+          onVerdict={host.look.onVerdict}
+          reasons={host.look.reasons}
+          share={host.look.share}
+          readOnly={host.look.readOnly}
+          activeMode={relatedOutfits.length && !activeStyleItemId ? activeMode : null}
+        />
+      )}
+
+      {!heroMode && (<>
       {/* ── Back + Nav (desktop; on mobile these overlay the image) ─────── */}
       <div className={`hidden sm:flex items-center justify-between ${host ? 'mb-3 max-w-[820px] mx-auto' : 'mb-8'}`}>
         <button
@@ -462,7 +541,7 @@ export default function OutfitDetailClient({
             onNext={() => setCurrentImageIndex((i) => (i + 1) % allImages.length)}
             /* A look not shot yet has no picture of its own: index 0 is its first
                piece, so going back means leaving the piece view altogether. */
-            onBackToOutfit={outfit.image_url ? () => setCurrentImageIndex(0) : () => (host ? host.onBack() : router.back())}
+            onBackToOutfit={host?.look ? () => { setCurrentImageIndex(0); setHeroShown(true) } : outfit.image_url ? () => setCurrentImageIndex(0) : () => (host ? host.onBack() : router.back())}
             outfitId={outfitId}
             outfitImage={outfit.image_url}
             linkBase={linkBase}
@@ -690,6 +769,8 @@ export default function OutfitDetailClient({
         </div>
       </div>
 
+      </>)}
+
       {/* ── Style Item results ─────────────────────────────── */}
       {activeStyleItemId && styleItemOutfits.length > 0 && (
         <div className="mt-8">
@@ -741,11 +822,15 @@ export default function OutfitDetailClient({
 
       {/* ── Similar / Explore results ──────────────────────── */}
       {relatedOutfits.length > 0 && !activeStyleItemId && (
-        <div className="mt-8">
+        <div className="mt-8 scroll-mt-4" ref={resultsRef}>
           <div className="border-t border-[#E2E0DB] mb-6" />
+          {host?.look ? (
+            <h2 className="app-h2 mb-5">{activeMode === 'explore' ? 'Explore other ways' : 'Similar looks'}</h2>
+          ) : (
           <p className={`tracking-[0.113em] mb-8 text-center ${host ? 'text-[16px] text-[#2B2B2B]' : 'text-[11px] text-[#6B6B6B]'}`}>
             {activeMode === 'explore' ? 'EXPLORE STYLES' : 'SIMILAR LOOKS'}
           </p>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {relatedOutfits.map((o) => (
               <OutfitCard

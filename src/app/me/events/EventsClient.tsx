@@ -21,18 +21,18 @@ import {
 } from './actions'
 import WaysToWear from '@/components/me/WaysToWear'
 import FallbackImage from '@/components/FallbackImage'
+import { ArrowIcon, CalendarIcon, PlusIcon } from '@/components/me/AppIcons'
 
 type Task = EventsAreaView['tasks'][number]
 type TaskSource = Task['source']
 type EventPicks = EventsAreaView['picks'][number]
 type Pick = EventPicks['picks'][number]
 
-const T = 'text-[clamp(20px,1.2vw,36px)]'
-const SMALL = 'text-[clamp(18px,1.05vw,30px)]'
-const FIELD = `${SMALL} w-full bg-white border border-[#C3BFB8] rounded-full px-5 py-[0.7em] text-[#2B2B2B] placeholder:text-[#8C8A85] focus:outline-none focus:border-[#2B2B2B]`
-const CARD = 'w-full rounded-[18px] bg-white/85 shadow-[0_2px_14px_rgba(43,43,43,0.08)] px-5 md:px-8 py-7'
-const ROW = 'bg-white rounded-[16px] shadow-[0_1px_8px_rgba(43,43,43,0.06)] px-5 py-4'
-const HEADING = 'text-[clamp(26px,1.6vw,46px)] tracking-[0.06em] text-[#2B2B2B]'
+const T = 'text-[17px] sm:text-[19px]'
+const SMALL = 'text-[15px] sm:text-[17px]'
+const FIELD = `${T} w-full bg-white/90 border border-white rounded-full px-5 py-3 text-[#0B0C0E] placeholder:text-[#7A7E85] shadow-[0_6px_18px_-12px_rgba(20,22,26,0.3)] focus:outline-none focus:border-[#0B0C0E]`
+const CARD = 'w-full app-card px-5 md:px-7 py-6'
+const ROW = 'app-card px-4 sm:px-6 py-4'
 
 const OCCASION: Record<string, string> = { event: 'An occasion', dinner_drinks: 'Dinner or drinks', travel: 'A trip', work_elevated: 'Work, visible', casual_day: 'A day out' }
 const SOURCES: { id: TaskSource; label: string }[] = [
@@ -48,6 +48,23 @@ function PinIcon() { return <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hi
 function MealIcon() { return <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden><path d="M6 3v7M3.5 3v4a2.5 2.5 0 005 0V3M6 10v11M16 3v18M16 3c3 1 4.5 4 4.5 7.5H16" {...ICON} /></svg> }
 function AppleIcon() { return <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden><path fill="currentColor" d="M16.4 12.7c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.7.9-.8 0-2-.9-3.2-.9-1.7 0-3.2 1-4.1 2.5-1.7 3-.4 7.5 1.3 10 .8 1.2 1.8 2.5 3.1 2.5 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.6-1-2.6-4.1zM14 5.4c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.2-.6 2.8-1.4z" /></svg> }
 function TaskIcon() { return <svg viewBox="0 0 24 24" className="w-6 h-6" aria-hidden><rect x="3" y="3" width="14" height="16" rx="2" {...ICON} /><path d="m11 16 8.5-8.5 2 2L13 18l-3 1 1-3Z" {...ICON} /></svg> }
+
+type CalendarEvent = CalendarPanelView['events'][number]
+type KnownEvent = EventsAreaView['knownEvents'][number]
+interface Day { date: Date; time: number; weekday: string; dayNum: number; full: string }
+/** One day, read from either a calendar timestamp or a plain YYYY-MM-DD (local, so it cannot drift a day). */
+function dayOf(v: string): Day {
+  const plain = /^\d{4}-\d{2}-\d{2}$/.test(v ?? '')
+  const date = plain ? new Date(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10))) : new Date(v)
+  const day0 = new Date(date); day0.setHours(0, 0, 0, 0)
+  return {
+    date,
+    time: day0.getTime(),
+    weekday: date.toLocaleDateString('en-GB', { weekday: 'short' }),
+    dayNum: date.getDate(),
+    full: date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
+  }
+}
 
 /** A day written as YYYY-MM-DD, read as plain text so it cannot drift a day. */
 function readDay(iso: string): { month: string; day: string; full: string } {
@@ -70,7 +87,7 @@ function SourcePicker({ value, onChange }: { value: TaskSource; onChange: (v: Ta
           type="button"
           aria-pressed={value === s.id}
           onClick={() => onChange(s.id)}
-          className={`${SMALL} px-[1em] py-[0.45em] rounded-full border transition-colors ${value === s.id ? 'bg-[#2B2B2B] text-white border-[#2B2B2B]' : 'bg-white text-[#2B2B2B] border-[#C3BFB8] hover:border-[#2B2B2B]'}`}
+          className={value === s.id ? 'app-chip-on' : 'app-chip'}
         >
           {s.label}
         </button>
@@ -93,16 +110,16 @@ function PicksRow({ picks, onOpen, onDismiss, busy }: {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 pt-1">
       {picks.map((p) => (
-        <div key={p.event_pick_id} className="flex gap-4 rounded-[14px] bg-[#F7F6F3] p-3">
-          <button type="button" onClick={() => onOpen(p)} className="shrink-0 w-[96px] md:w-[120px] aspect-[3/4] overflow-hidden rounded-[10px] bg-white" aria-label={`Outfits around ${p.product_name}`}>
+        <div key={p.event_pick_id} className="flex gap-4 rounded-[20px] bg-white/80 p-3">
+          <button type="button" onClick={() => onOpen(p)} className="shrink-0 w-[96px] md:w-[120px] aspect-[3/4] overflow-hidden rounded-[14px] bg-white" aria-label={`Outfits around ${p.product_name}`}>
             <FallbackImage src={p.image_url} alt="" className="w-full h-full object-cover" loading="lazy" />
           </button>
           <div className="min-w-0 flex-1 flex flex-col gap-1">
-            {p.brand && <p className={`${SMALL} tracking-[0.1em] text-[#6E6B65] uppercase`}>{p.brand}</p>}
+            {p.brand && <p className={`${SMALL} text-[#5B5F66]`}>{p.brand}</p>}
             <p className={`${T} text-[#2B2B2B] leading-tight`}>{p.product_name}{p.price_gbp != null ? <span className="text-[#6E6B65]"> · £{Math.round(p.price_gbp)}</span> : null}</p>
             <p className={`${SMALL} text-[#6E6B65] leading-snug`}>{p.why}</p>
             <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
-              <button type="button" onClick={() => onOpen(p)} className={`${SMALL} rounded-full bg-[#2B2B2B] px-4 py-[0.4em] text-white`}>
+              <button type="button" onClick={() => onOpen(p)} className="app-chip-on">
                 {p.ways.length ? `${p.ways.length} ${p.ways.length === 1 ? 'outfit' : 'outfits'}` : 'See outfits'}
               </button>
               <button type="button" disabled={busy(p.event_pick_id)} onClick={() => onDismiss(p)} className={`${SMALL} underline underline-offset-4 text-[#6E6B65] disabled:opacity-40`}>Not this one</button>
@@ -137,10 +154,10 @@ function BriefLine({ eventId, brief, reading, onSave, busy }: {
           autoFocus
           placeholder="A cocktail dress, probably long"
           aria-label="What are you looking for?"
-          className={`${SMALL} w-full sm:max-w-[32em] min-h-[6em] resize-y bg-white border border-[#C3BFB8] rounded-[18px] px-5 py-[0.6em] text-[#2B2B2B] leading-snug placeholder:text-[#8C8A85] focus:outline-none focus:border-[#2B2B2B]`}
+          className={`${SMALL} w-full sm:max-w-[32em] min-h-[6em] resize-y bg-white border border-white rounded-[18px] px-5 py-[0.6em] text-[#2B2B2B] leading-snug placeholder:text-[#8C8A85] focus:outline-none focus:border-[#2B2B2B]`}
         />
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" disabled={busy} onClick={async () => { await onSave(eventId, text); setEditing(false) }} className={`${SMALL} rounded-full bg-[#2B2B2B] px-4 py-[0.4em] text-white disabled:opacity-40`}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="button" disabled={busy} onClick={async () => { await onSave(eventId, text); setEditing(false) }} className="app-chip-on disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
           <button type="button" onClick={() => { setText(brief ?? ''); setEditing(false) }} className={`${SMALL} underline underline-offset-4 text-[#6E6B65]`}>Cancel</button>
         </div>
       </div>
@@ -166,6 +183,8 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
   const [mine, setMine] = useState({ label: '', date: '', brief: '', source: 'both' as TaskSource })
   // The WAYS sheet over the room: the pick she tapped.
   const [ways, setWays] = useState<Pick | null>(null)
+  // Which event cards are open.
+  const [expanded, setExpanded] = useState<string[]>([])
 
   const working = (k: string) => busy.includes(k)
   const run = async (k: string, fn: () => Promise<void>) => {
@@ -254,253 +273,243 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
   const connected = calendar.connections.filter((c) => c.status !== 'disconnected')
   const picksByEvent = new Map(area.picks.map((e) => [e.event_id, e]))
 
+  // Everything coming up, one list, soonest first: her calendar's days and
+  // the occasions she told MYRA about.
+  type Upcoming =
+    | { kind: 'calendar'; id: string; day: Day; title: string; e: CalendarEvent; task?: Task }
+    | { kind: 'known'; id: string; day: Day; title: string; e: KnownEvent; ep?: EventPicks; task?: Task }
+  const upcoming: Upcoming[] = [
+    ...calendar.events.map((e): Upcoming => ({ kind: 'calendar', id: e.event_id, day: dayOf(e.starts_at), title: e.title, e, task: area.tasks.find((t) => t.calendar_event_id === e.event_id) })),
+    ...area.knownEvents.map((e): Upcoming => ({ kind: 'known', id: e.event_id, day: dayOf(e.event_date), title: e.label, e, ep: picksByEvent.get(e.event_id), task: area.tasks.find((t) => t.known_event_id === e.event_id) })),
+  ].sort((a, b) => a.day.time - b.day.time)
+  const needs = upcoming.filter((u) => !u.task && !(u.kind === 'known' && u.ep?.picks.length)).length
+  const firstMonth = upcoming[0] ? MONTHS[upcoming[0].day.date.getMonth()] : null
+
+  // The one to act on: the soonest occasion with options waiting, while there
+  // is still time to order. Ordering a week ahead leaves room for delivery.
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const spot = upcoming.find((u) => u.kind === 'known' && (u.ep?.picks.length ?? 0) > 0 && u.day.time >= today.getTime()) as Extract<Upcoming, { kind: 'known' }> | undefined
+  const spotDays = spot ? Math.round((spot.day.time - today.getTime()) / 86_400_000) : 0
+  const orderBy = spot && spotDays > 7 ? new Date(spot.day.time - 7 * 86_400_000) : null
+  const toggle = (id: string) => setExpanded((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
+
   return (
-    <div className="space-y-8">
-      {/* Who is connected, and the way in for anyone who is not. */}
-      <section className={CARD}>
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2">
-            <h1 data-tour="events" className="text-[clamp(28px,1.8vw,52px)] tracking-[0.06em] text-[#2B2B2B]">EVENTS</h1>
-            {connected.map((c) => (
-              <p key={c.connection_id} className={`${SMALL} text-[#6E6B65]`}>
-                {c.email}{c.status === 'error' && c.error ? <span className="text-[#B83A3A]"> · {c.error}</span> : null}
-                {' · '}<button disabled={working('sync')} onClick={sync} className="underline underline-offset-4 text-[#2B2B2B] disabled:opacity-40">{working('sync') ? 'Reading…' : 'Refresh'}</button>
-                {' · '}<button onClick={() => run('dc', async () => { await disconnectMyCalendar(c.connection_id, testMemberId); await refresh() })} className="underline underline-offset-4">Disconnect</button>
-              </p>
-            ))}
-          </div>
-
-          {calendar.error && <p className={`${T} text-[#B83A3A]`}>{calendar.error}</p>}
-          {msg && <p className={`${T} text-[#2B2B2B]`}>{msg}</p>}
-
-          {!connected.length && (
-            <div className="space-y-4">
-              <p className={`${T} text-[#4A4E57]`}>Connect your calendar and the days worth dressing for appear here.</p>
-              <div className="flex flex-wrap items-center gap-3">
-                <button type="button" disabled={working('apple')} onClick={connectApple} className="inline-flex items-center gap-3 rounded-full bg-[#2B2B2B] px-5 py-3 text-[20px] text-white disabled:opacity-40">
-                  <span className="grid h-7 w-7 place-items-center rounded-md bg-white text-[#2B2B2B]"><AppleIcon /></span>
-                  {working('apple') ? 'Reading…' : 'Connect Apple Calendar'}
-                </button>
-              </div>
-              {!appleCalendarAvailable() && <p className={`${SMALL} text-[#6E6B65]`}>Apple Calendar connects from the MYRA iPhone app.</p>}
-            </div>
+    <div className="space-y-6">
+      {/* The room's heading, with its own two buttons: the calendar, and add one. */}
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 data-tour="events" className="app-h1">Coming up</h1>
+          {upcoming.length > 0 && (
+            <p className="app-sub mt-2">
+              {firstMonth}{needs ? ` · ${needs} ${needs === 1 ? 'event needs' : 'events need'} outfits` : ' · every event has a plan'}
+            </p>
           )}
         </div>
-      </section>
+        <div className="flex items-center gap-2 shrink-0 pt-1">
+          <button
+            type="button"
+            aria-label={connected.length ? 'Read my calendar again' : 'Connect my calendar'}
+            disabled={working('sync') || working('apple')}
+            onClick={connected.length ? sync : connectApple}
+            className="app-circle disabled:opacity-50"
+          >
+            <CalendarIcon />
+          </button>
+          <button type="button" aria-label="Add an occasion" onClick={() => setAdding(true)} className="app-circle">
+            <PlusIcon />
+          </button>
+        </div>
+      </div>
 
-      {/* The days worth dressing for, and the task set for each. */}
-      {connected.length > 0 && (
-        <section className={`${CARD} space-y-4`}>
-          <div className="flex items-center justify-between gap-4">
-            <h2 data-tour="coming-up" className={`${HEADING} flex items-center gap-3`}><ClockIcon />COMING UP</h2>
-            <button type="button" onClick={() => setAdding(true)} className={`${SMALL} rounded-full bg-[#2B2B2B] px-4 py-2 text-white`}>Add one</button>
+      {connected.map((c) => (
+        <p key={c.connection_id} className={`${SMALL} text-[#5B5F66]`}>
+          {c.email}{c.status === 'error' && c.error ? <span className="text-[#B83A3A]"> · {c.error}</span> : null}
+          {' · '}<button disabled={working('sync')} onClick={sync} className="underline underline-offset-4 text-[#0B0C0E] disabled:opacity-40">{working('sync') ? 'Reading…' : 'Refresh'}</button>
+          {' · '}<button onClick={() => run('dc', async () => { await disconnectMyCalendar(c.connection_id, testMemberId); await refresh() })} className="underline underline-offset-4">Disconnect</button>
+        </p>
+      ))}
+      {calendar.error && <p className={`${T} text-[#B83A3A]`}>{calendar.error}</p>}
+      {msg && <p className={`${T} text-[#0B0C0E]`}>{msg}</p>}
+
+      {!connected.length && (
+        <div className={`${CARD} space-y-4`}>
+          <p className={`${T} text-[#1C1D20]`}>Connect your calendar and the days worth dressing for appear here.</p>
+          <button type="button" disabled={working('apple')} onClick={connectApple} className="app-pill-dark disabled:opacity-40">
+            <AppleIcon />{working('apple') ? 'Reading…' : 'Connect Apple Calendar'}
+          </button>
+          {!appleCalendarAvailable() && <p className={`${SMALL} text-[#5B5F66]`}>Apple Calendar connects from the MYRA iPhone app.</p>}
+        </div>
+      )}
+
+      {/* The adding form, right under the heading when the + is pressed. */}
+      {adding && (
+        <div className={`${CARD} space-y-4`}>
+          <h2 className="app-h2">Add an occasion</h2>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <input aria-label="What you are dressing for" value={mine.label} onChange={(e) => setMine((m) => ({ ...m, label: e.target.value }))} placeholder="A wedding, a trip, dinner…" className={FIELD} />
+            <input aria-label="Date" type="date" value={mine.date} onChange={(e) => setMine((m) => ({ ...m, date: e.target.value }))} className={FIELD} />
           </div>
-          {!calendar.events.length && <p className={`${T} text-[#4A4E57]`}>Nothing to dress for in the next three months.</p>}
-          <div className="space-y-3">
-            {calendar.events.map((e) => {
-              const d = new Date(e.starts_at)
-              const task = area.tasks.find((t) => t.calendar_event_id === e.event_id)
-              const isOpen = open === e.event_id
-              return (
-                <div key={e.event_id} className={`${ROW} space-y-3`}>
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                    <div className="text-center shrink-0 w-[4.2em]">
-                      <p className={`${SMALL} tracking-[0.1em] text-[#6E6B65]`}>{d.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase()}</p>
-                      <p className="text-[clamp(30px,1.9vw,56px)] leading-none text-[#2B2B2B]">{d.getDate()}</p>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className={`${T} text-[#2B2B2B] leading-tight`}>{e.title}</p>
-                      <div className={`${SMALL} mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[#6E6B65]`}>
-                        {e.occasion === 'dinner_drinks' && <span className="inline-flex items-center gap-1"><MealIcon />Dinner or drinks</span>}
-                        {!e.all_day && <span className="inline-flex items-center gap-1"><ClockIcon />{d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>}
-                        {e.location && <span className="inline-flex items-center gap-1"><PinIcon />{e.location}</span>}
-                      </div>
-                    </div>
-                    {task ? (
-                      <p className={`${SMALL} text-[#2B2B2B] md:max-w-[46%] md:text-right`}>
-                        Asked for: “{task.brief}”<span className="text-[#6E6B65]"> · {SOURCE_LABEL[task.source]}</span>
-                      </p>
-                    ) : (
-                      <div className="flex items-center gap-4">
-                        <button
-                          disabled={working(`new:${e.event_id}`)}
-                          onClick={() => { setOpen(isOpen ? null : e.event_id); setBrief(''); setSource('both') }}
-                          className={`${T} px-[1.1em] py-[0.5em] bg-[#2B2B2B] text-white rounded-full disabled:opacity-40`}
-                        >
-                          Style it
-                        </button>
-                        <button
-                          disabled={working(e.event_id)}
-                          onClick={() => run(e.event_id, async () => { await setMyEventStatus(e.event_id, 'ignored', testMemberId); await refresh() })}
-                          className={`${SMALL} underline underline-offset-4 text-[#6E6B65] disabled:opacity-40`}
-                        >
-                          Not this one
-                        </button>
-                      </div>
-                    )}
-                  </div>
+          <input aria-label="What you are looking for" value={mine.brief} onChange={(e) => setMine((m) => ({ ...m, brief: e.target.value }))} placeholder="A black dress" className={FIELD} />
+          <div className="space-y-2">
+            <p className={`${SMALL} text-[#5B5F66]`}>Where may MYRA look?</p>
+            <SourcePicker value={mine.source} onChange={(v) => setMine((m) => ({ ...m, source: v }))} />
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <button disabled={working('new:own') || !mine.label.trim() || !mine.date || !mine.brief.trim()} onClick={() => schedule(null)} className="app-pill-dark disabled:opacity-40">
+              {working('new:own') ? 'Saving…' : 'Schedule it'}
+            </button>
+            <button onClick={() => setAdding(false)} className={`${SMALL} underline underline-offset-4 text-[#5B5F66]`}>Cancel</button>
+          </div>
+        </div>
+      )}
 
-                  {isOpen && !task && (
-                    <div className="space-y-4 border-t border-[#EDEBE7] pt-4">
-                      <div className="space-y-2">
-                        <label className={`${SMALL} block text-[#6E6B65]`} htmlFor={`brief-${e.event_id}`}>What are you looking for?</label>
-                        <input
-                          id={`brief-${e.event_id}`}
-                          value={brief}
-                          onChange={(ev) => setBrief(ev.target.value)}
-                          placeholder="A black dress"
-                          className={FIELD}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <p className={`${SMALL} text-[#6E6B65]`}>Where may MYRA look?</p>
-                        <SourcePicker value={source} onChange={setSource} />
-                      </div>
-                      <div className="flex flex-wrap items-center gap-4">
-                        <button
-                          disabled={working(`new:${e.event_id}`) || !brief.trim()}
-                          onClick={() => schedule(e.event_id)}
-                          className={`${T} px-[1.1em] py-[0.5em] bg-[#2B2B2B] text-white rounded-full disabled:opacity-40`}
-                        >
-                          {working(`new:${e.event_id}`) ? 'Saving…' : 'Schedule it'}
-                        </button>
-                        <button onClick={() => setOpen(null)} className={`${SMALL} underline underline-offset-4 text-[#6E6B65]`}>Cancel</button>
-                      </div>
+      {connected.length > 0 && !upcoming.length && <p className={`${T} text-[#1C1D20]`}>Nothing to dress for in the next three months.</p>}
+
+      {/* One card per day worth dressing for. Tap to open what MYRA has for it. */}
+      {upcoming.length > 0 && (
+        <div data-tour="coming-up" className="space-y-3">
+          {upcoming.map((u) => {
+            const isOpen = expanded.includes(u.id)
+            const pics = u.kind === 'known' ? (u.ep?.picks ?? []) : []
+            const status = u.task
+              ? (u.task.status === 'styled' ? 'Styled · ' : 'Asked for · ') + `“${u.task.brief}”`
+              : pics.length ? `${pics.length} ${pics.length === 1 ? 'idea' : 'ideas'}${u.e && 'brief' in u.e && u.e.brief ? ` · ${u.e.brief}` : ''}`
+              : u.kind === 'calendar' && !u.e.all_day ? `${u.day.date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}${u.e.location ? ` · ${u.e.location}` : ''} · Not started`
+              : 'Not started'
+            return (
+              <div key={`${u.kind}:${u.id}`} id={`event-${u.id}`} className="app-card overflow-hidden">
+                <button type="button" onClick={() => toggle(u.id)} aria-expanded={isOpen} className="w-full flex items-center gap-4 px-4 sm:px-6 py-4 text-left">
+                  <div className="text-center shrink-0 w-[52px]">
+                    <p className="text-[15px] text-[#5B5F66] uppercase">{u.day.weekday}</p>
+                    <p className="text-[32px] sm:text-[38px] leading-none font-extrabold tracking-[-0.03em] text-[#0B0C0E]">{u.day.dayNum}</p>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[18px] sm:text-[20px] font-semibold text-[#0B0C0E] leading-tight truncate">{u.title}</p>
+                    <p className="text-[15px] sm:text-[17px] text-[#5B5F66] mt-0.5 line-clamp-2">{status}</p>
+                  </div>
+                  {pics.length > 0 && (
+                    <div className="flex -space-x-3 shrink-0">
+                      {pics.slice(0, 3).map((p) => (
+                        <span key={p.event_pick_id} className="block w-[44px] h-[58px] sm:w-[54px] sm:h-[70px] rounded-[12px] overflow-hidden bg-white ring-2 ring-white">
+                          <FallbackImage src={p.image_url} alt="" className="w-full h-full object-cover" loading="lazy" />
+                        </span>
+                      ))}
                     </div>
                   )}
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      )}
+                </button>
 
-      {area.knownEvents.length > 0 && (
-        <section className={`${CARD} space-y-3`}>
-          <div className="flex items-center justify-between gap-4">
-            <h2 data-tour="coming-up" className={`${HEADING} flex items-center gap-3`}><ClockIcon />COMING UP</h2>
-            <button type="button" onClick={() => setAdding(true)} className={`${SMALL} rounded-full bg-[#2B2B2B] px-4 py-2 text-white`}>Add one</button>
-          </div>
-          <div className="space-y-3">
-            {area.knownEvents.map((event) => {
-              const ep = picksByEvent.get(event.event_id)
-              const task = area.tasks.find((t) => t.known_event_id === event.event_id)
-              return (
-                <div key={event.event_id} className={`${ROW} space-y-3`}>
-                  <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-                    <div className="flex items-center gap-x-6">
-                      <div className="text-center shrink-0 w-[4.2em]">
-                        <p className={`${SMALL} tracking-[0.1em] text-[#6E6B65]`}>{readDay(event.event_date).month}</p>
-                        <p className="text-[clamp(30px,1.9vw,56px)] leading-none text-[#2B2B2B]">{readDay(event.event_date).day || '·'}</p>
-                      </div>
-                      <div><p className={`${T} text-[#2B2B2B] leading-tight`}>{event.label}</p><p className={`${SMALL} text-[#6E6B65]`}>{readDay(event.event_date).full}</p></div>
-                    </div>
-                    {!task && (
-                      <button type="button" onClick={() => { setAdding(true); setMine((m) => ({ ...m, label: event.label, date: event.event_date, brief: event.brief ?? '' })) }} className={`${SMALL} underline underline-offset-4`}>Set a task</button>
+                {isOpen && (
+                  <div className="space-y-4 border-t border-[rgba(11,12,14,0.08)] px-4 sm:px-6 py-4">
+                    {u.kind === 'calendar' && (
+                      <>
+                        <div className={`${SMALL} flex flex-wrap items-center gap-x-3 gap-y-1 text-[#5B5F66]`}>
+                          <span>{u.day.full}</span>
+                          {u.e.occasion === 'dinner_drinks' && <span className="inline-flex items-center gap-1"><MealIcon />Dinner or drinks</span>}
+                          {!u.e.all_day && <span className="inline-flex items-center gap-1"><ClockIcon />{u.day.date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>}
+                          {u.e.location && <span className="inline-flex items-center gap-1"><PinIcon />{u.e.location}</span>}
+                        </div>
+                        {u.task ? (
+                          <p className={`${SMALL} text-[#0B0C0E]`}>Asked for: “{u.task.brief}”<span className="text-[#5B5F66]"> · {SOURCE_LABEL[u.task.source]}</span></p>
+                        ) : open === u.id ? (
+                          <div className="space-y-4">
+                            <div className="space-y-2">
+                              <label className={`${SMALL} block text-[#5B5F66]`} htmlFor={`brief-${u.id}`}>What are you looking for?</label>
+                              <input id={`brief-${u.id}`} value={brief} onChange={(ev) => setBrief(ev.target.value)} placeholder="A black dress" className={FIELD} />
+                            </div>
+                            <div className="space-y-2">
+                              <p className={`${SMALL} text-[#5B5F66]`}>Where may MYRA look?</p>
+                              <SourcePicker value={source} onChange={setSource} />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-4">
+                              <button disabled={working(`new:${u.id}`) || !brief.trim()} onClick={() => schedule(u.id)} className="app-pill-dark disabled:opacity-40">
+                                {working(`new:${u.id}`) ? 'Saving…' : 'Schedule it'}
+                              </button>
+                              <button onClick={() => setOpen(null)} className={`${SMALL} underline underline-offset-4 text-[#5B5F66]`}>Cancel</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-4">
+                            <button disabled={working(`new:${u.id}`)} onClick={() => { setOpen(u.id); setBrief(''); setSource('both') }} className="app-pill-dark disabled:opacity-40">Style it</button>
+                            <button disabled={working(u.id)} onClick={() => run(u.id, async () => { await setMyEventStatus(u.id, 'ignored', testMemberId); await refresh() })} className={`${SMALL} underline underline-offset-4 text-[#5B5F66] disabled:opacity-40`}>
+                              Not this one
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {u.kind === 'known' && (
+                      <>
+                        <p className={`${SMALL} text-[#5B5F66]`}>{u.day.full}</p>
+                        <BriefLine eventId={u.id} brief={u.e.brief ?? u.task?.brief ?? null} reading={u.ep?.reading} onSave={saveBrief} busy={working(`brief:${u.id}`)} />
+                        {u.ep?.picks.length
+                          ? <PicksRow picks={u.ep.picks} onOpen={setWays} onDismiss={dismissPick} busy={working} />
+                          : <p className={`${SMALL} text-[#5B5F66]`}>MYRA looks for options every Monday and tells you when they land.</p>}
+                        {!u.task && (
+                          <button type="button" onClick={() => { setAdding(true); setMine((m) => ({ ...m, label: u.e.label, date: u.e.event_date, brief: u.e.brief ?? '' })) }} className={`${SMALL} underline underline-offset-4`}>Set a task</button>
+                        )}
+                      </>
                     )}
                   </div>
-                  <BriefLine eventId={event.event_id} brief={event.brief ?? task?.brief ?? null} reading={ep?.reading} onSave={saveBrief} busy={working(`brief:${event.event_id}`)} />
-                  {ep?.picks.length
-                    ? <PicksRow picks={ep.picks} onOpen={setWays} onDismiss={dismissPick} busy={working} />
-                    : <p className={`${SMALL} text-[#6E6B65]`}>MYRA looks for options every Monday and tells you when they land.</p>}
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Everything she has set, calendar or not, and the way to add one by hand. */}
-      <section className={`${CARD} space-y-4`}>
-        <h2 className={`${HEADING} flex items-center gap-3`}><TaskIcon />YOUR TASKS</h2>
-        {!area.tasks.length && (
-          <p className={`${T} text-[#4A4E57]`}>Set a task for MYRA.</p>
-        )}
-        <div className="space-y-3">
-          {area.tasks.map((t) => {
-            const day = readDay(t.event_date)
-            return (
-              <div key={t.task_id} className={`${ROW} flex flex-wrap items-center gap-x-6 gap-y-3`}>
-                <div className="text-center shrink-0 w-[4.2em]">
-                  <p className={`${SMALL} tracking-[0.1em] text-[#6E6B65]`}>{day.month}</p>
-                  <p className="text-[clamp(30px,1.9vw,56px)] leading-none text-[#2B2B2B]">{day.day}</p>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className={`${T} text-[#2B2B2B] leading-tight`}>{t.brief}</p>
-                  <p className={`${SMALL} text-[#6E6B65]`}>{[t.event_label, day.full, SOURCE_LABEL[t.source]].filter(Boolean).join(' · ')}</p>
-                  {t.known_event_id && !area.knownEvents.some((e) => e.event_id === t.known_event_id) && picksByEvent.get(t.known_event_id)?.picks.length
-                    ? <div className="pt-3"><PicksRow picks={picksByEvent.get(t.known_event_id)!.picks} onOpen={setWays} onDismiss={dismissPick} busy={working} /></div>
-                    : null}
-                </div>
-                <div className="flex flex-wrap items-center gap-4">
-                  {t.status === 'styled' && <span className={`${T} text-[#2B2B2B]`}>✓ Styled</span>}
-                  <button
-                    disabled={working(t.task_id)}
-                    onClick={() => run(t.task_id, async () => { await setMyStylingTaskStatus(t.task_id, t.status === 'styled' ? 'planned' : 'styled', testMemberId); await refresh() })}
-                    className={`${SMALL} underline underline-offset-4 text-[#2B2B2B] disabled:opacity-40`}
-                  >
-                    {t.status === 'styled' ? 'Reopen' : 'Mark styled'}
-                  </button>
-                  <button
-                    disabled={working(t.task_id)}
-                    onClick={() => run(t.task_id, async () => { await removeMyStylingTask(t.task_id, testMemberId); await refresh() })}
-                    className={`${SMALL} underline underline-offset-4 text-[#6E6B65] disabled:opacity-40`}
-                  >
-                    Remove
-                  </button>
-                </div>
+                )}
               </div>
             )
           })}
         </div>
+      )}
 
-        <div className="border-t border-[#EDEBE7] pt-5">
-          {adding ? (
-            <div className="space-y-4">
-              <div className="grid sm:grid-cols-2 gap-3">
-                <input
-                  aria-label="What you are dressing for"
-                  value={mine.label}
-                  onChange={(e) => setMine((m) => ({ ...m, label: e.target.value }))}
-                  placeholder="A wedding, a trip, dinner…"
-                  className={FIELD}
-                />
-                <input
-                  aria-label="Date"
-                  type="date"
-                  value={mine.date}
-                  onChange={(e) => setMine((m) => ({ ...m, date: e.target.value }))}
-                  className={FIELD}
-                />
+      {/* The one to act on now. */}
+      {spot && (
+        <div className="app-card-dark px-6 py-6 sm:px-8 sm:py-7">
+          <p className="text-[15px] font-semibold text-white/80">{spot.title} · {spotDays === 0 ? 'today' : spotDays === 1 ? 'tomorrow' : `${spotDays} days`}</p>
+          <p className="text-[24px] sm:text-[30px] leading-[1.12] font-extrabold tracking-[-0.025em] text-white mt-2">
+            {orderBy ? `Order by ${orderBy.toLocaleDateString('en-GB', { weekday: 'long' })}${spotDays > 13 ? ` ${orderBy.getDate()} ${MONTHS[orderBy.getMonth()]}` : ''} to have it in time.` : 'Order this week to have it in time.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => { setExpanded((x) => (x.includes(spot.id) ? x : [...x, spot.id])); document.getElementById(`event-${spot.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
+            className="mt-5 inline-flex items-center gap-2 text-[16px] font-semibold text-white"
+          >
+            See {spot.ep!.picks.length} {spot.ep!.picks.length === 1 ? 'idea' : 'ideas'} <ArrowIcon className="w-5 h-5" />
+          </button>
+        </div>
+      )}
+
+      {/* Everything she has set, calendar or not. */}
+      <section className="space-y-3 pt-4">
+        <h2 className="app-h2">Your tasks</h2>
+        {!area.tasks.length && <p className={`${SMALL} text-[#5B5F66]`}>Ask MYRA to find something specific, and it lands here.</p>}
+        {area.tasks.map((t) => {
+          const day = readDay(t.event_date)
+          return (
+            <div key={t.task_id} className={`${ROW} flex flex-wrap items-center gap-x-5 gap-y-3`}>
+              <div className="text-center shrink-0 w-[52px]">
+                <p className="text-[15px] text-[#5B5F66] uppercase">{day.month}</p>
+                <p className="text-[30px] leading-none font-extrabold tracking-[-0.03em] text-[#0B0C0E]">{day.day}</p>
               </div>
-              <input
-                aria-label="What you are looking for"
-                value={mine.brief}
-                onChange={(e) => setMine((m) => ({ ...m, brief: e.target.value }))}
-                placeholder="A black dress"
-                className={FIELD}
-              />
-              <div className="space-y-2">
-                <p className={`${SMALL} text-[#6E6B65]`}>Where may MYRA look?</p>
-                <SourcePicker value={mine.source} onChange={(v) => setMine((m) => ({ ...m, source: v }))} />
+              <div className="min-w-0 flex-1">
+                <p className={`${T} font-semibold text-[#0B0C0E] leading-tight`}>{t.brief}</p>
+                <p className={`${SMALL} text-[#5B5F66]`}>{[t.event_label, day.full, SOURCE_LABEL[t.source]].filter(Boolean).join(' · ')}</p>
+                {t.known_event_id && !area.knownEvents.some((e) => e.event_id === t.known_event_id) && picksByEvent.get(t.known_event_id)?.picks.length
+                  ? <div className="pt-3"><PicksRow picks={picksByEvent.get(t.known_event_id)!.picks} onOpen={setWays} onDismiss={dismissPick} busy={working} /></div>
+                  : null}
               </div>
               <div className="flex flex-wrap items-center gap-4">
-                <button
-                  disabled={working('new:own') || !mine.label.trim() || !mine.date || !mine.brief.trim()}
-                  onClick={() => schedule(null)}
-                  className={`${T} px-[1.1em] py-[0.5em] bg-[#2B2B2B] text-white rounded-full disabled:opacity-40`}
-                >
-                  {working('new:own') ? 'Saving…' : 'Schedule it'}
+                {t.status === 'styled' && <span className={`${SMALL} font-semibold text-[#0B0C0E]`}>✓ Styled</span>}
+                <button disabled={working(t.task_id)} onClick={() => run(t.task_id, async () => { await setMyStylingTaskStatus(t.task_id, t.status === 'styled' ? 'planned' : 'styled', testMemberId); await refresh() })} className={`${SMALL} underline underline-offset-4 text-[#0B0C0E] disabled:opacity-40`}>
+                  {t.status === 'styled' ? 'Reopen' : 'Mark styled'}
                 </button>
-                <button onClick={() => setAdding(false)} className={`${SMALL} underline underline-offset-4 text-[#6E6B65]`}>Cancel</button>
+                <button disabled={working(t.task_id)} onClick={() => run(t.task_id, async () => { await removeMyStylingTask(t.task_id, testMemberId); await refresh() })} className={`${SMALL} underline underline-offset-4 text-[#5B5F66] disabled:opacity-40`}>
+                  Remove
+                </button>
               </div>
             </div>
-          ) : (
-            <button onClick={() => setAdding(true)} className={`${T} inline-flex items-center gap-3 rounded-full bg-[#2B2B2B] px-5 py-3 text-white`}>
-              <TaskIcon /> Search for a specific item
-            </button>
-          )}
-        </div>
+          )
+        })}
+        {!adding && (
+          <button onClick={() => setAdding(true)} className="app-pill mt-2">
+            <TaskIcon /> Search for a specific item
+          </button>
+        )}
       </section>
 
       {ways && (

@@ -23,8 +23,10 @@ type Reply = InspirationStatusView | { error: string; read?: string | null }
 const failed = (r: Reply | null): r is { error: string; read?: string | null } => !!r && !('status' in r)
 
 export default function InspirationToOutfit({
-  testMemberId, firstName, onLanded, className = '',
+  testMemberId, firstName, onLanded, className = '', circle = false,
 }: {
+  /** The app's round dashed "Inspo" button beside the Looks search (2026-11-29). */
+  circle?: boolean
   testMemberId?: string
   firstName: string
   /** The outfits are on her page: open the shelf, narrowed to this picture's delivery. */
@@ -121,8 +123,19 @@ export default function InspirationToOutfit({
         onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => { e.preventDefault(); setDragOver(false); void drop(e.dataTransfer.files?.[0]) }}
-        className={`h-full ${className}`}
+        className={`${circle ? 'shrink-0' : 'h-full'} ${className}`}
       >
+        {circle ? (
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            aria-label={testMemberId ? `Inspiration to outfit — test as ${firstName}` : 'Inspiration to outfit: drop in a picture'}
+            className={`w-[60px] h-[60px] rounded-full border-[1.5px] border-dashed flex flex-col items-center justify-center gap-0.5 transition-colors ${dragOver ? 'border-[#0B0C0E] bg-[#0B0C0E] text-white' : 'border-[#9A9EA5] bg-white/40 text-[#0B0C0E] hover:bg-white'}`}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5" aria-hidden><rect x="4" y="4.5" width="16" height="15" rx="2.5" /><circle cx="9.5" cy="9.5" r="1.6" /><path d="m5 18 5-5 3 3 2.5-2.5L20 18" /></svg>
+            <span className="text-[12px] font-semibold leading-none">Inspo</span>
+          </button>
+        ) : (
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
@@ -130,6 +143,7 @@ export default function InspirationToOutfit({
         >
           {testMemberId ? `INSPO TO OUTFIT — TEST AS ${firstName.toUpperCase()}` : 'INSPO TO OUTFIT'}
         </button>
+        )}
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { void drop(e.target.files?.[0]); e.target.value = '' }} />
 

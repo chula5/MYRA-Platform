@@ -6,7 +6,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { RoomIcon } from './RoomNav'
+import { ChatIcon } from './AppIcons'
 import { sharingUnread } from '@/app/me/sharing/actions'
 
 const EVERY_MS = 45_000
@@ -27,17 +27,12 @@ export default function ShareButton({ active, showLabel = true, testMemberId, on
 
   const inner = (
     <>
-      <span className={`relative block w-9 h-9 sm:w-[clamp(54px,2.9vw,104px)] sm:h-[clamp(54px,2.9vw,104px)] mx-auto ${active ? 'text-[#2B2B2B]' : 'text-[#55534E] group-hover:text-[#2B2B2B]'}`}>
-        <RoomIcon id="sharing" />
-        {unread > 0 && !active && (
-          <span aria-hidden className="absolute top-0 right-0 min-w-[14px] h-[14px] sm:min-w-[18px] sm:h-[18px] rounded-full bg-[#2B2B2B] ring-2 ring-[#E6E6E9]" />
-        )}
-      </span>
-      {showLabel && <span className={`block mt-0.5 sm:mt-1 text-[13px] sm:text-[clamp(21px,1.15vw,40px)] ${active ? 'text-[#2B2B2B]' : 'text-[#55534E] group-hover:text-[#2B2B2B]'}`}>Sharing</span>}
+      <ChatIcon />
+      {unread > 0 && !active && <span aria-hidden className="app-dot" />}
     </>
   )
   const label = unread ? `Sharing — ${unread} new` : 'Sharing'
   return onClick
-    ? <button type="button" onClick={onClick} data-tour="sharing" aria-label={label} className="group text-center shrink-0">{inner}</button>
-    : <Link href="/me/sharing" data-tour="sharing" aria-label={label} className="group text-center shrink-0">{inner}</Link>
+    ? <button type="button" onClick={onClick} data-tour="sharing" aria-label={label} className={`app-circle shrink-0 ${active ? 'app-circle-on' : ''}`}>{inner}</button>
+    : <Link href="/me/sharing" data-tour="sharing" aria-label={label} className={`app-circle shrink-0 ${active ? 'app-circle-on' : ''}`}>{inner}</Link>
 }

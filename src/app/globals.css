@@ -731,3 +731,108 @@ html.myra-app .myra-web-only * { visibility: hidden !important; }
 /* While the door is still hydrating, the wait is the door's own pearl rather
    than a white page. */
 html.myra-app body:has(.myra-web-only) { background-color: #E6E6E9; }
+
+/* ══ THE APP (redesign 2026-11-29) ═════════════════════════════════════
+   Her rooms read like an app, not a poster: sentence case, a bold grotesque
+   headline, soft white cards on a pale silver ground, round white buttons.
+   Everything inside .myra-app opts out of the site's uppercase/800 rule.
+   :where() keeps these at zero specificity, so any Tailwind class still wins. */
+:where(.myra-app),
+:where(.myra-app) *,
+:where(.myra-app) :is(button, select, input, textarea) {
+  text-transform: none;
+  font-weight: 500;
+}
+.myra-app {
+  color: #0E0F11;
+  background-color: #E3E4E7;
+  background-image: linear-gradient(180deg, #F1F2F4 0%, #E4E5E8 45%, #D3D5D9 100%);
+  background-attachment: fixed;
+}
+@media (hover: none), (max-width: 640px) {
+  .myra-app { background-attachment: scroll; }
+}
+/* Rooms that still paint their own pearl sit on the app's ground instead. */
+.myra-app .myra-pearl { background: transparent; }
+
+.app-kicker { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6F76; font-weight: 600; }
+.app-h1 {
+  font-size: clamp(34px, 4.4vw, 64px); line-height: 1.02; letter-spacing: -0.035em;
+  font-weight: 800; color: #0B0C0E;
+}
+.app-h1 .app-soft { color: #7C838B; }
+.app-h2 { font-size: clamp(22px, 2vw, 32px); line-height: 1.1; letter-spacing: -0.025em; font-weight: 800; color: #0B0C0E; }
+.app-sub { font-size: clamp(15px, 1.2vw, 19px); line-height: 1.4; color: #5B5F66; font-weight: 500; }
+.app-body { font-size: clamp(16px, 1.25vw, 20px); line-height: 1.4; color: #1C1D20; }
+.app-link { font-size: 15px; font-weight: 600; color: #0B0C0E; text-decoration: underline; text-underline-offset: 4px; }
+
+.app-card {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 26px;
+  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.04), 0 10px 30px -12px rgba(20, 22, 26, 0.14);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.app-card-dark { background: #0B0C0E; color: #fff; border-radius: 26px; }
+.app-photo { border-radius: 22px; overflow: hidden; background: #DADBDE; }
+
+/* Round white buttons — the four in the corner, back, filters, share. */
+.app-circle {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 48px; height: 48px; border-radius: 9999px; color: #0B0C0E;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.05), 0 6px 18px -8px rgba(20, 22, 26, 0.22);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+.app-circle:hover { background: #fff; }
+.app-circle:active { transform: scale(0.96); }
+.app-circle svg { width: 21px; height: 21px; }
+@media (min-width: 1024px) { .app-circle { width: 56px; height: 56px; } .app-circle svg { width: 24px; height: 24px; } }
+.app-badge {
+  position: absolute; top: -5px; right: -5px; min-width: 22px; height: 22px; padding: 0 6px;
+  border-radius: 9999px; background: #0B0C0E; color: #fff; font-size: 11.5px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #EEF0F2;
+}
+.app-dot { position: absolute; top: 2px; right: 2px; width: 11px; height: 11px; border-radius: 9999px; background: #0B0C0E; box-shadow: 0 0 0 2px #EEF0F2; }
+
+/* Pills: black for the one thing to do, white for the rest. */
+.app-pill, .app-pill-dark, .app-chip, .app-chip-on {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 9999px; font-weight: 600; white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+.app-pill-dark { background: #0B0C0E; color: #fff; padding: 13px 22px; font-size: 16px; box-shadow: 0 8px 22px -10px rgba(0,0,0,0.5); }
+.app-pill-dark:hover { background: #000; }
+.app-pill { background: rgba(255,255,255,0.8); color: #0B0C0E; padding: 13px 22px; font-size: 16px; border: 1px solid rgba(255,255,255,0.95); box-shadow: 0 6px 18px -10px rgba(20,22,26,0.25); }
+.app-pill:hover { background: #fff; }
+.app-chip { background: rgba(255,255,255,0.75); color: #0B0C0E; padding: 10px 18px; font-size: 15px; border: 1px solid rgba(255,255,255,0.95); }
+.app-chip-on { background: #0B0C0E; color: #fff; padding: 10px 18px; font-size: 15px; }
+.app-pill:active, .app-pill-dark:active, .app-chip:active, .app-chip-on:active { transform: scale(0.97); }
+
+/* The search field: a long white pill with a black round button at its end. */
+.app-search {
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 18px;
+  border-radius: 9999px; background: rgba(255,255,255,0.85); border: 1px solid rgba(255,255,255,0.95);
+  box-shadow: 0 1px 2px rgba(20,22,26,0.04), 0 10px 26px -14px rgba(20,22,26,0.25);
+}
+.app-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-size: 16px; color: #0B0C0E; padding: 10px 0; }
+.app-search input::placeholder { color: #7A7E85; text-transform: none; font-weight: 500; }
+.app-search-go { width: 46px; height: 46px; flex-shrink: 0; border-radius: 9999px; background: #0B0C0E; color: #fff; display: flex; align-items: center; justify-content: center; }
+.app-search-go svg { width: 20px; height: 20px; }
+
+/* The tab bar: a floating glass pill, the room she is in a white pill inside it. */
+.app-tabbar {
+  background: rgba(244, 245, 247, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 12px 34px -14px rgba(20, 22, 26, 0.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+}
+.app-tab-on { background: #fff; box-shadow: 0 4px 14px -6px rgba(20, 22, 26, 0.3); }
+
+/* Rows that scroll sideways without a scrollbar. */
+.app-row { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.app-row::-webkit-scrollbar { display: none; }
+.app-row > * { scroll-snap-align: start; }
+.app-circle.app-circle-on { background: #0B0C0E; color: #fff; border-color: #0B0C0E; }

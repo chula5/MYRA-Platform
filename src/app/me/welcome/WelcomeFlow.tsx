@@ -1,5 +1,6 @@
 'use client'
 
+import { MEMBER_HOME } from '@/lib/member-home'
 // HER FIRST TWO MINUTES, in two phases.
 //
 // FIRST, THE BRANDS SHE LOVES — chosen a style world at a time (StyleWorlds:
@@ -34,29 +35,22 @@ import { loadCalendarPanel, syncMyCalendar, type CalendarPanelView } from '../dr
 import { startTour } from '@/components/me/MeTour'
 import { inNativeApp, APP_WELCOMED_KEY } from '@/components/me/AppFirstOpen'
 import { markWelcomed } from './actions'
+import { InstagramIcon, MailIcon, CalendarIcon, ImageIcon } from '@/components/me/AppIcons'
 
-const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 // The Chrome Web Store listing for the MYRA Mirror extension, once published.
 const MIRROR_STORE_URL = process.env.NEXT_PUBLIC_MIRROR_STORE_URL ?? ''
 const MIRROR_IOS_URL = process.env.NEXT_PUBLIC_MIRROR_IOS_URL ?? ''
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.myraassistant.co.uk').replace(/\/+$/, '')
-const BODY = 'text-[clamp(22px,1.35vw,40px)]'
-const PILL = 'text-[clamp(21px,1.2vw,32px)] inline-block px-[1.3em] py-[0.6em] bg-white text-[#2B2B2B] rounded-full shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)] hover:bg-[#2B2B2B] hover:text-white transition-colors'
-
-const DARK = 'text-[clamp(21px,1.2vw,32px)] inline-block px-[1.3em] py-[0.6em] bg-[#2B2B2B] text-white rounded-full hover:opacity-85 transition-opacity'
-// The way on to the next phase: clear, but not the loudest thing on the page.
-const NEXT = 'text-[clamp(17px,1.1vw,30px)] tracking-[0.08em] px-[1.5em] py-[0.75em] bg-[#2B2B2B] text-white rounded-full hover:opacity-85 transition-opacity'
 
 type Phase = 'brands' | 'connect' | 'mirror'
 
-export default function WelcomeFlow({ firstName, previewMemberId }: { firstName: string; previewMemberId?: string }) {
+export default function WelcomeFlow({ firstName, previewMemberId, pictures = [] }: { firstName: string; previewMemberId?: string; /** Outfits the studio shot on models: the backdrop of every step. */ pictures?: string[] }) {
   const router = useRouter()
   const [phase, setPhase] = useState<Phase>('brands')
   const [brandCount, setBrandCount] = useState(0)
   const [email, setEmail] = useState<EmailPanelView | null>(null)
   const [archival, setArchival] = useState<ArchivalPanelView | null>(null)
   const [calendar, setCalendar] = useState<CalendarPanelView | null>(null)
-  const [mirrorOpen, setMirrorOpen] = useState(false)
   const [igImport, setIgImport] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -115,7 +109,7 @@ export default function WelcomeFlow({ firstName, previewMemberId }: { firstName:
   const member = previewMemberId ? `&member=${previewMemberId}` : ''
   const gmailHref = `/api/email/google/start?return=${encodeURIComponent('/me/welcome')}${member}`
   const igHref = `/api/instagram/start?return=${encodeURIComponent('/me/welcome')}${member}`
-  const tour = () => { startTour(); router.push('/me') }
+  const tour = () => { startTour(); router.push(MEMBER_HOME) }
   // Connecting the Mirror means opening /mirror/connect IN THE BROWSER THAT
   // HAS THE EXTENSION — inside the app that is Safari, so the app hands the
   // page to Safari itself (the same door YOU uses).
@@ -129,249 +123,188 @@ export default function WelcomeFlow({ firstName, previewMemberId }: { firstName:
     try { await navigator.clipboard.writeText(connectHref); setCopied(true); setTimeout(() => setCopied(false), 2500) } catch { /* she can type it */ }
   }
 
+  const who = firstName ? `${firstName}, ` : ''
+  const stepNo = phase === 'brands' ? 1 : phase === 'connect' ? 2 : 3
+
   // ── Phase one: the brands she loves ───────────────────────────────────────
   if (phase === 'brands') {
     return (
-      <div className="w-full max-w-[1500px] mx-auto space-y-7 pb-10">
-        {previewMemberId && (
-          <p className="text-center text-[15px] tracking-[0.12em] bg-[#7C838B] text-white py-2.5 rounded-full">
-            PREVIEW · STEP 2 OF 4 · THE BRANDS {firstName.toUpperCase() || 'SHE'} NAMES HERSELF · SAVING HERE IS REAL
-          </p>
-        )}
-
-        <header className="text-center space-y-4 pt-2">
-          <h1 className="text-[clamp(34px,3.6vw,76px)] leading-[1.08] text-[#2B2B2B]">
-            {firstName ? `${firstName}, which of these feel like you?` : 'Which of these feel like you?'}
-          </h1>
-          <p className={`${BODY} myra-guide-text text-[#4A4E57]`}>
-            Choose every world you’d shop and all its brands are yours. The more you choose, the more MYRA can find you.
-          </p>
-          {/* The way past, above the work: nothing here is required, and she
-              should never feel stuck on the first screen she is ever shown. */}
-          <button onClick={() => setPhase('connect')} className={NEXT}>
-            {brandCount ? 'NEXT: CONNECT YOUR ACCOUNTS →' : 'SKIP FOR NOW →'}
-          </button>
-        </header>
-
-        <StyleWorlds testMemberId={previewMemberId} onChange={setBrandCount} />
-
-        <p className="text-center text-[clamp(18px,1.05vw,30px)] text-[#6E6B65]">
-          You can change these any time in YOU.
-        </p>
-      </div>
+      <Stage key={stepNo} pictures={pictures} step={stepNo} preview={previewMemberId ? 'The brands she names herself · saving here is real' : null}
+        title={firstName ? <>{firstName}, which of these feel like <span className="app-soft">you?</span></> : <>Which of these feel like <span className="app-soft">you?</span></>}
+        sub="Choose every world you’d shop and all its brands are yours. The more you choose, the more Myra can find you."
+        next={{ label: brandCount ? 'Continue' : null, onClick: () => setPhase('connect') }}
+        skip={{ label: 'Skip for now', onClick: () => setPhase('connect') }}
+      >
+        <div className="app-card p-3 sm:p-6">
+          <StyleWorlds testMemberId={previewMemberId} onChange={setBrandCount} />
+        </div>
+        <p className="text-center text-[15px] text-[#6B6F76] mt-5">You can change these any time in You.</p>
+      </Stage>
     )
   }
 
   // ── Phase three: MYRA where she shops ─────────────────────────────────────
   if (phase === 'mirror') {
-    const who = firstName ? `${firstName}, ` : ''
     const safari = native || iphone
     const step = (n: number, text: React.ReactNode) => (
-      <li className="flex items-start gap-5">
-        <span className="shrink-0 grid h-[2.1em] w-[2.1em] place-items-center rounded-full bg-[#2B2B2B] text-white text-[clamp(18px,1.05vw,28px)]">{n}</span>
-        <span className={`${BODY} myra-guide-text text-[#2B2B2B] leading-snug pt-[0.15em]`}>{text}</span>
+      <li className="flex items-start gap-4">
+        <span className="shrink-0 grid h-8 w-8 place-items-center rounded-full bg-[#0B0C0E] text-white text-[15px] font-semibold">{n}</span>
+        <span className="app-body leading-snug pt-[3px]">{text}</span>
       </li>
     )
     return (
-      <div className="w-full max-w-[1100px] mx-auto space-y-7 pb-10">
-        {previewMemberId && (
-          <p className="text-center text-[15px] tracking-[0.12em] bg-[#7C838B] text-white py-2.5 rounded-full">
-            PREVIEW · STEP 4 OF 4 · MYRA WHERE {firstName.toUpperCase() || 'SHE'} SHOPS · CONNECTING HERE IS REAL
-          </p>
-        )}
-
-        <header className="text-center space-y-4 pt-2">
-          <h1 className="text-[clamp(34px,3.6vw,76px)] leading-[1.08] text-[#2B2B2B]">
-            {safari ? `${who}put MYRA in Safari` : `${who}take MYRA where you shop`}
-          </h1>
-          <p className={`${BODY} myra-guide-text text-[#4A4E57]`}>
-            {native
-              ? 'MYRA Mirror came with this app. Turn it on once and every shop you open in Safari is in your order — keep a piece, or ask what to wear with it, without leaving the shop. It is how MYRA gets to know you.'
-              : safari
-                ? 'MYRA Mirror lives inside the MYRA app. Install the app, turn the extension on, and every shop you open in Safari is in your order. It is how MYRA gets to know you.'
-                : 'Add MYRA Mirror to Chrome and every brand site you open is in your order — keep a piece, or ask what to wear with it, without leaving the shop. It is how MYRA gets to know you.'}
-          </p>
-          {/* The way past, above the steps: she can do all of this later from YOU. */}
-          <button onClick={tour} className={NEXT}>
-            NEXT: SHOW ME AROUND →
-          </button>
-        </header>
-
-        <div className="rounded-[28px] bg-white/80 shadow-[0_18px_40px_-24px_rgba(43,43,43,0.35)] p-6 sm:p-9 space-y-7">
+      <Stage key={stepNo} pictures={pictures} step={stepNo} preview={previewMemberId ? 'Myra where she shops · connecting here is real' : null}
+        title={safari ? <>{who}put Myra in <span className="app-soft">Safari.</span></> : <>{who}take Myra where you <span className="app-soft">shop.</span></>}
+        sub={native
+          ? 'Myra Mirror came with this app. Turn it on once and every shop you open in Safari is in your order. It is how Myra gets to know you.'
+          : safari
+            ? 'Myra Mirror lives inside the Myra app. Install it, turn the extension on, and every shop you open in Safari is in your order.'
+            : 'Add Myra Mirror to Chrome and every brand site you open is in your order — keep a piece, or ask what to wear with it, without leaving the shop.'}
+        next={{ label: 'Show me around', onClick: tour }}
+        skip={{ label: 'Skip for now', onClick: tour }}
+      >
+        <div className="app-card p-5 sm:p-8 space-y-6">
           {native ? (
             <>
-              <ol className="space-y-5">
-                {step(1, <>Open <strong>Settings → Apps → Safari → Extensions</strong>.</>)}
-                {step(2, <>Tap <strong>MYRA Mirror</strong>. Turn it on, and set <strong>All Websites</strong> to <strong>Allow</strong>.</>)}
-                {step(3, <>Come back here and tap <strong>CONNECT MYRA</strong>. It opens in Safari — once, and MYRA knows it is you.</>)}
+              <ol className="space-y-4">
+                {step(1, <>Open <strong className="font-semibold">Settings → Apps → Safari → Extensions</strong>.</>)}
+                {step(2, <>Tap <strong className="font-semibold">MYRA Mirror</strong>. Turn it on, and set <strong className="font-semibold">All Websites</strong> to <strong className="font-semibold">Allow</strong>.</>)}
+                {step(3, <>Come back here and tap <strong className="font-semibold">Connect Myra</strong>. It opens in Safari once, and Myra knows it is you.</>)}
               </ol>
-              <div className="flex flex-wrap items-center gap-4">
-                <button type="button" onClick={connectMirror} className={DARK}>CONNECT MYRA IN SAFARI</button>
-                <button type="button" onClick={copyConnectLink} className={PILL}>{copied ? 'Copied' : 'Copy the link'}</button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" onClick={connectMirror} className="app-pill-dark">Connect Myra in Safari</button>
+                <button type="button" onClick={copyConnectLink} className="app-pill">{copied ? 'Copied' : 'Copy the link'}</button>
               </div>
-              <p className="text-[clamp(18px,1.05vw,30px)] myra-guide-text text-[#6E6B65] [overflow-wrap:anywhere]">
-                If Safari does not open, go to {connectHref.replace(/^https?:\/\//, '')} in Safari yourself. On a laptop, add MYRA to Chrome from YOU any time.
+              <p className="text-[15px] text-[#6B6F76] [overflow-wrap:anywhere]">
+                If Safari does not open, go to {connectHref.replace(/^https?:\/\//, '')} in Safari yourself.
               </p>
             </>
           ) : safari ? (
             <>
-              <ol className="space-y-5">
-                {step(1, <>Install the <strong>MYRA</strong> app. The Safari extension comes inside it.</>)}
-                {step(2, <>Open <strong>Settings → Apps → Safari → Extensions</strong>, tap <strong>MYRA Mirror</strong>, turn it on, and set <strong>All Websites</strong> to <strong>Allow</strong>.</>)}
-                {step(3, <>Come back and tap <strong>CONNECT MYRA</strong> — once, and MYRA knows it is you.</>)}
+              <ol className="space-y-4">
+                {step(1, <>Install the <strong className="font-semibold">Myra</strong> app. The Safari extension comes inside it.</>)}
+                {step(2, <>Open <strong className="font-semibold">Settings → Apps → Safari → Extensions</strong>, tap <strong className="font-semibold">MYRA Mirror</strong>, turn it on and set <strong className="font-semibold">All Websites</strong> to <strong className="font-semibold">Allow</strong>.</>)}
+                {step(3, <>Come back and tap <strong className="font-semibold">Connect Myra</strong> — once, and Myra knows it is you.</>)}
               </ol>
-              <div className="flex flex-wrap items-center gap-4">
-                {MIRROR_IOS_URL && <a href={MIRROR_IOS_URL} target="_blank" rel="noopener noreferrer" className={DARK}>GET THE MYRA APP</a>}
-                <button type="button" onClick={connectMirror} className={PILL}>Connect MYRA</button>
+              <div className="flex flex-wrap items-center gap-3">
+                {MIRROR_IOS_URL && <a href={MIRROR_IOS_URL} target="_blank" rel="noopener noreferrer" className="app-pill-dark">Get the Myra app</a>}
+                <button type="button" onClick={connectMirror} className="app-pill">Connect Myra</button>
               </div>
             </>
           ) : (
             <>
-              <ol className="space-y-5">
+              <ol className="space-y-4">
                 {step(1, MIRROR_STORE_URL
-                  ? <>Add <strong>MYRA Mirror</strong> to Chrome.</>
-                  : <>Add <strong>MYRA Mirror</strong> to Chrome. It is nearly ready, and the link will be waiting in YOU.</>)}
-                {step(2, <>Tap <strong>CONNECT MYRA</strong> — once, and MYRA knows it is you.</>)}
-                {step(3, <>Open any brand site. The pieces you would wear come first; save one to MYRA for later, or tap it to style it.</>)}
+                  ? <>Add <strong className="font-semibold">MYRA Mirror</strong> to Chrome.</>
+                  : <>Add <strong className="font-semibold">MYRA Mirror</strong> to Chrome. It is nearly ready, and the link will be waiting in You.</>)}
+                {step(2, <>Tap <strong className="font-semibold">Connect Myra</strong> — once, and Myra knows it is you.</>)}
+                {step(3, <>Open any brand site. The pieces you would wear come first; save one for later, or tap it to style it.</>)}
               </ol>
-              <div className="flex flex-wrap items-center gap-4">
-                {MIRROR_STORE_URL && <a href={MIRROR_STORE_URL} target="_blank" rel="noopener noreferrer" className={DARK}>ADD MYRA TO CHROME</a>}
-                <button type="button" onClick={connectMirror} className={PILL}>Connect MYRA</button>
+              <div className="flex flex-wrap items-center gap-3">
+                {MIRROR_STORE_URL && <a href={MIRROR_STORE_URL} target="_blank" rel="noopener noreferrer" className="app-pill-dark">Add Myra to Chrome</a>}
+                <button type="button" onClick={connectMirror} className="app-pill">Connect Myra</button>
               </div>
-              <p className="text-[clamp(18px,1.05vw,30px)] myra-guide-text text-[#6E6B65]">On your iPhone, MYRA Mirror comes inside the MYRA app — Settings → Apps → Safari → Extensions.</p>
+              <p className="text-[15px] text-[#6B6F76]">On your iPhone, Myra Mirror comes inside the Myra app — Settings → Apps → Safari → Extensions.</p>
             </>
           )}
         </div>
-
-        <p className="text-center text-[clamp(18px,1.05vw,30px)] text-[#6E6B65]">You can do this any time from YOU.</p>
-      </div>
+      </Stage>
     )
   }
 
   // ── Phase two: connect your accounts ──────────────────────────────────────
+  const igOn = igs.length > 0 || photos > 0
   return (
-    <div className="w-full max-w-[1700px] mx-auto space-y-7 pb-10">
-      {previewMemberId && (
-        <p className="text-center text-[15px] tracking-[0.12em] bg-[#7C838B] text-white py-2.5 rounded-full">
-          PREVIEW · STEP 3 OF 4 · WHAT {firstName.toUpperCase() || 'SHE'} SEES AFTER MAKING HER LOGIN · CONNECTING HERE IS REAL
-        </p>
-      )}
-
-      <header className="text-center space-y-4 pt-2">
-        <h1 className="text-[clamp(34px,3.6vw,76px)] leading-[1.08] text-[#2B2B2B]">{firstName ? `${firstName}, connect your accounts` : 'Connect your accounts'}</h1>
-        <p className={`${BODY} text-[#4A4E57]`}>Tap one. Hover to see what it does.</p>
-        {/* The way past, above the cards: both are optional and she should never feel stuck. */}
-        <button onClick={() => setPhase('mirror')} className={NEXT}>
-          {anything ? 'NEXT: MYRA WHERE YOU SHOP →' : 'SKIP FOR NOW →'}
-        </button>
-      </header>
-
-      {msg && <p className={`${BODY} text-center text-[#2B2B2B]`}>{msg}</p>}
-
-      <ul className="myra-connect pt-28 pb-4">
-        <li className="item">
-          <button type="button" data-app="instagram" data-on={igs.length > 0 || photos > 0} className="btn" aria-label="Instagram"
-            onClick={() => (archival?.instagramReady && !igs.length ? window.location.assign(igHref) : setIgImport(true))}>
-            <span className="filled" />
-            <svg viewBox="0 0 64 64" aria-hidden>
-              <rect x="10" y="10" width="44" height="44" rx="13" {...S} strokeWidth={4} />
-              <circle cx="32" cy="32" r="10.5" {...S} strokeWidth={4} />
-              <circle cx="44.5" cy="19.5" r="3" fill="currentColor" stroke="none" />
-            </svg>
-            {(igs.length > 0 || photos > 0) && <span className="done" aria-label="Connected">✓</span>}
-          </button>
-          <span className="tip">Instagram shows MYRA how you really dress</span>
-          <span className="label">Instagram</span>
-        </li>
-
-        <li className="item">
-          <button type="button" data-app="email" data-on={inboxes.length > 0} className="btn" aria-label="Email" onClick={() => (email?.gmailReady ? window.location.assign(gmailHref) : setMsg('Gmail connect is not switched on yet.'))}>
-            <span className="filled" />
-            <svg viewBox="0 0 64 64" aria-hidden>
-              <rect x="8" y="15" width="48" height="34" rx="5" {...S} strokeWidth={4} />
-              <path d="M9.5 18.5L32 36l22.5-17.5" {...S} strokeWidth={4} />
-            </svg>
-            {inboxes.length > 0 && <span className="done" aria-label="Connected">✓</span>}
-          </button>
-          <span className="tip">Gmail finds what you have bought. Only order emails are read</span>
-          <span className="label">Gmail</span>
-        </li>
-
-        <li className="item">
-          <button type="button" data-app="calendar" data-on={cals.length > 0} className="btn" aria-label="Calendar"
-            onClick={async () => { setMsg('Reading your calendar…'); setMsg(await connectAppleCalendar(previewMemberId)); await refresh() }}>
-            <span className="filled" />
-            <svg viewBox="0 0 64 64" aria-hidden>
-              <rect x="10" y="14" width="44" height="40" rx="6" {...S} strokeWidth={4} />
-              <path d="M10 25h44M22 9v10M42 9v10" {...S} strokeWidth={4} />
-              <circle cx="24" cy="36" r="3" fill="currentColor" stroke="none" />
-              <circle cx="32" cy="36" r="3" fill="currentColor" stroke="none" />
-              <circle cx="40" cy="36" r="3" fill="currentColor" stroke="none" />
-              <circle cx="24" cy="45" r="3" fill="currentColor" stroke="none" />
-            </svg>
-            {cals.length > 0 && <span className="done" aria-label="Connected">✓</span>}
-          </button>
-          <span className="tip">Your calendar lets MYRA plan outfits for what is coming up</span>
-          <span className="label">Calendar</span>
-        </li>
-
-        <li className="item">
-          <button type="button" data-app="photos" data-on={uploading} className="btn" aria-label="Add photos" disabled={uploading} onClick={() => fileRef.current?.click()}>
-            <span className="filled" />
-            <svg viewBox="0 0 64 64" aria-hidden>
-              <rect x="14" y="8" width="42" height="36" rx="5" {...S} strokeWidth={4} />
-              <path d="M8 18v33a5 5 0 0 0 5 5h33" {...S} strokeWidth={4} />
-              <path d="M17 40l11-12 8 8 6-6 11 10" {...S} strokeWidth={4} />
-              <circle cx="44" cy="19" r="3.5" fill="currentColor" stroke="none" />
-            </svg>
-          </button>
-          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => addPhotos(e.target.files)} />
-          <span className="tip">Add photos of you in outfits you love</span>
-          <span className="label">{uploading ? 'Adding…' : 'Photos'}</span>
-        </li>
-
-        <li className="item">
-          <button type="button" data-app="mirror" data-on={mirrorOpen} className="btn" aria-label="MYRA Mirror for Chrome or Safari" onClick={() => setMirrorOpen((v) => !v)}>
-            <span className="filled" />
-            <svg viewBox="0 0 64 64" aria-hidden>
-              {/* MYRA's standing mirror (the For You room's drawing), not a browser's mark. */}
-              <rect x="21" y="8" width="22" height="38" rx="2" {...S} strokeWidth={3.5} />
-              <path d="M26 14l-2 9M31 14l-2 9" {...S} strokeWidth={3.5} opacity="0.55" />
-              <path d="M43 46l6 8M21 46l-6 8M26 46v10M38 46v10" {...S} strokeWidth={3.5} />
-            </svg>
-          </button>
-          <span className="tip">{native || iphone ? 'MYRA Mirror puts the pieces you would wear first on brand sites in Safari' : 'MYRA Mirror puts the pieces you would wear first on brand sites in Chrome'}</span>
-          <span className="label">Mirror</span>
-        </li>
-      </ul>
-
-      {mirrorOpen && (
-        <div className="mx-auto max-w-[900px] rounded-[18px] bg-white/85 shadow-[0_2px_14px_rgba(43,43,43,0.08)] px-7 py-7 space-y-4 text-center">
-          <p className={`${BODY} text-[#2B2B2B]`}>MYRA Mirror</p>
-          <p className="text-[clamp(20px,1.15vw,32px)] text-[#4A4E57] leading-snug">
-            On a laptop in Chrome, or on an iPhone in Safari, add MYRA Mirror and connect it to you. After that, every brand site you visit shows the pieces you would actually wear first. The site itself stays the same.
-          </p>
-          <div className="flex flex-wrap justify-center gap-4">
-            {MIRROR_STORE_URL && <a href={MIRROR_STORE_URL} target="_blank" rel="noopener noreferrer" className={PILL}>Chrome extension</a>}
-            {MIRROR_IOS_URL && <a href={MIRROR_IOS_URL} target="_blank" rel="noopener noreferrer" className={PILL}>iPhone TestFlight</a>}
-            <a href={`/mirror/connect${previewMemberId ? `?as=${previewMemberId}` : ''}`} target="_blank" rel="noopener noreferrer" className={PILL}>Connect MYRA</a>
-          </div>
-          <p className="text-[clamp(18px,1vw,26px)] text-[#6E6B65]">On iPhone, install MYRA from TestFlight, enable MYRA Mirror in Safari, and then connect it once.</p>
-        </div>
-      )}
-
-      {email?.gmailReady && <GoogleReviewNote className="text-center max-w-[44em] mx-auto" />}
+    <Stage key={stepNo} pictures={pictures} step={stepNo} preview={previewMemberId ? 'What she sees after making her login · connecting here is real' : null}
+      title={<>{firstName ? `${firstName}, let Myra` : 'Let Myra'} see your <span className="app-soft">style.</span></>}
+      sub="Connect one or more. Nothing is posted, and only order emails are read."
+      next={{ label: anything ? 'Continue' : null, onClick: () => setPhase('mirror') }}
+      skip={{ label: 'Skip for now', onClick: () => setPhase('mirror') }}
+    >
+      {msg && <p className="app-body text-center mb-4">{msg}</p>}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+        <ConnectCard icon={<InstagramIcon />} title="Instagram" line="Shows how you really dress" on={igOn}
+          onClick={() => (archival?.instagramReady && !igs.length ? window.location.assign(igHref) : setIgImport(true))} />
+        <ConnectCard icon={<MailIcon />} title="Gmail" line="Finds what you’ve already bought" on={inboxes.length > 0}
+          onClick={() => (email?.gmailReady ? window.location.assign(gmailHref) : setMsg('Gmail connect is not switched on yet.'))} />
+        <ConnectCard icon={<CalendarIcon />} title="Calendar" line="Plans outfits for what’s coming up" on={cals.length > 0}
+          onClick={async () => { setMsg('Reading your calendar…'); setMsg(await connectAppleCalendar(previewMemberId)); await refresh() }} />
+        <ConnectCard icon={<ImageIcon />} title={uploading ? 'Adding…' : 'Photos'} line="Outfits you love wearing" on={photos > 0} disabled={uploading}
+          onClick={() => fileRef.current?.click()} />
+      </div>
+      <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => addPhotos(e.target.files)} />
 
       {(inboxes.length > 0 || cals.length > 0 || igs.length > 0) && (
-        <p className={`${BODY} myra-guide-text text-center text-[#55534E]`}>
+        <p className="text-[15px] text-center text-[#4A4E57] mt-5">
           ✓ {[...igs.map((c) => (c.username ? `@${c.username}` : 'Instagram')), ...inboxes.map((c) => c.email), ...cals.map((c) => (c.provider === 'apple' ? 'Apple Calendar' : `${c.email} calendar`))].join(' · ')}
           {photos > 0 ? ` · ${photos} photo${photos === 1 ? '' : 's'}` : ''}
         </p>
       )}
-
+      {email?.gmailReady && <GoogleReviewNote className="text-center max-w-[44em] mx-auto mt-5" />}
       {igImport && <InstagramImport testMemberId={previewMemberId} onClose={() => setIgImport(false)} onImported={() => { void refresh() }} />}
+      <p className="text-center text-[15px] text-[#6B6F76] mt-5">You can connect these any time in your Dressing room.</p>
+    </Stage>
+  )
+}
 
-      <p className="text-center text-[clamp(18px,1.05vw,30px)] text-[#6E6B65]">You can connect these any time in your Dressing Room.</p>
+/** One account to connect: a black square with its mark, the name, one line of why. */
+function ConnectCard({ icon, title, line, on, onClick, disabled }: { icon: React.ReactNode; title: string; line: string; on?: boolean; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-label={title}
+      className="app-card relative text-left p-4 sm:p-6 min-h-[150px] sm:min-h-[190px] flex flex-col transition-transform active:scale-[0.98] hover:bg-white disabled:opacity-60">
+      <span className="grid h-12 w-12 sm:h-14 sm:w-14 place-items-center rounded-[14px] bg-[#0B0C0E] text-white [&_svg]:w-6 [&_svg]:h-6">{icon}</span>
+      {on && <span className="absolute top-4 right-4 grid h-7 w-7 place-items-center rounded-full bg-[#0B0C0E] text-white text-[14px]" aria-label="Connected">✓</span>}
+      <span className="mt-auto pt-5 text-[18px] sm:text-[21px] font-bold tracking-[-0.01em] text-[#0B0C0E]">{title}</span>
+      <span className="mt-1 text-[15px] sm:text-[17px] leading-snug text-[#5B5F66]">{line}</span>
+    </button>
+  )
+}
+
+/**
+ * Every step wears the same clothes: full screen over the rooms, a grid of
+ * outfits MYRA shot on models fading into the pale ground, the step count, a
+ * bold line with her name, then the work, then the way on.
+ */
+function Stage({ pictures, step, preview, title, sub, next, skip, children }: {
+  pictures: string[]
+  step: number
+  preview: string | null
+  title: React.ReactNode
+  sub: string
+  next: { label: string | null; onClick: () => void }
+  skip: { label: string; onClick: () => void }
+  children: React.ReactNode
+}) {
+  const tiles = pictures.slice(0, 6)
+  // A new step starts at its top, not where she left the last one.
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current?.scrollTo({ top: 0 }) }, [step])
+  return (
+    <div ref={box} data-lenis-prevent className="myra-app fixed inset-0 z-[70] overflow-y-auto" style={{ background: "#E4E5E8" }}>
+      {tiles.length > 0 && (
+        <div aria-hidden className="absolute inset-x-0 top-0 h-[64vh] sm:h-[72vh] overflow-hidden pointer-events-none">
+          <div className={`grid grid-cols-3 sm:grid-cols-6 sm:grid-rows-1 gap-[3px] h-full ${tiles.length > 3 ? 'grid-rows-2' : ''}`}>
+            {tiles.map((src, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={i} src={src} alt="" className="w-full h-full min-h-0 object-cover object-top" />
+            ))}
+          </div>
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(241,242,244,0.1)_0%,rgba(233,234,237,0.45)_40%,rgba(228,229,232,0.92)_72%,#E4E5E8_100%)]" />
+        </div>
+      )}
+      <div className={`relative w-full max-w-[860px] mx-auto px-5 sm:px-8 pb-[calc(40px+env(safe-area-inset-bottom))] ${tiles.length ? 'pt-[38vh] sm:pt-[44vh]' : 'pt-[calc(48px+env(safe-area-inset-top))]'}`}>
+        {preview && (
+          <p className="text-center text-[15px] bg-[#7C838B] text-white py-2.5 px-4 rounded-full mb-5">Preview · {preview}</p>
+        )}
+        <p className="text-[15px] font-semibold text-[#4A4E57]">Step {step} of 3</p>
+        <h1 className="app-h1 mt-2">{title}</h1>
+        <p className="app-sub mt-3 max-w-[38em]">{sub}</p>
+        <div className="mt-7">{children}</div>
+        <div className="mt-8 flex flex-col items-center gap-4">
+          {next.label && <button type="button" onClick={next.onClick} className="app-pill-dark w-full sm:w-auto sm:min-w-[280px]">{next.label}</button>}
+          <button type="button" onClick={skip.onClick} className="text-[16px] font-medium text-[#0B0C0E] py-2">{skip.label}</button>
+        </div>
+      </div>
     </div>
   )
 }

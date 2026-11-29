@@ -1,5 +1,6 @@
 'use client'
 
+import { MEMBER_HOME } from '@/lib/member-home'
 // THE APP'S FRONT DOOR.
 //
 // Inside the iPhone app the website is never shown: a person who opens the
@@ -52,7 +53,7 @@ export default function AppDoor({
 
   useEffect(() => {
     if (!app) return
-    if (state === 'member') { router.replace('/me'); return }
+    if (state === 'member') { router.replace(MEMBER_HOME); return }
     // The page underneath must not scroll behind the door.
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'

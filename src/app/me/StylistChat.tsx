@@ -1,4 +1,5 @@
 'use client'
+import { SparkleIcon } from '@/components/me/AppIcons'
 
 // STYLIST LENS — MYRA's house of stylists. Live stylist conversations retain
 // their existing server behaviour; the marketplace and creator are a local,
@@ -177,8 +178,8 @@ export default function StylistChat({ asMemberId }: { asMemberId?: string }) {
 
   return (
     <>
-      {!open && <button onClick={() => setOpen(true)} aria-label="Talk to a stylist" className="fixed right-5 bottom-[calc(68px+env(safe-area-inset-bottom))] sm:right-8 sm:bottom-8 z-[56] flex items-center gap-2.5 bg-[#2B2B2B] text-white rounded-full pl-4 pr-5 py-3 sm:gap-3.5 sm:pl-8 sm:pr-9 sm:py-5 shadow-[0_8px_30px_rgba(43,43,43,0.3)] hover:bg-[#0A0A0A] hover:scale-[1.03] transition-[background-color,transform]">
-        <SpeechIcon className="w-5 h-5 sm:w-9 sm:h-9" /><span className="text-[14px] sm:text-[22px] tracking-[0.14em]">STYLIST</span>
+      {!open && <button onClick={() => setOpen(true)} aria-label="Talk to a stylist" className="app-pill fixed right-4 bottom-[calc(80px+env(safe-area-inset-bottom))] sm:right-8 sm:bottom-8 z-[56] !pl-2 !pr-5 !py-2 sm:!py-2.5 sm:!pr-6 !text-[16px] sm:!text-[18px]">
+        <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#0B0C0E] text-white flex items-center justify-center"><SparkleIcon className="w-[18px] h-[18px]" /></span>Stylist
       </button>}
 
       <aside className={`fixed right-0 top-0 h-full z-[57] w-[min(1100px,96vw)] myra-pearl shadow-[-8px_0_32px_rgba(43,43,43,0.16)] border-l border-[rgba(43,43,43,0.14)] flex flex-col transition-transform duration-300 ${open ? 'translate-x-0' : 'translate-x-full pointer-events-none'}`}>

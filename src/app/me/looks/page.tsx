@@ -1,3 +1,6 @@
+import { redirect } from 'next/navigation'
+import { createServerClient } from '@/lib/supabase-server'
+import AppFirstOpen from '@/components/me/AppFirstOpen'
 import { loadMyLooks, markNotificationsRead } from './actions'
 import MyLooksClient, { type LooksLanding } from './MyLooksClient'
 
@@ -10,6 +13,15 @@ export const maxDuration = 60
 const SHELF_KEYS = ['emailed', 'asked', 'inspiration', 'new', 'saved'] as const
 
 export default async function MyLooksPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+  // LOOKS is where she lands (Chloe, 2026-11-29), so her first time — the
+  // welcome, then the tour — starts here, as it used to from For You.
+  const supabase = await createServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/signin')
+  const isAdmin = user.id === process.env.ADMIN_USER_ID
+  const meta = (user.user_metadata ?? {}) as Record<string, unknown>
+  if (!isAdmin && !meta.welcomed_at && !meta.toured_at) redirect('/me/welcome')
+  const appWelcomed = isAdmin || !!meta.app_welcomed_at
   const sp = (await searchParams) ?? {}
   const one = (k: string) => (typeof sp[k] === 'string' ? (sp[k] as string) : undefined)
   const view = await loadMyLooks()
@@ -21,5 +33,10 @@ export default async function MyLooksPage({ searchParams }: { searchParams?: Pro
   const landing: LooksLanding | undefined = one('look') || one('emailed') || shelf || one('saved')
     ? { look: one('look'), emailed: one('emailed'), piece: one('piece'), shelf, saved: one('saved') === '1' }
     : undefined
-  return <MyLooksClient view={view} initialQuery={one('q') ?? ''} landing={landing} />
+  return (
+    <>
+      <AppFirstOpen welcomed={appWelcomed} />
+      <MyLooksClient view={view} initialQuery={one('q') ?? ''} landing={landing} />
+    </>
+  )
 }

@@ -68,6 +68,8 @@ export interface SaleView {
   pieces: SalePiece[]
   /** Her thinnest slots, for the heading: "YOUR WARDROBE IS SHORT OF COATS AND BOOTS". */
   gaps: WardrobeGap[]
+  /** Every piece on sale for her, before the page's limit — the honest count for headings. */
+  total?: number
 }
 
 const EMPTY: SaleView = { brands: [], pieces: [], gaps: [] }
@@ -168,5 +170,5 @@ export async function salePicksFor(admin: any, memberId: string, opts: { limit?:
     }))
     .sort((a, b) => Number(b.named) - Number(a.named) || (graph.weights.get(b.brand_id) ?? 0) - (graph.weights.get(a.brand_id) ?? 0))
 
-  return { brands, pieces: capped.slice(0, opts.limit ?? 48), gaps }
+  return { brands, pieces: capped.slice(0, opts.limit ?? 48), gaps, total: capped.length }
 }

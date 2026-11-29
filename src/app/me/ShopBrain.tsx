@@ -24,6 +24,7 @@ import { PIECE_SAVED_EVENT } from '@/components/me/SaveScreenshot'
 import { STYLING_OPEN_EVENT, clearStylingReady, getStylingProgress, keepWatchingStyling, publishStyling, stopWatchingStyling } from '@/components/me/styling-progress'
 import { WAYS } from '@/lib/styled-ways-core'
 import { useScrollTo } from '@/lib/smooth-scroll'
+import { CloseIcon, TagIcon } from '@/components/me/AppIcons'
 import { loadShopBrain, type ShopBrainView, type ShopPiece } from './shop-brain-actions'
 import { loadMySale, type SaleView } from './sale-actions'
 import BlackFriday from './BlackFriday'
@@ -33,8 +34,6 @@ import type { StyledWayLook } from '@/lib/styled-ways-core'
 
 type Door = 'sale' | 'similar' | 'brands' | 'styled'
 
-const HEAD = 'myra-section-label !text-[clamp(28px,3vw,46px)]'
-const NOTE = 'myra-section-note mt-2 !text-[clamp(17px,1.6vw,24px)]'
 const FLIP = 'transition-transform duration-[600ms] [transition-timing-function:cubic-bezier(0.175,0.885,0.32,1.275)]'
 
 // ONE PIECE in an open door. A tap opens it in the mirror — its pictures, the
@@ -43,14 +42,14 @@ const FLIP = 'transition-transform duration-[600ms] [transition-timing-function:
 function Piece({ piece, onOpen }: { piece: ShopPiece; onOpen: (p: ShopPiece) => void }) {
   const body = (
     <>
-      <div className="relative aspect-[3/4] bg-white overflow-hidden rounded-[14px]">
+      <div className="relative aspect-[3/4] bg-white overflow-hidden rounded-[20px]">
         {piece.image_url && (
           <FallbackImage src={piece.image_url} thumbWidth={400} alt={piece.product_name} className="absolute inset-0 w-full h-full object-contain" />
         )}
       </div>
-      <p className="mt-3 text-[22px] xl:text-[26px] text-[#2B2B2B] leading-[1.2]">{piece.brand ?? piece.product_name}</p>
-      <p className="text-[19px] xl:text-[22px] text-[#7C838B] leading-[1.25] line-clamp-1">{piece.product_name}</p>
-      {piece.price_gbp != null && <p className="text-[19px] xl:text-[22px] text-[#7C838B]">£{Math.round(piece.price_gbp)}</p>}
+      <p className="mt-2.5 text-[16px] xl:text-[19px] font-semibold text-[#0B0C0E] leading-[1.2]">{piece.brand ?? piece.product_name}</p>
+      <p className="text-[15px] xl:text-[18px] text-[#5B5F66] leading-[1.25] line-clamp-1">{piece.product_name}</p>
+      {piece.price_gbp != null && <p className="text-[15px] xl:text-[18px] text-[#0B0C0E]">£{Math.round(piece.price_gbp)}</p>}
     </>
   )
   return (
@@ -60,17 +59,74 @@ function Piece({ piece, onOpen }: { piece: ShopPiece; onOpen: (p: ShopPiece) => 
   )
 }
 
-const PIECE_GRID = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-x-6 gap-y-10'
+const PIECE_GRID = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-x-3 sm:gap-x-5 gap-y-7'
+
+const SameIcon = () => (
+  <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden><rect x="4" y="5" width="7" height="14" rx="1.5" /><rect x="13" y="5" width="7" height="14" rx="1.5" /></svg>
+)
+const HouseIcon = () => (
+  <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 10.5 12 4l8 6.5V20H4z" /><path d="M10 20v-5h4v5" /></svg>
+)
+
+// ONE BENTO TILE. `hero` spans the row with the picture filling it; the others
+// sit two by two with the piece cut out beneath the count; `dark` is the sale, in ink.
+function Tile({ kicker, icon, count, line, note, image, onClick, hero = false, dark = false, cutout = false }: {
+  kicker: string; icon?: ReactNode; count: number; line: string; note?: string; image: string | null
+  onClick: () => void; hero?: boolean; dark?: boolean; cutout?: boolean
+}) {
+  if (hero) {
+    return (
+      <button type="button" onClick={onClick} className="app-photo relative col-span-2 lg:row-span-2 aspect-[4/3.4] lg:aspect-auto lg:min-h-[520px] text-left group">
+        {image && <FallbackImage src={image} thumbWidth={900} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
+        <span className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/5 to-transparent" aria-hidden />
+        <span className="absolute left-4 top-4 rounded-full bg-white/85 backdrop-blur px-3.5 py-1.5 text-[15px] font-semibold text-[#0B0C0E]">{kicker}</span>
+        <span className="absolute left-5 right-5 bottom-5 text-white">
+          <span className="block text-[clamp(26px,3vw,40px)] font-extrabold tracking-[-0.03em] leading-[1.05]">{count} {line}</span>
+          {note && <span className="block mt-1.5 text-[15px] sm:text-[17px] text-white/85">{note}</span>}
+        </span>
+      </button>
+    )
+  }
+  // The sale runs the full row in ink: the count on the left, the piece on the right.
+  if (dark) {
+    return (
+      <button type="button" onClick={onClick} className="app-card-dark relative col-span-2 flex items-stretch gap-4 text-left p-5 min-h-[180px] overflow-hidden group">
+        <span className="flex flex-col flex-1 min-w-0">
+          <span className="flex items-center gap-2 text-[15px] font-semibold text-white/85">{icon}{kicker}</span>
+          <span className="block mt-auto pt-6 text-[clamp(44px,4.4vw,64px)] font-extrabold tracking-[-0.04em] leading-none">{count}</span>
+          <span className="block mt-1.5 text-[15px] sm:text-[17px] leading-snug text-white/85">{line}</span>
+        </span>
+        {image && (
+          <span className="relative w-[38%] max-w-[220px] shrink-0 rounded-[18px] overflow-hidden bg-white">
+            <FallbackImage src={image} thumbWidth={400} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
+          </span>
+        )}
+      </button>
+    )
+  }
+  return (
+    <button type="button" onClick={onClick} className={`${dark ? 'app-card-dark' : 'app-card'} relative flex flex-col text-left p-4 sm:p-5 min-h-[250px] overflow-hidden group`}>
+      <span className={`flex items-center gap-2 text-[15px] font-semibold ${dark ? 'text-white/85' : 'text-[#3A3D42]'}`}>{icon}{kicker}</span>
+      {cutout && image && (
+        <span className="relative flex-1 my-3 min-h-[110px]">
+          <FallbackImage src={image} thumbWidth={400} alt="" className={`absolute inset-0 w-full h-full object-contain transition-transform duration-500 group-hover:scale-[1.04] ${dark ? 'opacity-90' : 'mix-blend-multiply'}`} />
+        </span>
+      )}
+      <span className={`block text-[clamp(32px,3.2vw,48px)] font-extrabold tracking-[-0.04em] leading-none ${cutout && image ? '' : 'mt-auto'}`}>{count}</span>
+      <span className={`block mt-1.5 text-[15px] sm:text-[16px] leading-snug ${dark ? 'text-white/80' : 'text-[#5B5F66]'}`}>{line}</span>
+    </button>
+  )
+}
 
 // Once a door is open the three fold into a row of pills at the top and what
 // is behind the open one sits straight beneath — on a phone the doors stack
 // full height, and a section drawn under all three was a long way down
 // (Chloe, 2026-10-16). CLOSE stands the doors back up.
 const DOOR_TABS: { id: Door; label: string; short: string }[] = [
-  { id: 'sale', label: 'BLACK FRIDAY', short: 'SALE' },
-  { id: 'similar', label: 'MORE OF THE SAME', short: 'SAME' },
-  { id: 'brands', label: 'MORE FROM YOUR BRANDS', short: 'BRANDS' },
-  { id: 'styled', label: 'STYLED FOR YOU', short: 'STYLED' },
+  { id: 'sale', label: 'Black Friday', short: 'Sale' },
+  { id: 'similar', label: 'More of the same', short: 'Same' },
+  { id: 'brands', label: 'Your brands', short: 'Brands' },
+  { id: 'styled', label: 'Styled for you', short: 'Styled' },
 ]
 
 // ONE OUTFIT, small — her picture when the look has one, otherwise its
@@ -129,7 +185,7 @@ function StyledPiece({ piece, looks, working, note, active, onPick }: {
     >
       {/* No card, no frame: the piece sits on the page the way it does in
           every other grid, and only its own picture holds the eye. */}
-      <div className="relative aspect-[3/4] bg-white rounded-[14px] overflow-hidden [perspective:1000px]">
+      <div className="relative aspect-[3/4] bg-white rounded-[20px] overflow-hidden [perspective:1000px]">
         {piece.image_url && <FallbackImage src={piece.image_url} thumbWidth={600} alt={piece.product_name} className="absolute inset-0 w-full h-full object-contain" />}
         <div className={`absolute inset-0 bg-[#F2F2F2] p-3 flex flex-col justify-center origin-bottom [transform:rotateX(-90deg)]
           group-hover:[transform:rotateX(0deg)] group-focus-visible:[transform:rotateX(0deg)] motion-reduce:transition-none ${FLIP}`}>
@@ -138,83 +194,8 @@ function StyledPiece({ piece, looks, working, note, active, onPick }: {
       </div>
       {/* The piece whose outfits are open below says so in its name — there is
           no card left to shade. */}
-      <p className={`mt-3 text-[22px] xl:text-[26px] text-[#2B2B2B] leading-[1.2] ${active ? 'underline underline-offset-4' : ''}`}>{piece.brand ?? piece.product_name}</p>
-      <p className="text-[19px] xl:text-[22px] text-[#7C838B] leading-[1.25] line-clamp-1">{piece.product_name}</p>
-    </button>
-  )
-}
-
-// ONE DOOR — a portrait card in the MYRA shape. The front is a cover picture
-// with the title in a white band; on hover the inside turns up from the
-// bottom edge, a small grid of what she will find behind it.
-function Door({
-  title, cover, coverFit = 'cover', inside, insideNode, open, onOpen, empty,
-}: {
-  title: string
-  cover: string | null
-  coverFit?: 'contain' | 'cover'
-  inside: (string | null)[]
-  /** Replaces the picture grid when the inside is something richer. */
-  insideNode?: ReactNode
-  open: boolean
-  onOpen: () => void
-  empty?: string
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-expanded={open}
-      className={`group relative w-full aspect-[3/4] rounded-[24px] overflow-hidden text-left
-        [perspective:1000px]
-        hover:scale-[1.03] focus-visible:scale-[1.03] outline-none focus:outline-none ${FLIP}`}
-    >
-      {/* Front: no card or frame, just the rounded cover image and its title. */}
-      <div className="absolute inset-0">
-        {cover ? (
-          <FallbackImage src={cover} thumbWidth={900} alt="" className={`absolute inset-0 w-full h-full ${coverFit === 'cover' ? 'object-cover' : 'object-contain p-4'}`} />
-        ) : (
-          <p className="absolute inset-x-6 bottom-10 text-center text-[19px] text-[#55534E]">{empty}</p>
-        )}
-        <div className="absolute inset-0 flex items-center justify-center px-2 sm:px-3">
-          {/* One pill for all three doors, and the same box on every one: the
-              width and the height are set inline, in the viewport's own units,
-              because a utility class for them did not survive into the built
-              CSS. Kept small — it sits over the picture, so it is sized to the
-              words and no more. The height is FIXED rather than a floor, so a
-              label that wraps to two lines cannot grow taller than its
-              neighbours, and it is set above the tallest wrap so nothing is
-              clipped. */}
-          <p
-            className="bg-[rgba(255,255,255,0.9)] backdrop-blur-[2px] rounded-full flex items-center justify-center px-4 sm:px-5 text-center text-[19px] md:text-[23px] xl:text-[27px] tracking-[0.05em] leading-[1.15] text-[#2B2B2B] shadow-[0_2px_16px_rgba(43,43,43,0.16)]"
-            style={{ width: 'min(360px, 92%)', height: 'clamp(70px, 4.8vw, 92px)' }}
-          >
-            {title}
-          </p>
-        </div>
-      </div>
-
-      {/* Inside: turns up from the bottom edge on hover, a grid of what is in here. */}
-      {(inside.length > 0 || insideNode) && (
-        <div
-          className={`absolute inset-0 bg-[#F2F2F2] p-5 md:p-6 flex flex-col origin-bottom [transform:rotateX(-90deg)]
-            group-hover:[transform:rotateX(0deg)] group-focus-visible:[transform:rotateX(0deg)] motion-reduce:transition-none ${FLIP}`}
-        >
-          <div className="flex items-baseline justify-between gap-3 mb-3">
-            <p className="text-[clamp(20px,1.6vw,32px)] tracking-[0.05em] text-[#2B2B2B] leading-[1.05]">{title}</p>
-            <p className="text-[clamp(15px,1vw,19px)] tracking-[0.14em] text-[#7C838B] whitespace-nowrap">OPEN →</p>
-          </div>
-          {insideNode ?? (
-            <div className="grid grid-cols-3 gap-3 flex-1 content-start">
-              {inside.slice(0, 9).map((src, i) => (
-                <div key={i} className="relative aspect-[3/4] bg-white rounded-[10px] overflow-hidden">
-                  {src && <FallbackImage src={src} thumbWidth={240} alt="" className="absolute inset-0 w-full h-full object-contain p-1" />}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      <p className={`mt-2.5 text-[16px] xl:text-[19px] font-semibold text-[#0B0C0E] leading-[1.2] ${active ? 'underline underline-offset-4' : ''}`}>{piece.brand ?? piece.product_name}</p>
+      <p className="text-[15px] xl:text-[18px] text-[#5B5F66] leading-[1.25] line-clamp-1">{piece.product_name}</p>
     </button>
   )
 }
@@ -222,8 +203,12 @@ function Door({
 /** Does this view draw anything at all? Mirrors the early return below. */
 const hasContent = (v: ShopBrainView | null) => !!v && (v.saved.length > 0 || v.similar.length > 0 || v.fromBrands.length > 0)
 
-export default function ShopBrain({ testMemberId, initialView, onReady }: {
+export default function ShopBrain({ testMemberId, initialView, onReady, onSale, hideSale = false }: {
   testMemberId?: string
+  /** How many price drops in her size, once read (For You's SAVE tile shows it). */
+  onSale?: (count: number) => void
+  /** For You draws the sale as its own tile, so the bento leaves it out. */
+  hideSale?: boolean
   /** Gathered on the server behind the mirror — drawn at once, no fetch. */
   initialView?: ShopBrainView
   /** Called once the section knows what it has — so the page's curtain can
@@ -245,9 +230,11 @@ export default function ShopBrain({ testMemberId, initialView, onReady }: {
   // BLACK FRIDAY: her brands' sales, read on their own so they never hold the
   // curtain. The door stands only while one of her brands is on sale for her.
   const [sale, setSale] = useState<(SaleView & { blackFriday: boolean }) | null>(null)
+  const onSaleRef = useRef(onSale)
+  useEffect(() => { onSaleRef.current = onSale }, [onSale])
   useEffect(() => {
     let live = true
-    loadMySale(testMemberId, 96).then((v) => { if (live) setSale(v) }).catch(() => { /* no sale door is no loss */ })
+    loadMySale(testMemberId, 96).then((v) => { if (live) { setSale(v); onSaleRef.current?.(v.total ?? v.pieces.length) } }).catch(() => { if (live) onSaleRef.current?.(0) })
     return () => { live = false }
   }, [testMemberId])
   const queued = useRef(false)
@@ -473,10 +460,10 @@ export default function ShopBrain({ testMemberId, initialView, onReady }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, sale])
 
-  const onSale = !!sale?.pieces.length
-  if (!view || (!view.saved.length && !view.similar.length && !view.fromBrands.length && !onSale)) return null
-  const doors = 2 + (view.saved.length ? 1 : 0) + (onSale ? 1 : 0)
-  const saleTitle = sale?.blackFriday ? 'BLACK FRIDAY' : 'IN THE SALE'
+  const saleOn = !!sale?.pieces.length
+  const showSale = saleOn && !hideSale
+  if (!view || (!view.saved.length && !view.similar.length && !view.fromBrands.length && !showSale)) return null
+  const saleTitle = sale?.blackFriday ? 'Black Friday' : 'In the sale'
 
   const labels = view.brands.slice(0, 2)
   const current = anchor ? view.saved.find((s) => s.item_id === anchor) ?? view.saved[0] : view.saved[0]
@@ -484,8 +471,8 @@ export default function ShopBrain({ testMemberId, initialView, onReady }: {
   const stillWorking = track.filter((id) => !done.current.has(id))
   const finishedCount = track.length - stillWorking.length
   const currentWorking = !!current && !done.current.has(current.item_id)
-  const brandsTitle = 'MORE FROM YOUR BRANDS'
-  const brandsNote = 'FROM THE BRANDS YOU LOVE'
+  const brandsTitle = view.fromBrandsKind === 'like' ? 'Similar brands' : 'Your brands'
+  const brandsNote = 'New in from the brands you love.'
 
   // The tapped piece's outfits — drawn under it in the grid, or in the sheet
   // on a phone.
@@ -518,123 +505,88 @@ export default function ShopBrain({ testMemberId, initialView, onReady }: {
   )
   const firstLook = current ? looks[current.item_id]?.[0] : undefined
   const styledCover = firstLook?.image_url ?? current?.image_url ?? null
-  const styledInside = view.saved.slice(0, 9).map((s) => s.image_url ?? null)
-  const styledBoxes = (
-    <div data-lenis-prevent className="flex-1 min-h-0 overflow-hidden space-y-3">
-      {view.saved.slice(0, 3).map((s) => (
-        <div key={s.item_id} className="bg-white rounded-[14px] p-2.5 flex gap-2.5 items-stretch">
-          <div className="relative w-[22%] flex-none aspect-[3/4] self-center">
-            {s.image_url && <FallbackImage src={s.image_url} thumbWidth={200} alt={s.product_name} className="absolute inset-0 w-full h-full object-contain" />}
-          </div>
-          <div className="flex-1 min-w-0">
-            <ThreeLooks looks={looks[s.item_id]} heroId={s.item_id} working={busy === s.item_id || !done.current.has(s.item_id)} note={failed[s.item_id]} />
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-
   return (
-    <section className="mb-20 pt-2">
-      <div className="text-center mb-10 lg:mb-12">
-        <p className="text-[clamp(15px,1.3vw,21px)] tracking-[0.05em] text-[#2B2B2B]">MYRA WORKED WHILE YOU SHOPPED</p>
-        {view.fromLooking && <p className="myra-section-note mt-3">FROM WHAT YOU LOOKED AT{view.searches.length ? ' AND SEARCHED FOR' : ''}</p>}
-      </div>
+    <section className="mb-16 pt-1">
+      {/* HER VIEW has no For You heading, so the section says what it is there. */}
+      {testMemberId && (
+        <div className="mb-6">
+          <p className="app-kicker">MYRA worked while you shopped</p>
+          {view.fromLooking && <p className="app-sub mt-1">From what you looked at{view.searches.length ? ' and searched for' : ''}</p>}
+        </div>
+      )}
 
       {/* The dress form that says what MYRA is styling lives in the member
           chrome now, so it follows her into every room. HER VIEW has no
           chrome, so it stands here for Chloe. */}
       {testMemberId && <StylingBadge onOpen={goToReady} />}
 
-      {/* The three doors. A phone stacks them down the page, one at a time,
-          so each picture is read at its own size; a desktop stands them in a
-          row, which is how the row of three was drawn. The row waits for a
-          desktop rather than a tablet: three doors across a narrow screen
-          leave each picture too small to read and the label too narrow to
-          sit in. */}
+      {/* Once a door is open the tiles fold into a row of chips and what is
+          behind the open one sits straight beneath. */}
       {door ? (
-        <div ref={tabsRef} role="tablist" aria-label="MYRA worked while you shopped" className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-3 px-2 sm:px-4 lg:px-8 scroll-mt-24">
-          {DOOR_TABS.filter((t) => (t.id !== 'styled' || view.saved.length > 0) && (t.id !== 'sale' || onSale)).map((t) => {
+        <div ref={tabsRef} role="tablist" aria-label="MYRA worked while you shopped" className="app-row -mx-5 px-5 scroll-px-5 sm:mx-0 sm:px-0 sm:scroll-px-0 pb-1 scroll-mt-24">
+          {DOOR_TABS.filter((t) => (t.id !== 'styled' || view.saved.length > 0) && (t.id !== 'sale' || saleOn)).map((t) => {
             const on = door === t.id
             return (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => toggle(t.id)}
-                className={`rounded-full px-3 sm:px-6 py-3 sm:py-3.5 text-[15px] sm:text-[19px] xl:text-[22px] 2xl:text-[25px] tracking-[0.08em] uppercase text-center transition-colors ${on ? 'bg-[#2B2B2B] text-white' : 'bg-white/85 text-[#55534E] shadow-[0_2px_14px_rgba(43,43,43,0.08)] hover:text-[#2B2B2B]'}`}
-              >
-                <span className="sm:hidden">{t.short}</span>
-                <span className="hidden sm:inline">{t.id === 'brands' ? brandsTitle : t.id === 'sale' ? saleTitle : t.label}</span>
+              <button key={t.id} type="button" role="tab" aria-selected={on} onClick={() => toggle(t.id)} className={on ? 'app-chip-on shrink-0' : 'app-chip shrink-0'}>
+                {t.id === 'brands' ? brandsTitle : t.id === 'sale' ? saleTitle : t.label}
               </button>
             )
           })}
         </div>
       ) : (
-      <div className={`grid ${doors === 4 ? 'grid-cols-1 lg:grid-cols-2 2xl:grid-cols-4' : doors === 3 ? 'grid-cols-1 lg:grid-cols-3' : 'grid-cols-1 lg:grid-cols-2'} gap-5 sm:gap-8 lg:gap-12 2xl:gap-16 w-full px-2 sm:px-4 lg:px-8`}>
-        {/* BLACK FRIDAY first: her brands on sale, in her size, the gaps in her wardrobe leading. */}
-        {onSale && <Door
-          title={saleTitle}
-          cover={sale!.pieces[0]?.image_url ?? null}
-          inside={sale!.pieces.slice(0, 9).map((p) => p.image_url ?? null)}
-          open={door === 'sale'} onOpen={() => toggle('sale')}
-        />}
-        <Door
-          title="MORE OF THE SAME"
-          cover={view.similar[0]?.image_url ?? null}
-          inside={view.similar.slice(0, 9).map((p) => p.image_url ?? null)}
-          open={door === 'similar'} onOpen={() => toggle('similar')}
-          empty="Nothing close enough yet."
-        />
-        <Door
-          title={brandsTitle}
-          cover={view.fromBrands[0]?.image_url ?? null}
-          inside={view.fromBrands.slice(0, 9).map((p) => p.image_url ?? null)}
-          open={door === 'brands'} onOpen={() => toggle('brands')}
-          empty={`Nothing from ${labels.length ? labels.join(' or ') : 'those labels'} yet.`}
-        />
-        {view.saved.length > 0 && <Door
-          title="STYLED FOR YOU"
-          // Filled to the tile like the other two, so it takes the same
-          // rounded edge and stands the same size. It used to be contained
-          // whenever the cover was a single piece rather than a composed
-          // look, which shrank it inside the tile and left square corners.
-          cover={styledCover} coverFit="cover"
-          inside={styledInside}
-          insideNode={styledBoxes}
-          open={door === 'styled'} onOpen={() => toggle('styled')}
-        />}
-      </div>
+        // THE BENTO (redesign 2026-11-29): one large tile for what MYRA made
+        // of her saves, then the doors two by two, the sale in ink. Every count
+        // is the real length of what is behind the tile; an empty door is not drawn.
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {view.saved.length > 0 ? (
+            <Tile hero kicker="For you" count={view.saved.length} line={`${view.saved.length === 1 ? 'piece' : 'pieces'} styled for you`}
+              note="Outfits built around what you save, try on and keep." image={styledCover} onClick={() => toggle('styled')} />
+          ) : view.similar.length > 0 ? (
+            <Tile hero kicker="For you" count={view.similar.length} line={`new ${view.similar.length === 1 ? 'pick' : 'picks'} for you`}
+              note="Close to the pieces you keep." image={view.similar[0]?.image_url ?? null} onClick={() => toggle('similar')} />
+          ) : null}
+          {view.similar.length > 0 && view.saved.length > 0 && (
+            <Tile kicker="More of the same" icon={<SameIcon />} count={view.similar.length} line="More pieces like the ones you keep saving."
+              image={view.similar[0]?.image_url ?? null} cutout onClick={() => toggle('similar')} />
+          )}
+          {view.fromBrands.length > 0 && (
+            <Tile kicker={brandsTitle} icon={<HouseIcon />} count={view.fromBrands.length}
+              line={view.fromBrandsKind === 'like' ? 'New in from brands like the ones you love.' : 'New in from the brands you already love.'}
+              image={view.fromBrands[0]?.image_url ?? null} cutout onClick={() => toggle('brands')} />
+          )}
+          {showSale && (
+            <Tile dark kicker={sale!.blackFriday ? 'Black Friday' : 'Save'} icon={<TagIcon className="w-[18px] h-[18px]" />} count={sale!.pieces.length}
+              line={`price ${sale!.pieces.length === 1 ? 'drop' : 'drops'} in your size`} image={sale!.pieces[0]?.image_url ?? null} cutout onClick={() => toggle('sale')} />
+          )}
+        </div>
       )}
 
       {/* The open door: the whole section as a grid, straight under the pills. */}
       {door && (
-        <div ref={openRef} className="mt-5 mx-2 sm:mx-4 lg:mx-8 rounded-[24px] bg-white/85 shadow-[0_2px_18px_rgba(43,43,43,0.07)] px-6 md:px-10 py-9 scroll-mt-6">
+        <div ref={openRef} className="app-card mt-4 px-5 md:px-10 py-7 md:py-9 scroll-mt-6">
           {/* The heading wraps and the links on the right wrap too: on a phone
               the row used to run off the right edge and crop (a member's STYLED
               screenshot, 2026-11-17). */}
           <div className="flex items-start justify-between gap-4 sm:gap-6 mb-6">
             <div className="min-w-0 flex-1">
-              <p className={HEAD}>{door === 'sale' ? saleTitle : door === 'similar' ? 'MORE OF THE SAME' : door === 'brands' ? brandsTitle : 'STYLED FOR YOU'}</p>
-              <p className={NOTE}>
-                {door === 'sale' ? 'YOUR BRANDS ON SALE, IN YOUR SIZE' : door === 'similar' ? 'CLOSE TO WHAT YOU KEPT' : door === 'brands' ? brandsNote : 'TAP A PIECE TO STYLE IT'}
+              <p className="app-h2">{door === 'sale' ? saleTitle : door === 'similar' ? 'More of the same' : door === 'brands' ? brandsTitle : 'Styled for you'}</p>
+              <p className="app-sub mt-1">
+                {door === 'sale' ? 'Your brands on sale, in your size.' : door === 'similar' ? 'Close to what you kept.' : door === 'brands' ? brandsNote : 'Tap a piece to style it.'}
               </p>
               {door === 'styled' && !testMemberId && (
                 // On a phone the link sits under the heading, where there is room for it.
-                <Link href="/me/dressing-room?tab=saved" className="sm:hidden inline-block mt-3 text-[17px] tracking-[0.1em] text-[#2B2B2B] underline underline-offset-4">
-                  ALL YOUR SAVED PIECES →
+                <Link href="/me/dressing-room?tab=saved" className="sm:hidden inline-block mt-3 app-link">
+                  All your saved pieces →
                 </Link>
               )}
             </div>
             <div className="flex flex-col items-end gap-2 shrink-0">
-              <button type="button" onClick={() => setDoor(null)} aria-label="Close" className="text-[21px] xl:text-[24px] tracking-[0.14em] text-[#4A4E57] underline underline-offset-4 whitespace-nowrap">
-                CLOSE
+              <button type="button" onClick={() => setDoor(null)} aria-label="Close" className="app-circle shrink-0"><CloseIcon />
               </button>
               {door === 'styled' && !testMemberId && (
                 // Where the saved pieces live for good: the SAVED shelf of her Dressing Room.
-                <Link href="/me/dressing-room?tab=saved" className="hidden sm:block text-[17px] xl:text-[20px] tracking-[0.1em] text-[#2B2B2B] underline underline-offset-4 whitespace-nowrap">
-                  ALL YOUR SAVED PIECES →
+                <Link href="/me/dressing-room?tab=saved" className="hidden sm:block app-link whitespace-nowrap">
+                  All your saved pieces →
                 </Link>
               )}
             </div>
@@ -670,7 +622,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady }: {
                   className={`${hintGone ? '' : 'animate-bounce'} max-w-full text-center bg-white rounded-full px-6 sm:px-8 xl:px-10 py-3.5 sm:py-4 xl:py-5 text-[17px] sm:text-[21px] xl:text-[26px] tracking-[0.12em] text-[#2B2B2B] shadow-[0_2px_16px_rgba(43,43,43,0.16)]`}
                   style={{ animationIterationCount: 3 }}
                 >
-                  ♥ TAP A PIECE TO STYLE IT ↓
+                  ♥ Tap a piece to style it ↓
                 </p>
               </div>
               {/* Dense flow: the outfits panel follows the tapped piece and
@@ -702,7 +654,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady }: {
                   <div className="absolute inset-0 bg-black/30" onClick={() => setSheet(false)} />
                   <div data-lenis-prevent className="myra-sheet-in-right absolute inset-y-0 right-0 w-full bg-[#F7F7F5] overflow-y-auto overscroll-contain px-5 pt-[calc(24px+env(safe-area-inset-top,0px))] pb-16">
                     <button type="button" onClick={() => setSheet(false)} className="text-[19px] tracking-[0.12em] text-[#4A4E57] underline underline-offset-4 mb-4">
-                      ← YOUR PIECES
+                      ← Your pieces
                     </button>
                     {outfitsPanel}
                   </div>

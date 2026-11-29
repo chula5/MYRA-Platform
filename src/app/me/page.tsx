@@ -6,6 +6,7 @@ import { loadForYou } from './for-you-actions'
 import { loadShopBrain, type ShopBrainView } from './shop-brain-actions'
 import ForYouClient from './ForYouClient'
 import AppFirstOpen from '@/components/me/AppFirstOpen'
+import { studioPictures } from '@/lib/studio-pictures'
 
 export const dynamic = 'force-dynamic'
 // A tap on a piece may wait on MYRA's eye; the route needs the minute, not the seconds a page normally gets.
@@ -47,18 +48,19 @@ const SHOP_BRAIN_WAIT_MS = 8000
 async function ForYouLoaded({ appWelcomed }: { appWelcomed: boolean }) {
   // Both halves of the page are gathered together, on the server, behind the
   // mirror — so when it lifts the page is already whole underneath.
-  const [view, shopBrain] = await Promise.all([
+  const [view, shopBrain, studio] = await Promise.all([
     loadForYou(),
     Promise.race<ShopBrainView | null>([
       loadShopBrain().catch(() => null),
       new Promise<null>((done) => setTimeout(() => done(null), SHOP_BRAIN_WAIT_MS)),
     ]),
+    studioPictures(1),
   ])
   if (!view.memberId) redirect('/me/profile')
   return (
     <>
       <AppFirstOpen welcomed={appWelcomed} />
-      <ForYouClient view={view} shopBrain={shopBrain} />
+      <ForYouClient view={view} shopBrain={shopBrain} studioCover={studio[0] ?? null} />
     </>
   )
 }

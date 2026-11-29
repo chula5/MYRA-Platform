@@ -17,6 +17,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import FallbackImage from '@/components/FallbackImage'
 import HeartIcon from '@/components/me/HeartIcon'
 import MicButton from '@/components/me/MicButton'
+import { ArrowIcon, CloseIcon, SearchIcon, SlidersIcon } from '@/components/me/AppIcons'
 import WaysToWear from '@/components/me/WaysToWear'
 import { WAYS_READY_EVENT } from '@/components/me/ways-watch'
 import { noticePieces } from '@/app/me/ways/actions'
@@ -37,7 +38,7 @@ import {
 import { answerFind, listMySearches, openSavedSearch, saveSearch, type SavedSearchView, type SavedSearchPiece } from './saved-search-actions'
 
 /** What to try when she has not thought of anything yet. */
-const PROMPTS = ['A black dress for a winter wedding', 'Leather jacket', 'Silk slip skirt', 'Something for the office']
+const PROMPTS = ['A black dress for a winter wedding', 'Leather jacket', 'Silk slip skirt', 'Something for the office party']
 
 const EMPTY_FACETS: BrowseFacets = { brands: [], colours: [], types: [] }
 const EMPTY_SIZES: BrowseSizes = { clothing: [], shoes: [], mineClothing: [], mineShoes: [], hasClothing: false, hasShoes: false }
@@ -389,8 +390,8 @@ export default function BrowseClient() {
   }
 
   const similarTitle = similarKind === 'brands'
-    ? `MORE LIKE ${(brandName ?? asked ?? '').toUpperCase()}`
-    : 'SIMILAR TO WHAT YOU ASKED'
+    ? `More like ${brandName ?? asked ?? ''}`
+    : 'Similar to what you asked'
 
   // The piece she picked, and the outfits MYRA builds around it. Drawn in the
   // grid itself, spanning the row under her piece — never down past the whole
@@ -425,7 +426,7 @@ export default function BrowseClient() {
         itemId={chosen.item_id}
         mode={styling === 'wardrobe' ? 'wardrobe' : 'inspiration'}
         piece={{ item_id: chosen.item_id, product_name: chosen.product_name, brand: chosen.brand ?? null, image_url: chosen.image_url ?? null }}
-        heading={styling === 'wardrobe' ? 'WITH YOUR WARDROBE' : 'WITH SOMETHING NEW'}
+        heading={styling === 'wardrobe' ? 'With your wardrobe' : 'With something new'}
         onStatus={(st, n) => { setLanded(n); setPhase(st === 'opening' || st === 'working' ? 'working' : st === 'ready' ? 'ready' : st === 'idle' ? 'idle' : 'failed') }}
         onClose={() => { setStyling(null); setPhase('idle') }}
       />
@@ -442,7 +443,7 @@ export default function BrowseClient() {
   }
 
   const grid = (list: BrowsePiece[], finds = false) => (
-    <div className="grid grid-flow-row-dense grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
+    <div className="grid grid-flow-row-dense grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-4">
       {list.map((p) => (
         <Fragment key={p.item_id}>
           <PieceCard
@@ -468,74 +469,72 @@ export default function BrowseClient() {
 
   return (
     <div className="w-full">
-      {/* The bar: middle of the page until she asks, then up out of the way. */}
-      <div className={`transition-[padding] duration-500 ease-out ${started ? 'pt-0' : 'pt-[20vh]'}`}>
-        <form onSubmit={(e) => { e.preventDefault(); void ask(draft) }} className="relative w-full max-w-[1100px] mx-auto px-1">
-          <button type="submit" aria-label="Search" className="absolute left-5 sm:left-8 top-1/2 -translate-y-1/2 p-1 text-[#55534E] hover:text-[#2B2B2B]">
-            <svg viewBox="0 0 17 16" fill="none" className="w-6 h-6 sm:w-8 sm:h-8" aria-hidden>
-              <path d="M7.667 12.667A5.333 5.333 0 107.667 2a5.333 5.333 0 000 10.667zM14.334 14l-2.9-2.9" stroke="currentColor" strokeWidth="1.333" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+      {/* The room's question: big, before she asks; gone once she has. */}
+      {!started && (
+        <div className="mb-6 sm:mb-8">
+          <h1 className="app-h1">Ask for anything.</h1>
+          <p className="app-sub mt-2">Colour, piece, occasion. Myra finds it.</p>
+        </div>
+      )}
+      <div>
+        <form onSubmit={(e) => { e.preventDefault(); void ask(draft) }} className="app-search w-full max-w-[1100px]">
+          <button type="submit" aria-label="Search" className="shrink-0 text-[#3A3D42] hover:text-[#0B0C0E]">
+            <SearchIcon className="w-[22px] h-[22px]" />
           </button>
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={phone ? 'Search MYRA' : 'Search better through MYRA'}
+            placeholder={phone ? 'Try “cream knit, oversized”' : 'Try “cream knit, oversized” or “a dress for a winter wedding”'}
             aria-label="Search through MYRA"
             data-tour="browse-search"
             type="text"
-            className={`w-full rounded-full bg-white border-2 border-transparent shadow-md transition-all duration-300 focus:outline-none focus:border-[#2B2B2B] text-[#2B2B2B] placeholder:text-[#8C8A85] text-[18px] sm:text-[clamp(22px,1.5vw,32px)] pl-14 sm:pl-20 ${canKeep ? 'pr-24 sm:pr-[400px]' : 'pr-24 sm:pr-36'} py-4 sm:py-6`}
           />
+          {draft && (
+            <button type="button" onClick={() => setDraft('')} aria-label="Clear search" className="shrink-0 p-1 text-[#5B5F66] hover:text-[#0B0C0E]">
+              <CloseIcon className="w-5 h-5" />
+            </button>
+          )}
           {/* Keep this search: MYRA keeps looking and the finds wait under YOUR SEARCHES. */}
           {canKeep && (
             <button
               type="button"
               onClick={() => void keepSearch()}
               disabled={!!keptSearch || keeping}
-              className={`hidden sm:block absolute top-1/2 -translate-y-1/2 ${draft ? 'right-[100px] sm:right-[144px]' : 'right-[60px] sm:right-[88px]'} rounded-full px-4 sm:px-6 py-2.5 sm:py-3 text-[15px] sm:text-[18px] tracking-[0.1em] whitespace-nowrap ${keptSearch ? 'bg-[#7C838B] text-white' : 'bg-[#2B2B2B] text-white hover:bg-black'}`}
+              className={`max-sm:!hidden ${keptSearch ? 'app-chip' : 'app-chip-on'}`}
             >
-              {keptSearch ? (<>SAVED ✓<span className="hidden sm:inline"> · MYRA IS LOOKING</span></>) : keeping ? 'SAVING…' : (<>SAVE<span className="hidden sm:inline"> THIS SEARCH</span></>)}
+              {keptSearch ? 'Saved ✓ · Myra is looking' : keeping ? 'Saving…' : 'Save this search'}
             </button>
           )}
-          {/* Speak the search: at the end of the bar, the words filling it as she says them. */}
-          <MicButton
-            size="bar"
-            onText={(t, final) => { setDraft(t); if (final) void ask(t) }}
-            className="absolute right-3 sm:right-[18px] top-1/2 -translate-y-1/2"
-          />
-          {draft && (
-            <button type="button" onClick={() => setDraft('')} aria-label="Clear search" className="absolute right-14 sm:right-[84px] top-1/2 -translate-y-1/2 p-1 text-[#55534E] hover:text-[#2B2B2B]">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="w-6 h-6 sm:w-8 sm:h-8" aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          )}
+          {/* Speak the search: the black disc at the end of the bar. */}
+          <span className="shrink-0 inline-flex [&_button[aria-pressed='false']]:!bg-[#0B0C0E] [&_button[aria-pressed='false']]:!text-white [&_button]:!w-[46px] [&_button]:!h-[46px]">
+            <MicButton size="bar" onText={(t, final) => { setDraft(t); if (final) void ask(t) }} />
+          </span>
         </form>
         {canKeep && (
-          <div className="sm:hidden flex justify-center mt-3">
+          <div className="sm:hidden flex mt-3">
             <button
               type="button"
               onClick={() => void keepSearch()}
               disabled={!!keptSearch || keeping}
-              className={`rounded-full px-5 py-2.5 text-[16px] tracking-[0.1em] text-white ${keptSearch ? 'bg-[#7C838B]' : 'bg-[#2B2B2B]'}`}
+              className={keptSearch ? 'app-chip' : 'app-chip-on'}
             >
-              {keptSearch ? 'SAVED ✓ · MYRA IS LOOKING' : keeping ? 'SAVING…' : 'SAVE THIS SEARCH'}
+              {keptSearch ? 'Saved ✓ · Myra is looking' : keeping ? 'Saving…' : 'Save this search'}
             </button>
           </div>
         )}
 
-        {/* Her kept searches: MYRA is still looking for each; N NEW is what it found since she last looked. */}
-        {searches.length > 0 && (
-          <div className="flex flex-wrap items-center justify-center gap-2 mt-5 max-w-[1100px] mx-auto">
-            <span className="text-[15px] sm:text-[16px] tracking-[0.14em] text-[#6E6B65] mr-1">YOUR SEARCHES</span>
+        {/* Her kept searches, once she has asked: switch between them in a tap. */}
+        {started && searches.length > 0 && (
+          <div className="app-row mt-4 -mx-6 px-6 sm:mx-0 sm:px-0 sm:flex-wrap">
             {searches.map((s) => (
               <button
                 key={s.id}
                 type="button"
                 onClick={() => void openSearch(s.id)}
-                className={`text-[16px] sm:text-[18px] tracking-[0.04em] rounded-full border px-5 py-2.5 ${asked && asked.toLowerCase() === s.query.toLowerCase() ? 'bg-[#2B2B2B] text-white border-[#2B2B2B]' : 'border-[rgba(43,43,43,0.25)] text-[#2B2B2B] hover:bg-white'}`}
+                className={`shrink-0 ${asked && asked.toLowerCase() === s.query.toLowerCase() ? 'app-chip-on' : 'app-chip'}`}
               >
                 {s.query}
-                {s.fresh > 0 && <span className="ml-2 text-[14px] sm:text-[15px] tracking-[0.12em] rounded-full bg-[#7C838B] text-white px-2.5 py-0.5">{s.fresh} NEW</span>}
+                {s.fresh > 0 && <span className="rounded-full bg-[#7C838B] text-white px-2 py-0.5 text-[13px]">{s.fresh} new</span>}
               </button>
             ))}
           </div>
@@ -543,21 +542,45 @@ export default function BrowseClient() {
 
         {!started && (
           <>
-            <p className="myra-guide-text normal-case text-center text-[18px] sm:text-[21px] text-[#6E6B65] mt-5">
-              Ask in your own words. MYRA reads the colour, the piece and the occasion, then finds it.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-6">
+            <p className="text-[15px] text-[#5B5F66] mt-7">Try asking</p>
+            <ul className="mt-1 max-w-[1100px]">
               {PROMPTS.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => void ask(p)}
-                  className="text-[16px] sm:text-[18px] tracking-[0.04em] rounded-full border border-[rgba(43,43,43,0.25)] px-5 py-2.5 text-[#2B2B2B] hover:bg-white"
-                >
-                  {p}
-                </button>
+                <li key={p} className="border-b border-[rgba(11,12,14,0.1)]">
+                  <button
+                    type="button"
+                    onClick={() => void ask(p)}
+                    className="w-full flex items-center justify-between gap-4 py-4 sm:py-5 text-left text-[17px] sm:text-[20px] text-[#0B0C0E] hover:text-[#5B5F66]"
+                  >
+                    {p}
+                    <ArrowIcon className="w-5 h-5 shrink-0 text-[#3A3D42]" />
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
+
+            {/* YOUR RECENT SEARCHES — the ones she kept, each through its newest find. */}
+            {searches.length > 0 && (
+              <section className="mt-8">
+                <p className="text-[15px] text-[#5B5F66] mb-3">Your recent searches</p>
+                <div className="app-row -mx-6 px-6 sm:mx-0 sm:px-0">
+                  {searches.map((s) => {
+                    const pic = s.pieces.find((p) => p.image_url)?.image_url
+                    return (
+                      <button key={s.id} type="button" onClick={() => void openSearch(s.id)} className="shrink-0 w-[120px] sm:w-[170px] text-left">
+                        <span className="relative block app-photo aspect-[4/5] bg-[#F4F4F5]">
+                          {pic
+                            // eslint-disable-next-line @next/next/no-img-element
+                            ? <img src={pic} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-contain p-2" />
+                            : <span className="absolute inset-0 flex items-center justify-center text-[#7C838B]"><SearchIcon className="w-7 h-7" /></span>}
+                          {s.fresh > 0 && <span className="app-badge !top-2 !right-2">{s.fresh}</span>}
+                        </span>
+                        <span className="block mt-2 text-[15px] sm:text-[17px] text-[#0B0C0E] leading-snug line-clamp-2">{s.label || s.query}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            )}
           </>
         )}
       </div>
@@ -567,7 +590,7 @@ export default function BrowseClient() {
         <div className="mt-14 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/myra-mirror-transparent.png" alt="" className="myra-mirror-wiggle h-28 sm:h-40 w-auto mx-auto" />
-          <p className="mt-5 text-[15px] tracking-[0.16em] text-[#6E6B65]">MYRA IS LOOKING…</p>
+          <p className="mt-5 app-sub">Myra is looking…</p>
         </div>
       )}
 
@@ -577,7 +600,7 @@ export default function BrowseClient() {
         <div className="mt-10">
           <div className="flex flex-wrap items-center gap-3 mb-5">
             {read.length > 0 && (
-              <p className="text-[16px] sm:text-[18px] tracking-[0.14em] text-[#6E6B65] mr-auto">READ AS {read.join(' · ')}</p>
+              <p className="text-[15px] sm:text-[17px] text-[#5B5F66] mr-auto">Read as {read.join(' · ')}</p>
             )}
             {/* Past her price bands for this search: the £ switch. It says how
                 many answers wait above her budget, so a thin result is never a
@@ -587,54 +610,54 @@ export default function BrowseClient() {
               onClick={() => { const next = !fAbove; setFAbove(next); if (asked) void run(asked, { ...currentFilters(), aboveBudget: next }) }}
               aria-pressed={fAbove}
               aria-label={fAbove ? 'Back to your budget' : 'Show pieces above your budget'}
-              className={`ml-auto text-[16px] sm:text-[18px] tracking-[0.1em] rounded-full border px-5 py-2.5 whitespace-nowrap ${fAbove ? 'bg-[#2B2B2B] text-white border-[#2B2B2B]' : 'border-[rgba(43,43,43,0.3)] text-[#2B2B2B] hover:bg-white'}`}
+              className={`ml-auto ${fAbove ? 'app-chip-on' : 'app-chip'}`}
             >
-              £ {fAbove ? 'ABOVE MY BUDGET ✓' : overBudget ? `${overBudget} ABOVE MY BUDGET` : 'ABOVE MY BUDGET'}
+              £ {fAbove ? 'Above my budget ✓' : overBudget ? `${overBudget} above my budget` : 'Above my budget'}
             </button>
             <button
               type="button"
               onClick={() => setFiltersOpen((o) => !o)}
-              className={`text-[16px] sm:text-[18px] tracking-[0.1em] rounded-full border px-5 py-2.5 ${activeCount ? 'bg-[#2B2B2B] text-white border-[#2B2B2B]' : 'border-[rgba(43,43,43,0.3)] text-[#2B2B2B] hover:bg-white'}`}
+              className={activeCount ? 'app-chip-on' : 'app-chip'}
             >
-              FILTER{activeCount ? ` · ${activeCount}` : ''}
+              <SlidersIcon className="w-[18px] h-[18px]" />Filter{activeCount ? ` · ${activeCount}` : ''}
             </button>
           </div>
 
           {filtersOpen && (
-            <div className="rounded-[18px] bg-white/90 shadow-[0_2px_14px_rgba(43,43,43,0.08)] px-5 sm:px-7 py-6 mb-7">
+            <div className="app-card px-5 sm:px-7 py-6 mb-7">
               {facets.brands.length === 0 && facets.colours.length === 0 && facets.types.length === 0 && (
                 <p className="myra-guide-text normal-case text-[16px] text-[#6E6B65] pb-2">Nothing to narrow by for this search yet — sizes are below.</p>
               )}
               {facets.brands.length > 0 && (
-                <FilterRow label="BRAND">
+                <FilterRow label="Brand">
                   {facets.brands.map((b) => (
-                    <Chip key={b} on={fBrands.includes(b)} onClick={() => toggle(fBrands, setFBrands, b)}>{b.toUpperCase()}</Chip>
+                    <Chip key={b} on={fBrands.includes(b)} onClick={() => toggle(fBrands, setFBrands, b)}>{b}</Chip>
                   ))}
                 </FilterRow>
               )}
               {facets.colours.length > 0 && (
-                <FilterRow label="COLOUR">
+                <FilterRow label="Colour">
                   {facets.colours.map((c) => (
-                    <Chip key={c} on={fColours.includes(c)} onClick={() => toggle(fColours, setFColours, c)}>{titleCase(c).toUpperCase()}</Chip>
+                    <Chip key={c} on={fColours.includes(c)} onClick={() => toggle(fColours, setFColours, c)}>{titleCase(c)}</Chip>
                   ))}
                 </FilterRow>
               )}
               {facets.types.length > 0 && (
-                <FilterRow label="PIECE">
+                <FilterRow label="Piece">
                   {facets.types.map((t) => (
-                    <Chip key={t} on={fTypes.includes(t)} onClick={() => toggle(fTypes, setFTypes, t)}>{titleCase(t).toUpperCase()}</Chip>
+                    <Chip key={t} on={fTypes.includes(t)} onClick={() => toggle(fTypes, setFTypes, t)}>{titleCase(t)}</Chip>
                   ))}
                 </FilterRow>
               )}
               {sizes.hasClothing && (
-                <FilterRow label="SIZE">
+                <FilterRow label="Size">
                   {sizes.clothing.map((n) => (
                     <Chip key={`c${n}`} on={fClothing.includes(n)} onClick={() => { sizeTouched.current = true; toggle(fClothing, setFClothing, n) }}>UK {n}</Chip>
                   ))}
                 </FilterRow>
               )}
               {sizes.hasShoes && (
-                <FilterRow label="SHOE SIZE">
+                <FilterRow label="Shoe size">
                   {sizes.shoes.map((n) => (
                     <Chip key={`s${n}`} on={fShoes.includes(n)} onClick={() => { sizeTouched.current = true; toggle(fShoes, setFShoes, n) }}>UK {n}</Chip>
                   ))}
@@ -644,9 +667,9 @@ export default function BrowseClient() {
                 <button
                   type="button"
                   onClick={() => { setFiltersOpen(false); if (asked) void run(asked) }}
-                  className="text-[14px] tracking-[0.08em] rounded-full bg-[#2B2B2B] text-white px-6 py-2.5"
+                  className="app-pill-dark"
                 >
-                  APPLY
+                  Apply
                 </button>
                 <button
                   type="button"
@@ -655,7 +678,7 @@ export default function BrowseClient() {
                     setFBrands([]); setFColours([]); setFTypes([]); setFClothing([]); setFShoes([])
                     if (asked) void run(asked, {})
                   }}
-                  className="text-[14px] tracking-[0.08em] text-[#6E6B65] underline underline-offset-4"
+                  className="app-link"
                 >
                   Clear
                 </button>
@@ -674,18 +697,18 @@ export default function BrowseClient() {
           {pieces.length > 0 && (
             <div className="flex justify-center mb-8">
               <p
-                className={`${picked ? '' : 'animate-bounce'} bg-white rounded-full px-8 xl:px-10 py-4 xl:py-5 text-[19px] xl:text-[24px] tracking-[0.12em] text-[#2B2B2B] shadow-[0_2px_16px_rgba(43,43,43,0.16)]`}
+                className={`${picked ? '' : 'animate-bounce'} app-pill`}
                 style={{ animationIterationCount: 3 }}
               >
-                STYLE ANY ITEM · TAP STYLE ON IT ↓
+                Style any piece · tap Style on it ↓
               </p>
             </div>
           )}
           {fresh.length > 0 && (
             <div className="mb-12">
-              <p className="text-[16px] sm:text-[18px] tracking-[0.14em] text-[#2B2B2B]">MYRA&rsquo;S FINDS FOR THIS SEARCH · {fresh.length}</p>
+              <p className="app-h2">Myra&rsquo;s finds for this search · {fresh.length}</p>
               <p className="myra-guide-text normal-case text-[16px] sm:text-[18px] text-[#6E6B65] mt-1 mb-5">
-                Tap YES to keep one, NOT THIS to teach the search.{shopNote ? '' : ' MYRA keeps looking every hour, in the shops too.'}
+                Tap Yes to keep one, Not this to teach the search.{shopNote ? '' : ' Myra keeps looking every hour, in the shops too.'}
               </p>
               {shopNote && <p className="text-[15px] sm:text-[17px] tracking-[0.12em] text-[#7C838B] -mt-3 mb-5">{shopNote}</p>}
               {grid(fresh, true)}
@@ -699,9 +722,9 @@ export default function BrowseClient() {
               <button
                 type="button"
                 onClick={() => setShowSimilar(true)}
-                className="text-[14px] tracking-[0.1em] rounded-full border border-[rgba(43,43,43,0.3)] text-[#2B2B2B] px-6 py-3 hover:bg-white"
+                className="app-pill"
               >
-                {similarKind === 'brands' ? `SEE BRANDS LIKE ${(brandName ?? asked ?? '').toUpperCase()}` : 'SEE SIMILAR'} · {similar.length}
+                {similarKind === 'brands' ? `See brands like ${brandName ?? asked ?? ''}` : 'See similar'} · {similar.length}
               </button>
             </div>
           )}
@@ -714,14 +737,14 @@ export default function BrowseClient() {
                   if (!list.length) return null
                   return (
                     <div key={g.title} className={i > 0 ? 'mt-12' : ''}>
-                      <p className="text-[16px] sm:text-[18px] tracking-[0.14em] text-[#6E6B65] mb-5">{g.title}</p>
+                      <p className="app-h2 mb-5">{g.title}</p>
                       {grid(list)}
                     </div>
                   )
                 })
               ) : (
                 <>
-                  {pieces.length > 0 && <p className="text-[14px] tracking-[0.16em] text-[#6E6B65] mb-5">{similarTitle}</p>}
+                  {pieces.length > 0 && <p className="app-h2 mb-5">{similarTitle}</p>}
                   {grid(similar)}
                 </>
               )}
@@ -782,53 +805,53 @@ function PieceCard({ piece, picked, styling, working = false, saved, saving, rea
         type="button"
         onClick={() => onStyle(mode)}
         disabled={working && !on}
-        className={`text-[14px] xl:text-[15px] tracking-[0.1em] rounded-full px-4 py-2.5 shadow-[0_1px_8px_rgba(43,43,43,0.18)] text-left whitespace-nowrap disabled:opacity-40 ${on ? 'bg-[#2B2B2B] text-white' : 'bg-white/95 text-[#2B2B2B] hover:bg-white'}`}
+        className={`text-[15px] font-semibold rounded-full px-4 py-2.5 shadow-[0_1px_8px_rgba(43,43,43,0.18)] text-left whitespace-nowrap disabled:opacity-40 ${on ? 'bg-[#0B0C0E] text-white' : 'bg-white/95 text-[#0B0C0E] hover:bg-white'}`}
       >
-        {on && working ? 'STYLING…' : label}
+        {on && working ? 'Styling…' : label}
       </button>
     )
   }
   const body = (
     <>
-      <div className="relative aspect-[3/4] bg-[#F3F2F0] overflow-hidden">
+      <div className="relative aspect-[3/4] bg-[#F3F2F0] overflow-hidden rounded-[22px]">
         {piece.image_url && <FallbackImage src={piece.image_url} thumbWidth={600} alt={piece.product_name} onExhausted={() => setNoPicture(true)} className="absolute inset-0 w-full h-full object-cover" />}
       </div>
-      <div className="px-3 sm:px-4 py-3 sm:py-3.5">
-        {piece.brand && <p className="text-[14px] sm:text-[16px] tracking-[0.08em] sm:tracking-[0.12em] text-[#6E6B65] leading-snug line-clamp-2 break-words">{piece.brand.toUpperCase()}</p>}
-        <p className="text-[16px] sm:text-[19px] text-[#2B2B2B] leading-snug line-clamp-3 break-words mt-0.5">{piece.product_name}</p>
-        {piece.price_gbp != null && <p className="text-[16px] sm:text-[18px] text-[#6E6B65] mt-1">£{Math.round(piece.price_gbp)}</p>}
-        {ready && <p className="text-[14px] sm:text-[15px] tracking-[0.12em] text-[#7C838B] mt-1.5">STYLED · READY</p>}
-        {find?.piece.why && <p className="text-[14px] sm:text-[15px] tracking-[0.1em] text-[#7C838B] mt-1.5 leading-snug">{find.piece.why}</p>}
+      <div className="px-1 pt-2.5 pb-1">
+        {piece.brand && <p className="text-[15px] sm:text-[16px] text-[#5B5F66] leading-snug line-clamp-2 break-words">{piece.brand}</p>}
+        <p className="text-[16px] sm:text-[18px] text-[#0B0C0E] leading-snug line-clamp-2 break-words mt-0.5">{piece.product_name}</p>
+        {piece.price_gbp != null && <p className="text-[16px] sm:text-[18px] text-[#0B0C0E] font-semibold mt-0.5">£{Math.round(piece.price_gbp)}</p>}
+        {ready && <p className="text-[15px] text-[#7C838B] mt-1">Styled · ready</p>}
+        {find?.piece.why && <p className="text-[15px] text-[#7C838B] mt-1 leading-snug">{find.piece.why}</p>}
       </div>
     </>
   )
   if (noPicture) return null
   return (
-    <div ref={cardRef} className={`relative text-left bg-white rounded-[16px] overflow-hidden shadow-[0_1px_8px_rgba(43,43,43,0.06)] transition-shadow ${picked ? 'ring-2 ring-[#2B2B2B]' : ''}`}>
+    <div ref={cardRef} className={`relative text-left rounded-[22px] transition-shadow ${picked ? 'ring-2 ring-[#0B0C0E] ring-offset-2 ring-offset-transparent' : ''}`}>
       <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`Open ${piece.product_name}`}>{body}</button>
       {find && (
-        <div className="flex gap-2 px-4 pb-4 -mt-1">
+        <div className="flex gap-2 px-1 pt-2 pb-1">
           <button
             type="button"
             onClick={() => find.onAnswer('yes')}
             disabled={find.piece.verdict === 'yes'}
-            className={`flex-1 rounded-full px-3 py-2.5 text-[15px] sm:text-[16px] tracking-[0.1em] ${find.piece.verdict === 'yes' ? 'bg-[#7C838B] text-white' : 'bg-[#2B2B2B] text-white'}`}
+            className={`flex-1 rounded-full px-3 py-2.5 text-[15px] sm:text-[16px] font-semibold ${find.piece.verdict === 'yes' ? 'bg-[#7C838B] text-white' : 'bg-[#0B0C0E] text-white'}`}
           >
-            {find.piece.verdict === 'yes' ? 'KEPT ✓' : 'YES'}
+            {find.piece.verdict === 'yes' ? 'Kept ✓' : 'Yes'}
           </button>
           <button
             type="button"
             onClick={() => find.onAnswer('no')}
-            className="flex-1 rounded-full px-3 py-2.5 text-[15px] sm:text-[16px] tracking-[0.1em] border border-[rgba(43,43,43,0.3)] text-[#2B2B2B]"
+            className="flex-1 app-chip"
           >
-            NOT THIS
+            Not this
           </button>
         </div>
       )}
       {find && !picked && (find.piece.fresh || find.piece.fromShop) && (
         <span className="absolute top-[52px] left-2.5 flex flex-col items-start gap-1.5 pointer-events-none">
-          {find.piece.fresh && <span className="rounded-full bg-[#7C838B] text-white px-3 py-1 text-[13px] sm:text-[14px] tracking-[0.12em]">NEW</span>}
-          {find.piece.fromShop && <span className="rounded-full bg-white/95 text-[#2B2B2B] px-3 py-1 text-[13px] sm:text-[14px] tracking-[0.12em] shadow-sm">FROM THE SHOPS</span>}
+          {find.piece.fresh && <span className="rounded-full bg-[#7C838B] text-white px-3 py-1 text-[13px] sm:text-[14px] ">New</span>}
+          {find.piece.fromShop && <span className="rounded-full bg-white/95 text-[#2B2B2B] px-3 py-1 text-[13px] sm:text-[14px] shadow-sm">From the shops</span>}
         </span>
       )}
       <button
@@ -844,15 +867,15 @@ function PieceCard({ piece, picked, styling, working = false, saved, saving, rea
         type="button"
         onClick={onPick}
         aria-label={`Style ${piece.product_name}`}
-        className={`absolute top-2.5 left-2.5 h-9 text-[13px] sm:text-[14px] xl:text-[15px] tracking-[0.12em] rounded-full px-3.5 shadow-[0_1px_6px_rgba(43,43,43,0.14)] ${picked ? 'bg-[#2B2B2B] text-white' : 'bg-white/90 text-[#2B2B2B] hover:bg-white'}`}
+        className={`absolute top-2.5 left-2.5 h-9 text-[15px] font-semibold rounded-full px-3.5 shadow-[0_1px_6px_rgba(43,43,43,0.14)] ${picked ? 'bg-[#0B0C0E] text-white' : 'bg-white/90 text-[#0B0C0E] hover:bg-white'}`}
       >
-        {picked ? 'CHOSEN ✕' : 'STYLE'}
+        {picked ? 'Chosen ✕' : 'Style'}
       </button>
       {/* Tapped: the two ways to style it, right under the button. */}
       {picked && (
         <div className="absolute top-[52px] left-2.5 flex flex-col gap-2 z-10">
-          {choice('wardrobe', 'WITH MY WARDROBE')}
-          {choice('new', 'WITH SOMETHING NEW')}
+          {choice('wardrobe', 'With my wardrobe')}
+          {choice('new', 'With something new')}
         </div>
       )}
     </div>
@@ -862,7 +885,7 @@ function PieceCard({ piece, picked, styling, working = false, saved, saving, rea
 function FilterRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2 py-2.5 border-b border-[rgba(43,43,43,0.08)] last:border-0">
-      <span className="text-[15px] tracking-[0.14em] text-[#6E6B65] w-full sm:w-[120px] shrink-0">{label}</span>
+      <span className="text-[15px] font-semibold text-[#5B5F66] w-full sm:w-[120px] shrink-0">{label}</span>
       {children}
     </div>
   )
@@ -873,7 +896,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
     <button
       type="button"
       onClick={onClick}
-      className={`text-[16px] tracking-[0.04em] rounded-full border px-4 py-2 ${on ? 'bg-[#2B2B2B] text-white border-[#2B2B2B]' : 'border-[rgba(43,43,43,0.28)] text-[#2B2B2B] hover:bg-white'}`}
+      className={on ? 'app-chip-on' : 'app-chip'}
     >
       {children}
     </button>

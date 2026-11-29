@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSavedItemIds } from '@/app/edit/save-actions'
+import { HeartIcon } from './AppIcons'
 
 export default function WardrobeButton({ showLabel = true }: { showLabel?: boolean }) {
   const router = useRouter()
@@ -45,18 +46,9 @@ export default function WardrobeButton({ showLabel = true }: { showLabel?: boole
   }
 
   return (
-    <button type="button" onClick={open} aria-label={count ? `My wardrobe — ${count}` : 'My wardrobe'} className="group text-center shrink-0">
-      <span className="relative block w-9 h-9 sm:w-[clamp(54px,2.9vw,104px)] sm:h-[clamp(54px,2.9vw,104px)] mx-auto text-[#55534E] group-hover:text-[#2B2B2B]">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" className="w-full h-full">
-          <path d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20Z" />
-        </svg>
-        {count > 0 && (
-          <span aria-hidden className="absolute -top-0.5 -right-1.5 min-w-[20px] h-[20px] sm:min-w-[26px] sm:h-[26px] px-1 rounded-full bg-[#2B2B2B] text-white text-[12px] sm:text-[15px] leading-none flex items-center justify-center ring-2 ring-[#E6E6E9]">
-            {count}
-          </span>
-        )}
-      </span>
-      {showLabel && <span className="block mt-0.5 sm:mt-1 text-[13px] sm:text-[clamp(21px,1.15vw,40px)] text-[#55534E] group-hover:text-[#2B2B2B]">Wardrobe</span>}
+    <button type="button" onClick={open} aria-label={count ? `My wardrobe — ${count}` : 'My wardrobe'} className="app-circle shrink-0">
+      <HeartIcon />
+      {count > 0 && <span aria-hidden className="app-badge">{count}</span>}
     </button>
   )
 }
