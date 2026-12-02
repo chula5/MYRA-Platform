@@ -259,6 +259,9 @@ export default function WaysToWear({
   }
 
   const owned = extras?.matches_owned ?? 0
+  const [sizeOpen, setSizeOpen] = useState(false)
+  const [pickedSize, setPickedSize] = useState<string | null>(null)
+  const shownSize = pickedSize ?? extras?.her_size ?? extras?.sizes.find((z) => z.in_stock)?.label ?? null
   const pill = (on: boolean) => `${on ? 'app-pill-dark' : 'app-pill'} !px-1.5 !py-3 !text-[14px] sm:!text-[16px] !whitespace-normal leading-tight w-full disabled:opacity-40`
   // THE PIECE, as her Product mockup draws it: the picture big, the circles on
   // it, and a white panel under it with everything she can do with the piece.
@@ -267,7 +270,7 @@ export default function WaysToWear({
       <div className="relative h-[50vh] sm:h-auto sm:aspect-[4/5] sm:rounded-[28px] overflow-hidden bg-white">
         {shownPhoto && (
           <button type="button" onClick={() => setZoom(true)} className="absolute inset-0" aria-label="See the picture full screen">
-            <FallbackImage src={shownPhoto} thumbWidth={1000} alt={p.product_name ?? ''} className="absolute inset-0 w-full h-full object-contain" />
+            <FallbackImage src={shownPhoto} thumbWidth={1000} alt={p.product_name ?? ''} className="absolute inset-0 w-full h-full object-cover object-top" />
           </button>
         )}
         <div className="absolute inset-x-4 top-[calc(12px+env(safe-area-inset-top,0px))] sm:top-4 flex items-center justify-between pointer-events-none">
@@ -297,7 +300,29 @@ export default function WaysToWear({
         <div className="mx-auto w-10 h-1.5 rounded-full bg-[#D6D8DC] sm:hidden" aria-hidden />
         <div className="mt-3 sm:mt-0 flex items-start justify-between gap-4">
           <h2 className="text-[24px] sm:text-[30px] font-extrabold tracking-[-0.02em] leading-[1.1] text-[#0B0C0E]">{p.product_name ?? ''}</h2>
-          {typeof p.price_gbp === 'number' && <span className="shrink-0 text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em]">£{Math.round(p.price_gbp)}</span>}
+          <span className="shrink-0 flex flex-col items-end gap-2">
+            {typeof p.price_gbp === 'number' && <span className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em]">£{Math.round(p.price_gbp)}</span>}
+            {/* One size, hers, under the price; tap it to pick another (Chloe, 2026-12-02). */}
+            {!!extras?.sizes.length && (
+              <span className="relative">
+                <button type="button" onClick={() => setSizeOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={sizeOpen}
+                  className="h-[36px] px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[#0B0C0E] text-white text-[14px] font-semibold">
+                  {shownSize ?? 'Size'}<span aria-hidden className="text-[10px]">▾</span>
+                </button>
+                {sizeOpen && (
+                  <span role="listbox" className="absolute right-0 top-[42px] z-20 w-[150px] max-h-[260px] overflow-y-auto rounded-[18px] bg-white p-1.5 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.35)] flex flex-col">
+                    {extras.sizes.map((sz) => (
+                      <button key={sz.label} type="button" role="option" aria-selected={sz.label === shownSize} disabled={!sz.in_stock}
+                        onClick={() => { setPickedSize(sz.label); setSizeOpen(false) }}
+                        className={`text-left px-3 py-2.5 rounded-[12px] text-[15px] ${sz.label === shownSize ? 'bg-[#F1F2F4] font-semibold' : ''} ${sz.in_stock ? 'text-[#0B0C0E]' : 'line-through text-[#A0A3A8]'}`}>
+                        {sz.label}{sz.label === extras.her_size ? <span className="text-[#5B5F66] font-normal"> · yours</span> : null}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </span>
+            )}
+          </span>
         </div>
         <p className="mt-1.5 flex items-center gap-2 flex-wrap text-[15px] sm:text-[16px] text-[#5B5F66]">
           {extras?.brand_logo
@@ -314,22 +339,6 @@ export default function WaysToWear({
           {extras?.details && <span>· {extras.details}</span>}
         </p>
 
-        {!!extras?.sizes.length && (
-          <div className="mt-4 flex items-center gap-2 flex-wrap">
-            {extras.sizes.map((sz) => {
-              const hers = sz.label === extras.her_size
-              return (
-                <span
-                  key={sz.label}
-                  className={`min-w-[44px] h-[40px] px-3 rounded-full inline-flex items-center justify-center text-[14px] font-semibold ${hers ? 'bg-[#0B0C0E] text-white' : 'bg-[#F1F2F4] text-[#0B0C0E]'} ${sz.in_stock ? '' : 'line-through opacity-40'}`}
-                >
-                  {sz.label}
-                </span>
-              )
-            })}
-            {extras.her_size && <span className="ml-auto text-[14px] text-[#5B5F66]">Your size: {extras.her_size}</span>}
-          </div>
-        )}
 
         <div className="mt-5 space-y-2.5">
           <TryOnAvatarButton itemId={itemId} wide label="Try it on my avatar" />

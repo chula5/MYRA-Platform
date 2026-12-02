@@ -380,11 +380,10 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
 
       {!connected.length && (
         <div className={`${CARD} space-y-4`}>
-          <p className={`${T} text-[#1C1D20]`}>Connect your calendar and the days worth dressing for appear here.</p>
+          <p className={`${T} text-[#1C1D20]`}>Connect Apple Calendar to fill your events.</p>
           <button type="button" disabled={working('apple')} onClick={connectApple} className="app-pill-dark disabled:opacity-40">
             <AppleIcon />{working('apple') ? 'Reading…' : 'Connect Apple Calendar'}
           </button>
-          {!appleCalendarAvailable() && <p className={`${SMALL} text-[#5B5F66]`}>Apple Calendar connects from the MYRA iPhone app.</p>}
         </div>
       )}
 
