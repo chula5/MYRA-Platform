@@ -17,7 +17,11 @@ const config: CapacitorConfig = {
     allowNavigation: ['www.myraassistant.co.uk', 'myraassistant.co.uk'],
   },
   ios: {
-    contentInset: 'always',
+    // 'never' (2026-12-02): the page runs under the clock and the home bar
+    // and keeps itself clear with env(safe-area-inset-*). With 'always' the
+    // scroll view inset the page AND the page padded itself, and iOS slid
+    // between the two as she scrolled — the fixed header and tab bar moved.
+    contentInset: 'never',
   },
   plugins: {
     // A push that arrives while the app is open still shows as a banner.
