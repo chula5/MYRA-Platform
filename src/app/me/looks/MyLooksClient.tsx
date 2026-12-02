@@ -260,7 +260,26 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
     () => view.looks.map((l) => (answers[l.look_id] ? { ...l, response: answers[l.look_id] } : l)),
     [view.looks, answers],
   )
-  const browsable = useMemo(() => allLooks.filter((l) => l.response !== 'no'), [allLooks])
+  // Only whole outfits on the model are offered (Chloe, 2026-12-02: "outfits
+  // are only made in full, like it makes up the outfit photo as well, not just
+  // the grid of the items"). A look whose shoot has not landed waits out of
+  // sight; its pieces still count for the learning through allLooks.
+  const browsable = useMemo(() => allLooks.filter((l) => l.response !== 'no' && !!l.image_url), [allLooks])
+  // Her asks that came back but are still on the model: the occasion row shows
+  // them as Styling… until their pictures land (re-read every 30s meanwhile).
+  const shootingAsks = useMemo(() => {
+    const day = Date.now() - 36 * 3_600_000
+    const labels = new Set<string>()
+    for (const l of allLooks) {
+      if (l.source === 'asked' && !l.image_url && l.response !== 'no' && Date.parse(l.published_at ?? '') > day) labels.add(l.occasion_label)
+    }
+    return Array.from(labels)
+  }, [allLooks])
+  useEffect(() => {
+    if (readOnly || !shootingAsks.length) return
+    const id = setInterval(() => router.refresh(), 30_000)
+    return () => clearInterval(id)
+  }, [readOnly, shootingAsks.length, router])
 
   // THE DECK she swipes through in an open look (Chloe, 2026-12-02: "start
   // working towards it predicting and suggesting looks"). The looks she has not
@@ -294,7 +313,8 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
 
   const occasions = useMemo(() => {
     const m = new Map<string, ClientLook[]>()
-    for (const l of browsable) m.set(l.occasion_label, [...(m.get(l.occasion_label) ?? []), l])
+    // Emailed looks live in RECOMMENDED, not as an occasion of their own.
+    for (const l of browsable) if (l.source !== "emailed") m.set(l.occasion_label, [...(m.get(l.occasion_label) ?? []), l])
     return Array.from(m.entries())
   }, [browsable])
 
@@ -377,6 +397,10 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
     [recent, browsable],
   )
 
+  // RECOMMENDED: every whole outfit she has not answered, best guess first.
+  const recommended = useMemo(() => ranked.filter((l) => !l.response), [ranked])
+  const emailedCount = useMemo(() => browsable.filter((l) => l.source === "emailed").length, [browsable])
+
   if (!view.memberId) {
     return <p className="text-[17px] text-[#4A4E57]">Your stylist is still setting things up.</p>
   }
@@ -387,6 +411,11 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
     setOccasion(null)
     setQuery('')
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  // Open a look from a list of pictures: she swipes through that list, in its order.
+  const openIn = (l: ClientLook, list: ClientLook[]) => {
+    noteViewed(l.look_id); setDeckIds(list.map((x) => x.look_id)); setOpenItem(null); setOpenMode(null); setOpenLook(l)
   }
 
   const cardProps = (l: ClientLook) => ({
@@ -442,7 +471,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                   prevImage: deck[idx - 1]?.image_url ?? null,
                   nextImage: deck[idx + 1]?.image_url ?? null,
                   look: {
-                    title: openLook.occasion_label,
+                    title: lookTitle(openLook),
                     index: idx + 1,
                     total: deck.length,
                     pieces: openLook.items,
@@ -577,6 +606,13 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                     <span className="absolute left-3.5 right-3 bottom-3 text-left text-[#0B0C0E] text-[17px] sm:text-[21px] font-bold tracking-[-0.01em] leading-[1.15] line-clamp-2">{a.body?.trim() || a.occasion_label}</span>
                   </div>
                 ))}
+                {/* Back from styling, still being shot on the model: grey, styling, until the pictures land. */}
+                {shootingAsks.filter((label) => !occasions.some(([o]) => o === label) && !pendingAsks.some((a) => sameOccasion(label, a.occasion_label))).map((label) => (
+                  <div key={`shooting-${label}`} className="app-photo relative shrink-0 w-[150px] sm:w-[230px] aspect-[3/4.1] !bg-[#DCDDE0]" aria-busy="true">
+                    <span className="absolute inset-0 flex items-center justify-center"><span className="text-[15px] font-semibold text-[#3A3D42] animate-pulse">Styling…</span></span>
+                    <span className="absolute left-3.5 right-3 bottom-3 text-left text-[#0B0C0E] text-[17px] sm:text-[21px] font-bold tracking-[-0.01em] leading-[1.15] line-clamp-2">{label}</span>
+                  </div>
+                ))}
                 {occasions.map(([label, looks]) => {
                   // The occasion through her first look that has a shoot; else its lead piece.
                   const cover = looks.find((l) => l.image_url)?.image_url ?? null
@@ -603,7 +639,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                       <img src={piece} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-contain p-5 bg-white" />
                     ) : null}
                     <span className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/55 to-transparent" aria-hidden />
-                    {pendingAsks.some((a) => sameOccasion(label, a.occasion_label)) && (
+                    {(pendingAsks.some((a) => sameOccasion(label, a.occasion_label)) || shootingAsks.includes(label)) && (
                       // More on the way for this occasion: a light grey veil over it, styling.
                       <span className="absolute inset-0 bg-[rgba(225,226,230,0.72)] flex items-center justify-center" aria-busy="true">
                         <span className="text-[15px] font-semibold text-[#3A3D42] animate-pulse">Styling…</span>
@@ -710,13 +746,17 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                 </div>
               ) : null
             })()}
-            <Results
-              label={shelfOpen.label}
-              note={shelfOpen.note}
-              onBack={() => setShelf(null)}
-              looks={shelfOpen.looks}
-              cardProps={cardProps}
-            />
+            {shelf?.key === "emailed" && !shelf.deliveryId && !shelf.piece ? (
+              <EmailedEditions looks={shelfOpen.looks} onBack={() => setShelf(null)} onOpen={openIn} />
+            ) : (
+              <Results
+                label={shelfOpen.label}
+                note={shelfOpen.note}
+                onBack={() => setShelf(null)}
+                looks={shelfOpen.looks}
+                cardProps={cardProps}
+              />
+            )}
           </div>
         )}
 
@@ -726,20 +766,39 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
             {/* Where each look came from, one shelf each, newest first — what
                 MYRA emailed, what she asked for, what is new to her. The
                 thumbs moved here from FOR YOU (Chloe, 2026-10-18). */}
-            {(['emailed', 'asked', 'inspiration', 'new'] as const).map((key) => (
-              <Shelf key={key} shelfKey={key} looks={shelfLooks[key]} cardProps={cardProps} onSeeAll={() => setShelf({ key })} />
-            ))}
+            {/* RECOMMENDED (Chloe, 2026-12-02: "the user clicks on [Looks] and it's like,
+                wow, so much inspiration"). One feed of whole outfits on the model —
+                what MYRA emailed, made, and was asked for — led by a big picture.
+                Emailed to you is its own page, a link beside the heading. */}
+            {recommended.length > 0 && (
+              <section className="mb-16">
+                <button type="button" onClick={() => openIn(recommended[0], recommended)} className="group app-photo relative block w-full aspect-[4/5] sm:aspect-[16/10] lg:aspect-[16/8] mb-10">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={recommended[0].image_url as string} alt="" className="absolute inset-0 w-full h-full object-cover object-[center_20%] transition-transform duration-700 group-hover:scale-[1.02]" />
+                  <span className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/50 to-transparent" aria-hidden />
+                  <span className="absolute left-5 bottom-5 text-left text-white">
+                    <span className="block text-[15px] font-medium text-white/85">For you today</span>
+                    <span className="block text-[24px] sm:text-[30px] font-bold tracking-[-0.02em] leading-tight">{lookTitle(recommended[0])}</span>
+                  </span>
+                </button>
+                <div className="flex items-end justify-between gap-4 mb-4">
+                  <h2 className="app-h2">Recommended</h2>
+                  {emailedCount > 0 && (
+                    <button type="button" onClick={() => setShelf({ key: "emailed" })} className="app-link shrink-0 mb-1 inline-flex items-center gap-1.5">
+                      Emailed to you <ArrowIcon className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                <PhotoFeed looks={recommended.slice(1)} onOpen={(l) => openIn(l, recommended)} />
+              </section>
+            )}
 
             {!readOnly && <SavedWhileBrowsing looks={view.looks} cardProps={cardProps} />}
 
-            <Shelf shelfKey="saved" looks={shelfLooks.saved} cardProps={cardProps} onSeeAll={() => setShelf({ key: 'saved' })} heart />
-
-            {becauseYouLoved.length > 0 && (
+            {shelfLooks.saved.length > 0 && (
               <section className="mb-16">
-                <SectionHead label="Because you loved" />
-                <div className={LOOK_GRID}>
-                  {becauseYouLoved.map((l) => <LookCard key={l.look_id} {...cardProps(l)} />)}
-                </div>
+                <SectionHead label="Saved outfits" note={SHELVES.saved.note(shelfLooks.saved.length)} heart onSeeAll={shelfLooks.saved.length > SHELF_AT_REST ? () => setShelf({ key: "saved" }) : undefined} />
+                <PhotoFeed looks={shelfLooks.saved.slice(0, SHELF_AT_REST)} onOpen={(l) => openIn(l, shelfLooks.saved)} />
               </section>
             )}
 
@@ -870,10 +929,93 @@ function Results({
       {looks.length === 0 ? (
         empty ?? <p className="text-center app-sub py-10">Nothing here yet.</p>
       ) : (
-        <div className={LOOK_GRID}>
-          {looks.map((l) => <LookCard key={l.look_id} {...(cardProps(l) as any)} />)}
-        </div>
+        <PhotoFeed looks={looks} onOpen={(l) => (cardProps(l) as any).onEnter?.()} />
       )}
+    </section>
+  )
+}
+
+/** A look's name for a caption: what it was for, else what it is built on. */
+function lookTitle(l: ClientLook): string {
+  if (l.occasion_label && !["for you", "occasions"].includes(l.occasion_label.toLowerCase())) return l.occasion_label
+  return "Styled for you"
+}
+
+/**
+ * Whole outfits on the model, two across on a phone, in a staggered wall —
+ * picture only, no pills (Chloe, 2026-12-02). Grows as she scrolls.
+ */
+function PhotoFeed({ looks, onOpen }: { looks: ClientLook[]; onOpen: (l: ClientLook) => void }) {
+  const [shown, setShown] = useState(12)
+  const endRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = endRef.current
+    if (!el || shown >= looks.length) return
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setShown((n) => n + 12) }, { rootMargin: "800px" })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [shown, looks.length])
+  const [gone, setGone] = useState<Set<string>>(new Set())
+  const list = looks.filter((l) => l.image_url && !gone.has(l.look_id)).slice(0, shown)
+  return (
+    <>
+      <div className="columns-2 sm:columns-3 lg:columns-4 gap-[6px] sm:gap-3">
+        {list.map((l, i) => (
+          <button
+            key={l.look_id}
+            type="button"
+            onClick={() => onOpen(l)}
+            className={`group app-photo relative block w-full mb-[6px] sm:mb-3 break-inside-avoid ${i % 3 === 1 ? "aspect-[3/4]" : "aspect-[3/4.5]"}`}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={l.image_url as string}
+              alt=""
+              loading="lazy"
+              onError={() => setGone((g) => new Set(g).add(l.look_id))}
+              className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+            />
+          </button>
+        ))}
+      </div>
+      <div ref={endRef} aria-hidden />
+    </>
+  )
+}
+
+/** EMAILED TO YOU, its own page: one swipeable row per note, newest first. */
+function EmailedEditions({ looks, onBack, onOpen }: { looks: ClientLook[]; onBack: () => void; onOpen: (l: ClientLook, list: ClientLook[]) => void }) {
+  const editions = useMemo(() => {
+    const m = new Map<string, ClientLook[]>()
+    for (const l of looks) { const k = l.delivery_id ?? "?"; m.set(k, [...(m.get(k) ?? []), l]) }
+    return Array.from(m.values())
+      .map((ls) => ls.sort((a, b) => a.position - b.position))
+      .sort((a, b) => Date.parse(b[0].published_at ?? "") - Date.parse(a[0].published_at ?? ""))
+  }, [looks])
+  const when = (iso: string | null) => {
+    const d = new Date(iso ?? "")
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
+  }
+  return (
+    <section>
+      <div className="flex items-center gap-4 mb-8">
+        <button type="button" onClick={onBack} aria-label="Back" className="app-circle shrink-0"><BackIcon /></button>
+        <h2 className="app-h2">Emailed to you</h2>
+      </div>
+      {editions.length === 0 && <p className="text-center app-sub py-10">Your emailed looks show here once they are on the model.</p>}
+      {editions.map((ed) => (
+        <div key={ed[0].delivery_id} className="mb-10">
+          <p className="app-sub mb-3">{when(ed[0].published_at)} · {ed.length} look{ed.length === 1 ? "" : "s"}</p>
+          <div className="app-row -mx-6 px-6 sm:-mx-10 sm:px-10 pb-2" data-lenis-prevent>
+            {ed.map((l) => (
+              <button key={l.look_id} type="button" onClick={() => onOpen(l, ed)} className="group app-photo relative shrink-0 w-[62vw] max-w-[300px] aspect-[3/4.3]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={l.image_url as string} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]" />
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
     </section>
   )
 }

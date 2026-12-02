@@ -98,6 +98,16 @@ export async function keepEmailedLooks(admin: any, memberId: string, label: stri
     const w = outfits[l.position - 1]
     if (w) lookByWay.set(w.styled_way_id, l.look_id)
   }
+  // Whole outfits only in her Looks (Chloe, 2026-12-02): an emailed look with
+  // no model picture yet is shot now, twelve to a call, and stays out of sight
+  // until its picture lands (the local backlog run catches any left over).
+  const unshot = (looks as { look_id: string; position: number }[])
+    .filter((l) => !outfits[l.position - 1]?.image_url).map((l) => l.look_id)
+  if (unshot.length) {
+    void import("@/lib/look-shoot").then(({ kickAskedLooksShoot }) => {
+      for (let i = 0; i < unshot.length; i += 12) kickAskedLooksShoot(unshot.slice(i, i + 12))
+    }).catch((e) => console.error("[emailed-looks] shoot", e))
+  }
   return { deliveryId: delivery.delivery_id, lookByWay }
 }
 
