@@ -5,6 +5,8 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { BackIcon } from '@/components/me/AppIcons'
 import { startMyAvatar, chooseMyPortrait, approveMyAvatar, retakeMyAvatar, deleteMyAvatar, loadMyAvatar, type MyAvatarView } from './actions'
 import { CONSENT_TEXT } from './consent'
 import RoomClient from './RoomClient'
@@ -16,6 +18,9 @@ const BTN_DARK = `${BTN} bg-[#141414] text-[#F7F6F3]`
 
 export default function AvatarClient({ view: initial, room, startItem = null }: { view: MyAvatarView; room: RoomView | null; startItem?: string | null }) {
   const [view, setView] = useState(initial)
+  const router = useRouter()
+  // back to wherever she came from (For You, the Dressing Room); a cold open lands in the Dressing Room
+  const back = () => { if (window.history.length > 1) router.back(); else router.push('/me/dressing-room') }
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const working = view.avatar?.status === 'portrait' || view.avatar?.status === 'body'
@@ -36,9 +41,9 @@ export default function AvatarClient({ view: initial, room, startItem = null }: 
   const a = view.avatar
   return (
     <div className="space-y-6 pb-16">
-      <div>
-        <p className={EYEBROW}>Dressing room</p>
-        <h1 className="mt-1 text-[clamp(26px,3.2vw,44px)] text-[#3A3D42] leading-[1.05]">My avatar</h1>
+      <div className="flex items-center gap-4">
+        <button type="button" onClick={back} aria-label="Back" className="app-circle shrink-0"><BackIcon /></button>
+        <h1 className="app-h2">My avatar</h1>
       </div>
       {!view.configured && <p className="text-[16px] text-[#B83A3A]">MYRA&apos;s avatar studio isn&apos;t switched on in this environment yet.</p>}
       {error && <p className="text-[16px] text-[#B83A3A]">{error}</p>}
