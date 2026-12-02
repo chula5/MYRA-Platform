@@ -60,11 +60,11 @@ export default function ComposedLookCard({ look, heroId, saveable, testMemberId 
           <button type="button" onClick={() => setOpen(true)} className="text-[21px] xl:text-[24px] text-[#2B2B2B] underline underline-offset-4 text-left">
             {look.items.length} pieces — see them
           </button>
-        ) : (
+        ) : look.items.some((it) => it.owned) ? (
           <p className="text-[21px] xl:text-[24px] text-[#6E6B65]">
             {look.items.filter((it) => it.owned).length} of your own
           </p>
-        )}
+        ) : null}
         {saveable && look.styled_way_id && (
           <div className="mt-4">
             <SaveOutfit

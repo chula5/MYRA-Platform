@@ -36,6 +36,13 @@ export interface ChatTurn {
   items?: ItemAnswer[]
 }
 
+/** The piece she is looking at (opened from a reply), so "it" means something. */
+export interface ChatFocus {
+  item_id: string
+  name: string
+  brand?: string | null
+}
+
 export interface ChatReply {
   body: string
   looks: ChatLook[]
@@ -46,6 +53,19 @@ export interface ChatReply {
 const MODEL = 'claude-sonnet-5-5'
 const MAX_ROUNDS = 4
 const MEMORY_CHARS = 3000
+// The turn must answer inside its route's two minutes: no new round starts
+// after ROUND_CUTOFF_MS, and each model call gives up after CALL_TIMEOUT_MS.
+const ROUND_CUTOFF_MS = 55_000
+const CALL_TIMEOUT_MS = 40_000
+
+/** A stylist turn as the model reads it: her words plus what she showed. */
+function turnText(t: ChatTurn): string {
+  const shown = [
+    ...(t.items ?? []).map((i) => `${i.brand} — ${i.name} (item_id ${i.item_id})`),
+    ...(t.looks ?? []).map((l, n) => `outfit ${n + 1}: ${l.items.map((it) => `${it.brand} — ${it.product_name}${it.item_id ? ` (item_id ${it.item_id})` : ''}`).join(', ')}`),
+  ]
+  return (t.body || '…') + (shown.length ? `\n[Shown to her: ${shown.join('; ')}]` : '')
+}
 
 const OCCASION_IDS = CLIENT_OCCASIONS.map((o) => o.id)
 
@@ -87,13 +107,20 @@ function toolsFor(stylist: Stylist): Anthropic.Messages.Tool[] {
     },
     {
       name: 'style_a_piece',
-      description: 'Build outfits around one piece she owns or has saved, named in words. Use for "style my…", "what goes with my…".',
-      input_schema: { type: 'object', properties: { piece: { type: 'string' } }, required: ['piece'] },
+      description: 'Build outfits around one piece: one she owns or has saved (named in words), or any piece shown to her here or that she is looking at (give its item_id). Use for "style my…", "style it", "what goes with this…".',
+      input_schema: {
+        type: 'object',
+        properties: {
+          piece: { type: 'string', description: 'The piece in words' },
+          item_id: { type: 'string', description: 'The item_id of a piece shown in this conversation or the one she is looking at — use it whenever you have it' },
+        },
+        required: ['piece'],
+      },
     },
   ]
 }
 
-function systemFor(stylist: Stylist, memberName: string, memory: string): string {
+function systemFor(stylist: Stylist, memberName: string, memory: string, focus: ChatFocus | null = null): string {
   const b = stylist.brief
   const who = b.public_name || stylist.name
   const persona = stylist.role === 'chief'
@@ -102,6 +129,8 @@ function systemFor(stylist: Stylist, memberName: string, memory: string): string
   return [
     persona,
     `About her, from MYRA: ${memory.slice(0, MEMORY_CHARS) || 'nothing yet.'}`,
+    ...(focus ? [`She is looking at ${focus.brand ? `${focus.brand} — ` : ''}${focus.name} (item_id ${focus.item_id}). When she says "it" or "this", she means this piece: to style it, call style_a_piece with that item_id.`] : []),
+    'Any piece shown to her can be styled with style_a_piece — it does not need to be in her wardrobe. When she asks you to style a piece, style it; never ask her to choose when one piece clearly fits what she asked.',
     'How you speak: British English, sentence case, warm and exact, two or three short sentences at most, no bullet points unless she asks for a list, no exclamation marks, no emoji. Name a piece as brand — piece. Never describe a piece you did not get back from a tool; when a tool returns outfits or pieces, they are shown to her beside your words, so do not list them out — say why they are right in a sentence. If a tool returns nothing, say so plainly and ask one question that would help.',
   ].join('\n\n')
 }
@@ -121,24 +150,28 @@ export async function replyAsStylist(
   stylist: Stylist,
   history: ChatTurn[],
   message: string,
+  focus: ChatFocus | null = null,
 ): Promise<ChatReply> {
+  const started = Date.now()
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) return { body: '', looks: [], items: [], error: 'ANTHROPIC_API_KEY not configured' }
   const client = new Anthropic({ apiKey })
   const memory = await memberMemory(memberId).then((m) => m.text).catch(() => '')
 
   const messages: Anthropic.Messages.MessageParam[] = [
-    ...history.slice(-12).map((t) => ({ role: (t.role === 'member' ? 'user' : 'assistant') as 'user' | 'assistant', content: t.body || '…' })),
+    ...history.slice(-12).map((t) => ({ role: (t.role === 'member' ? 'user' : 'assistant') as 'user' | 'assistant', content: t.role === 'member' ? (t.body || '…') : turnText(t) })),
     { role: 'user', content: message },
   ]
   const looks: ChatLook[] = []
   const items: ItemAnswer[] = []
   const tools = toolsFor(stylist)
-  const system = systemFor(stylist, memberName, memory)
+  const system = systemFor(stylist, memberName, memory, focus)
 
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const res = await client.messages.create({ model: MODEL, max_tokens: 1200, system, tools, messages })
+      // Out of time: answer with what the tools already found.
+      if (round > 0 && Date.now() - started > ROUND_CUTOFF_MS) break
+      const res = await client.messages.create({ model: MODEL, max_tokens: 1200, system, tools, messages }, { timeout: CALL_TIMEOUT_MS, maxRetries: 1 })
       const uses = res.content.filter((b): b is Anthropic.Messages.ToolUseBlock => b.type === 'tool_use')
       if (!uses.length || res.stop_reason !== 'tool_use') {
         return { body: text(res.content) || 'I have nothing to add to that.', looks, items }
@@ -151,7 +184,8 @@ export async function replyAsStylist(
       }
       messages.push({ role: 'user', content: results })
     }
-    return { body: 'Here is what I found.', looks, items }
+    if (looks.length || items.length) return { body: 'Here is what I found.', looks, items }
+    return { body: '', looks, items, error: 'That took me too long — ask me again, a little more simply?' }
   } catch (err) {
     console.error('[stylist-chat]', err)
     return { body: '', looks: [], items: [], error: 'The stylist could not answer just now' }
@@ -188,11 +222,11 @@ async function runTool(
     if (r.error) return r.error
     items.push(...r.items.filter((i) => !items.some((x) => x.item_id === i.item_id)))
     return r.items.length
-      ? `${r.items.length} piece(s) shown to her${r.removed ? ` (${r.removed} removed by your nevers)` : ''}:\n${r.items.map((i) => `· ${i.brand} — ${i.name}${i.price_gbp != null ? ` £${Math.round(i.price_gbp)}` : ''}${i.owned ? ' (hers)' : ''}`).join('\n')}`
+      ? `${r.items.length} piece(s) shown to her${r.removed ? ` (${r.removed} removed by your nevers)` : ''}:\n${r.items.map((i) => `· ${i.brand} — ${i.name}${i.price_gbp != null ? ` £${Math.round(i.price_gbp)}` : ''}${i.owned ? ' (hers)' : ''} (item_id ${i.item_id})`).join('\n')}\nAny of these can be styled now with style_a_piece and its item_id — it does not have to be hers.`
       : `Nothing in her size matches that${r.removed ? ` — ${r.removed} piece(s) were on your never list` : ''}.`
   }
   if (name === 'style_a_piece') {
-    const r = await outfitsAroundPiece(memberId, String(input.piece ?? ''), through)
+    const r = await outfitsAroundPiece(memberId, String(input.piece ?? ''), { ...through, itemId: typeof input.item_id === 'string' ? input.item_id : null })
     if (r.error) return r.error
     const got = toChatLooks(r.looks, `piece-${key}`)
     looks.push(...got)

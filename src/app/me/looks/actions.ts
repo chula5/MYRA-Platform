@@ -239,10 +239,10 @@ export async function markNotificationsRead(): Promise<void> {
 const ASKS_LAND_AT_ONCE = true
 
 /** Everything composed into this ask that she cannot see yet, shown to her now, with a note. */
-async function publishRequestedLooks(admin: any, deliveryId: string, memberId: string): Promise<number> {
+async function publishRequestedLooks(admin: any, deliveryId: string, memberId: string): Promise<string[]> {
   const { data: looks } = await admin.from('pilot_look').select('look_id').eq('delivery_id', deliveryId).eq('visible_to_client', false)
   const ids = ((looks ?? []) as any[]).map((l) => l.look_id)
-  if (!ids.length) return 0
+  if (!ids.length) return []
   const now = new Date().toISOString()
   await admin.from('pilot_look').update({ visible_to_client: true, published_at: now }).in('look_id', ids)
   await admin.from('pilot_delivery').update({ status: 'sent', sent_at: now }).eq('delivery_id', deliveryId)
@@ -251,7 +251,7 @@ async function publishRequestedLooks(admin: any, deliveryId: string, memberId: s
     body: ids.length === 1 ? 'A new look is waiting for you.' : `${ids.length} looks are waiting for you.`,
     look_ids: ids,
   })
-  return ids.length
+  return ids
 }
 
 export async function requestLooks(
@@ -297,7 +297,12 @@ export async function requestLooks(
     const work = composeDeliveryLooks(created.delivery_id)
       .then(async (r) => {
         if (r.error) { console.error('[requestLooks] compose', r.error); return }
-        if (ASKS_LAND_AT_ONCE) await publishRequestedLooks(admin, created.delivery_id, memberId)
+        if (!ASKS_LAND_AT_ONCE) return
+        const published = await publishRequestedLooks(admin, created.delivery_id, memberId)
+        // On the model first (Chloe, 2026-12-02): each look is shot as soon as
+        // it lands; the grid shows until a faithful picture replaces it.
+        const { kickAskedLooksShoot } = await import('@/lib/look-shoot')
+        kickAskedLooksShoot(published)
       })
       .catch((e) => console.error('[requestLooks] compose', e))
     try { waitUntil(work) } catch { /* local dev: the promise simply runs */ }

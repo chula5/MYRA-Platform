@@ -24,6 +24,8 @@ export const UserIcon = (p: P) => (
 )
 export const BackIcon = (p: P) => <svg {...base(p)}><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
 export const ArrowIcon = (p: P) => <svg {...base(p)}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+/** Out to a shop: drawn, because iOS paints the ↗ character as a blue emoji. */
+export const ArrowUpRightIcon = (p: P) => <svg {...base(p)}><path d="M7 17 17 7M9 7h8v8" /></svg>
 export const PlusIcon = (p: P) => <svg {...base(p)}><path d="M12 5v14M5 12h14" /></svg>
 export const CloseIcon = (p: P) => <svg {...base(p)}><path d="M6 6l12 12M18 6 6 18" /></svg>
 export const SearchIcon = (p: P) => <svg {...base(p)}><circle cx="11" cy="11" r="6.2" /><path d="m20 20-4.6-4.6" /></svg>

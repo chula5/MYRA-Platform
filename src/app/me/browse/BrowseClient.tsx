@@ -52,6 +52,17 @@ const FLUSH_MS = 800
 /** Cards styled before she asks, per search — a scroll must not spend the judge on everything. */
 const BROWSE_WARM_PER_SEARCH = 8
 
+// A card shows the piece's name the way a person writes it: shop codes off
+// the front ("[CL] ") and a name shouted in capitals set in sentence case
+// ("BALLOON-SLEEVE HERRINGBONE SHIRT" → "Balloon-sleeve herringbone shirt").
+function cardName(name: string): string {
+  const clean = String(name ?? '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').trim()
+  const letters = clean.replace(/[^A-Za-z]/g, '')
+  if (letters.length < 4 || letters !== letters.toUpperCase()) return clean
+  const lower = clean.toLowerCase()
+  return lower.charAt(0).toUpperCase() + lower.slice(1)
+}
+
 export default function BrowseClient() {
   const [draft, setDraft] = useState('')
   // A phone's bar is narrow: the placeholder is shorter there, and SAVE THIS
@@ -785,7 +796,7 @@ function PieceCard({ piece, picked, styling, working = false, saved, saving, rea
       </div>
       <div className="px-1 pt-2.5 pb-1">
         {piece.brand && <p className="text-[15px] sm:text-[16px] text-[#5B5F66] leading-snug line-clamp-2 break-words">{piece.brand}</p>}
-        <p className="text-[16px] sm:text-[18px] text-[#0B0C0E] leading-snug line-clamp-2 break-words mt-0.5">{piece.product_name}</p>
+        <p className="text-[16px] sm:text-[18px] text-[#0B0C0E] leading-snug line-clamp-2 break-words mt-0.5">{cardName(piece.product_name)}</p>
         {piece.price_gbp != null && <p className="text-[16px] sm:text-[18px] text-[#0B0C0E] font-semibold mt-0.5">£{Math.round(piece.price_gbp)}</p>}
         {ready && <p className="text-[15px] text-[#7C838B] mt-1">Styled · ready</p>}
         {find?.piece.why && <p className="text-[15px] text-[#7C838B] mt-1 leading-snug">{find.piece.why}</p>}

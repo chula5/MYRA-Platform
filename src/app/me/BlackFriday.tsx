@@ -19,7 +19,7 @@ import { useScrollTo } from '@/lib/smooth-scroll'
 import FallbackImage from '@/components/FallbackImage'
 import SavePieceHeart from '@/components/me/SavePieceHeart'
 import WaysToWear from '@/components/me/WaysToWear'
-import { BackIcon, SlidersIcon } from '@/components/me/AppIcons'
+import { ArrowUpRightIcon, BackIcon, SlidersIcon } from '@/components/me/AppIcons'
 import { loadMySale, type SaleView, type SalePiece } from './sale-actions'
 
 const FIRST = 24
@@ -141,7 +141,7 @@ export default function BlackFriday({ testMemberId, standalone = false, initial,
       {brand && (
         <p className="app-sub mt-4 !text-[#0B0C0E]">
           {shown.length} {shown.length === 1 ? 'piece' : 'pieces'} at {brand}
-          {siteFor(brand) && <> · <a href={siteFor(brand) as string} target="_blank" rel="noreferrer" className="app-link">Go to {brand} ↗</a></>}
+          {siteFor(brand) && <> · <a href={siteFor(brand) as string} target="_blank" rel="noreferrer" className="app-link inline-flex items-center gap-1">Go to {brand} <ArrowUpRightIcon className="w-3.5 h-3.5" /></a></>}
         </p>
       )}
       {/* Two across on a phone, the photos at their own heights. */}

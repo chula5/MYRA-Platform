@@ -106,14 +106,30 @@ describe('rankPieces holds every facet as a requirement', () => {
     expect(r.similar).toEqual([])
   })
 
-  it('black dress: a yellow dress and a black bag are similar, never exact', () => {
-    const black = { item_id: 'b1', product_name: 'Column dress', item_type: 'midi_dress', colour_family: 'black' }
+  it('black dress: a black bag is similar; a yellow dress is never shown (colour is held, 2026-12-02)', () => {
+    const black = { item_id: 'b1', product_name: 'Column dress', item_type: 'midi_dress', colour_family: 'black', material_primary: 'Silk' }
     const yellow = { item_id: 'y1', product_name: 'Sun dress', item_type: 'midi_dress', colour_family: 'yellow' }
-    const bag = { item_id: 'bg', product_name: 'Clutch', item_type: 'clutch', colour_family: 'black' }
+    const bag = { item_id: 'bg', product_name: 'Clutch', item_type: 'clutch', colour_family: 'black', material_primary: 'Leather' }
     const p = parseQuery('black dress')
     const r = rankPieces([yellow, bag, black], p, ctx([], ['black', 'dress'], 'black dress'))
     expect(r.exact.map((s) => s.it.item_id)).toEqual(['b1'])
-    expect(r.similar.map((s) => s.it.item_id).sort()).toEqual(['bg', 'y1'])
+    expect(r.similar.map((s) => s.it.item_id)).toEqual(['bg'])
+  })
+
+  it('black evening top: an unread shop default black and a white-black link are not black (2026-12-02)', () => {
+    const p = parseQuery('black evening top')
+    const unread = { item_id: 'u', product_name: 'Handkerchief shirt', item_type: 'shirt', colour_family: 'black' }
+    const twoTone = { item_id: 'w', product_name: 'Aurora Shirt', item_type: 'shirt', colour_family: 'black', material_primary: 'Cotton', retailer_url: 'https://x.com/products/aurora-shirt-white-black' }
+    const check = { item_id: 'k', product_name: 'Check Shirt | Ecru/Soft Black', item_type: 'shirt', colour_family: 'black', material_primary: 'Cotton' }
+    const cotton = { item_id: 'c', product_name: 'Poplin shirt', item_type: 'shirt', colour_family: 'black', material_primary: 'Cotton', material_formality: 2 }
+    const satin = { item_id: 's', product_name: 'Satin blouse', item_type: 'blouse', colour_family: 'black', material_primary: 'Silk', material_formality: 4 }
+    const named = { item_id: 'n', product_name: 'Silk top | Black', item_type: 'blouse', colour_family: null }
+    const r = rankPieces([unread, twoTone, check, cotton, satin, named], p, ctx([], ['black', 'evening', 'top'], 'black evening top'))
+    expect(r.exact.map((x) => x.it.item_id).sort()).toEqual(['c', 'n', 's'])
+    expect(r.similar).toEqual([])
+    // Evening: the satin blouse before the cotton poplin.
+    const ids = r.exact.map((x) => x.it.item_id)
+    expect(ids.indexOf('s')).toBeLessThan(ids.indexOf('c'))
   })
 
   it('an unknown name falls back to the words themselves', () => {
@@ -189,16 +205,15 @@ describe('rankPieces holds every facet as a requirement', () => {
     expect(r.exact.map((s) => s.it.item_id)).not.toContain('d')
   })
 
-  it('no navy cami: camis in other colours come first, then navy tops, then a navy cami dress', () => {
+  it('no navy cami: navy tops, then a navy cami dress — never a cami in another colour (2026-12-02)', () => {
     const p = parseQuery('navy cami top')
-    const blackCami = { item_id: 'c', product_name: 'Lace trim cami top', item_type: 'blouse', colour_family: 'black' }
-    const navyTop = { item_id: 't', product_name: 'Cashmere cap sleeve top', item_type: 'knitwear', colour_family: 'navy' }
-    const navyCamiDress = { item_id: 'd', product_name: 'Cami slip dress', item_type: 'slip_dress', colour_family: 'navy' }
+    const blackCami = { item_id: 'c', product_name: 'Lace trim cami top', item_type: 'blouse', colour_family: 'black', material_primary: 'Silk' }
+    const navyTop = { item_id: 't', product_name: 'Cashmere cap sleeve top', item_type: 'knitwear', colour_family: 'navy', material_primary: 'Cashmere' }
+    const navyCamiDress = { item_id: 'd', product_name: 'Cami slip dress', item_type: 'slip_dress', colour_family: 'navy', material_primary: 'Silk' }
     const r = rankPieces([navyCamiDress, navyTop, blackCami], p, ctx([], ['navy', 'cami', 'top'], 'navy cami top'))
     expect(r.exact).toEqual([])
-    expect(r.similar.map((s) => s.it.item_id)).toEqual(['c', 't', 'd'])
-    expect(r.similar[0].missed).toEqual(['colour'])
-    expect(r.similar[1].missed).toEqual(['cut'])
+    expect(r.similar.map((s) => s.it.item_id)).toEqual(['t', 'd'])
+    expect(r.similar[0].missed).toEqual(['cut'])
   })
 
   it('a word no dictionary knows is kept, and matched with its plain endings', () => {

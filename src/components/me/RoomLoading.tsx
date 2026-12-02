@@ -10,7 +10,7 @@
 export default function RoomLoading() {
   return (
     <div className="flex min-h-[60vh] items-center justify-center" aria-busy="true" aria-label="Loading">
-      <img src="/myra-mirror-transparent.png" alt="" className="myra-curtain-mirror h-36 w-auto opacity-80" />
+      <img src="/myra-mirror-transparent.png" alt="" className="myra-mirror-still h-36 w-auto" />
     </div>
   )
 }

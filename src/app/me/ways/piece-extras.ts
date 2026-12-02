@@ -30,10 +30,12 @@ export interface PieceExtras {
   her_size: string | null
   /** Her own pieces of other kinds that sit in the same world as this one. */
   matches_owned: number
+  /** Those pieces themselves, closest first, so a tap on the pill shows them. */
+  owned_matches: WaysPiece[]
   similar: WaysPiece[]
 }
 
-const EMPTY: PieceExtras = { brand_logo: null, brand_site: null, details: null, sizes: [], her_size: null, matches_owned: 0, similar: [] }
+const EMPTY: PieceExtras = { brand_logo: null, brand_site: null, details: null, sizes: [], her_size: null, matches_owned: 0, owned_matches: [], similar: [] }
 const SIMILAR = 10
 const POOL = 700
 /** How close one of her own pieces must sit to count as going with it. */
@@ -95,13 +97,20 @@ export async function pieceExtrasFor(itemId: string, asMemberId?: string): Promi
     // Her own pieces of other kinds that sit in its world.
     (async () => {
       try {
-        if (!me.authUserId) return 0
+        if (!me.authUserId) return [] as WaysPiece[]
         const { data } = await admin.from('item').select('*, brand(name)')
           .eq('ownership', 'owned').eq('owner_user_id', me.authUserId).neq('status', 'archived').limit(300)
         const slot = slotForItemType(it.item_type)
-        return ((data ?? []) as any[]).filter((r) => r.item_id !== itemId && slotForItemType(r.item_type) !== slot
-          && cosine(itemPseudoVector(r as ItemWithBrand), vector) >= OWNED_CLOSE).length
-      } catch { return 0 }
+        return ((data ?? []) as any[])
+          .filter((r) => r.item_id !== itemId && r.image_url && slotForItemType(r.item_type) !== slot)
+          .map((r) => ({ r, c: cosine(itemPseudoVector(r as ItemWithBrand), vector) }))
+          .filter((x) => x.c >= OWNED_CLOSE)
+          .sort((a, b) => b.c - a.c)
+          .map(({ r }): WaysPiece => ({
+            item_id: r.item_id, product_name: r.product_name ?? 'Piece', brand: r.brand?.name ?? null,
+            image_url: r.image_url ?? null, url: r.retailer_url ?? null, price_gbp: r.price_gbp ?? null,
+          }))
+      } catch { return [] as WaysPiece[] }
     })(),
   ])
 
@@ -111,7 +120,8 @@ export async function pieceExtrasFor(itemId: string, asMemberId?: string): Promi
     details,
     sizes: sizes.sizes,
     her_size: sizes.her_size,
-    matches_owned: owned,
+    matches_owned: owned.length,
+    owned_matches: owned,
     similar,
   }
 }

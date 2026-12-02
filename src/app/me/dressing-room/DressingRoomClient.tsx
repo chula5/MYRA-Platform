@@ -22,6 +22,7 @@ import MicButton from '@/components/me/MicButton'
 import EmailFinds from './EmailFinds'
 import FoundPieces from './FoundPieces'
 import SavedSearches from './SavedSearches'
+import StyledOutfits from './StyledOutfits'
 import { loadEmailPanel } from './email-actions'
 import { useScrollTo } from '@/lib/smooth-scroll'
 import { MailIcon, InstagramIcon, ImageIcon } from '@/components/me/AppIcons'
@@ -45,11 +46,12 @@ const CARD = 'app-card'
 // emails turned up. A link can open a shelf — /me/dressing-room?tab=saved,
 // or the old #saved-pieces / #email-finds / ?piece= — and the tour asks for
 // one with the DRESSING_TAB_EVENT.
-export type DressingTab = 'wardrobe' | 'saved' | 'email' | 'searches'
+export type DressingTab = 'wardrobe' | 'styled' | 'saved' | 'email' | 'searches'
 export const DRESSING_TAB_EVENT = 'myra:dressing-tab'
 const TABS: { id: DressingTab; label: string }[] = [
   // Two short words each, so all four sit side by side on a phone.
   { id: 'wardrobe', label: 'Your wardrobe' },
+  { id: 'styled', label: 'Styled' },
   { id: 'saved', label: 'Saved pieces' },
   { id: 'email', label: 'Email finds' },
   { id: 'searches', label: 'Your searches' },
@@ -58,7 +60,7 @@ function tabFromUrl(): DressingTab {
   if (typeof window === 'undefined') return 'wardrobe'
   const q = new URLSearchParams(window.location.search)
   const t = q.get('tab')
-  if (t === 'saved' || t === 'email' || t === 'wardrobe' || t === 'searches') return t
+  if (t === 'saved' || t === 'email' || t === 'wardrobe' || t === 'searches' || t === 'styled') return t
   if (q.get('piece') || window.location.hash === '#saved-pieces') return 'saved'
   if (window.location.hash === '#email-finds') return 'email'
   return 'wardrobe'
@@ -97,7 +99,7 @@ export default function DressingRoomClient({
     setTab(tabFromUrl())
     const onAsk = (e: Event) => {
       const t = (e as CustomEvent).detail
-      if (t === 'wardrobe' || t === 'saved' || t === 'email' || t === 'searches') setTab(t)
+      if (t === 'wardrobe' || t === 'styled' || t === 'saved' || t === 'email' || t === 'searches') setTab(t)
     }
     window.addEventListener(DRESSING_TAB_EVENT, onAsk)
     return () => window.removeEventListener(DRESSING_TAB_EVENT, onAsk)
@@ -397,6 +399,7 @@ export default function DressingRoomClient({
   const n = view.pieces.length
   const chips: { id: DressingTab; label: string }[] = [
     { id: 'wardrobe', label: `Wardrobe · ${n}` },
+    { id: 'styled', label: 'Styled' },
     { id: 'saved', label: savedCount != null ? `Saved · ${savedCount}` : 'Saved' },
     { id: 'email', label: 'Email finds' },
     { id: 'searches', label: 'Searches' },
@@ -502,6 +505,11 @@ export default function DressingRoomClient({
               <p className="app-body text-[#4A4E57]">Nothing saved yet. Tap the heart in the MYRA Mirror while you shop, or save a screenshot of a piece above, and it lands here — styled three ways.</p>
             </section>
           )}
+        </div>
+
+        {/* Outfits MYRA built from what she owns; on her avatar when tapped. */}
+        <div className={tab === 'styled' ? '' : 'hidden'}>
+          <StyledOutfits testMemberId={testMemberId} open={tab === 'styled'} />
         </div>
 
         {/* Fill the dressing room from her order emails. */}

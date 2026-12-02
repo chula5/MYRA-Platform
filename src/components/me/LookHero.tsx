@@ -1,10 +1,10 @@
 'use client'
 
-// ONE OF HER LOOKS, OPEN (redesign 2026-11-29). The outfit fills the screen;
-// round white buttons down the right (Source, Similar, Explore, Style), her
-// answer at the foot of that column (Not for me / I'd wear it), the occasion
-// and what it costs to complete bottom-left, the pieces numbered beneath it
-// and on the picture, and Try it on.
+// ONE OF HER LOOKS, OPEN (redesign 2026-11-29, quietened 2026-12-02). The
+// outfit fills the screen; four white words down the right (Find similar,
+// Explore styles, Style it again, Style an item), and at the foot the
+// occasion, what it costs to complete, her answer (Not for me / I'd wear it),
+// the pieces numbered beneath and on the picture, and Try it on.
 //
 // Drawn only by OutfitDetailClient when a host page hands it `host.look`
 // (her Looks room). The public feed's detail view never comes here.
@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import FallbackImage from '@/components/FallbackImage'
 import TryOnAvatarButton from '@/components/me/TryOnAvatarButton'
-import { BackIcon, CloseIcon, HeartIcon, SlidersIcon, SparkleIcon, TagIcon } from '@/components/me/AppIcons'
+import { BackIcon, CloseIcon, HeartIcon } from '@/components/me/AppIcons'
 
 export interface LookHeroPiece {
   item_id: string | null
@@ -24,25 +24,14 @@ export interface LookHeroPiece {
   slot: string | null
 }
 
-const GridIcon = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
-    <rect x="4.5" y="4.5" width="6" height="6" rx="1.5" /><rect x="13.5" y="4.5" width="6" height="6" rx="1.5" />
-    <rect x="4.5" y="13.5" width="6" height="6" rx="1.5" /><rect x="13.5" y="13.5" width="6" height="6" rx="1.5" />
-  </svg>
-)
-
-/** A plain white icon with its word underneath, on the picture (Chloe,
- *  2026-12-02: no circles, white words, readable on any shoot). */
-function SideButton({ label, onClick, children, pressed, disabled }: {
-  label: string; onClick: () => void; children: ReactNode; pressed?: boolean; disabled?: boolean
-}) {
+/** A plain white word on the picture (Chloe, 2026-12-02: no icons, no
+ *  circles — just the words, readable on any shoot). */
+// On a look with no shoot yet (pale grid of pieces) the words are ink instead.
+function SideLink({ label, onClick, pressed, dark }: { label: string; onClick: () => void; pressed?: boolean; dark?: boolean }) {
   return (
-    <button type="button" onClick={(e) => { e.stopPropagation(); onClick() }} aria-label={label} aria-pressed={pressed} disabled={disabled}
-      className="pointer-events-auto flex flex-col items-center gap-1 disabled:opacity-60 active:scale-95 transition-transform">
-      <span className={`w-[46px] h-[40px] flex items-center justify-center text-white [&_svg]:w-[29px] [&_svg]:h-[29px] [filter:drop-shadow(0_1px_3px_rgba(0,0,0,0.5))] ${pressed ? 'opacity-100' : 'opacity-95'}`}>
-        {children}
-      </span>
-      <span className={`text-[13px] text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.75),0_0_10px_rgba(0,0,0,0.35)] ${pressed ? 'font-bold' : 'font-semibold'}`}>{label}</span>
+    <button type="button" onClick={(e) => { e.stopPropagation(); onClick() }} aria-pressed={pressed}
+      className={`pointer-events-auto text-right text-[16px] leading-tight ${dark ? 'text-[#0B0C0E]' : 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.75),0_0_12px_rgba(0,0,0,0.4)]'} active:opacity-70 ${pressed ? 'font-bold underline underline-offset-4' : 'font-semibold'}`}>
+      {label}
     </button>
   )
 }
@@ -52,7 +41,7 @@ let enterFrom: -1 | 0 | 1 = 0
 
 export default function LookHero({
   imageUrl, title, pieces, index, total, positionOf,
-  onBack, onSwipe, onSource, sourceOpen, overlay, onSimilar, onExplore, onStyle, onOpenPiece,
+  onBack, onSwipe, onSource, sourceOpen, overlay, onSimilar, onExplore, onStyle, onStyleItem, onOpenPiece,
   verdict: initialVerdict, onVerdict, onAnswered, reasons, share, readOnly = false, activeMode,
   hasPrev = false, hasNext = false,
 }: {
@@ -76,6 +65,8 @@ export default function LookHero({
   onSimilar: () => void
   onExplore: () => void
   onStyle?: () => void
+  /** Style an item: one of the look's pieces, styled in more ways (its ways sheet). */
+  onStyleItem?: (piece: LookHeroPiece) => void
   /** A numbered piece, on the picture or in the strip: its own view. */
   onOpenPiece: (piece: LookHeroPiece) => void
   verdict: 'yes' | 'no' | null
@@ -87,6 +78,7 @@ export default function LookHero({
 }) {
   const [verdict, setVerdict] = useState(initialVerdict)
   const [asking, setAsking] = useState(false)
+  const [choosing, setChoosing] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
   const [words, setWords] = useState('')
   const [busy, setBusy] = useState(false)
@@ -226,10 +218,10 @@ export default function LookHero({
         <FallbackImage src={imageUrl} thumbWidth={1100} alt={title} loading="eager" className="absolute inset-0 w-full h-full object-cover" />
       ) : (
         // Not shot yet: the pieces laid out together, so it is still the outfit.
-        <div className={`absolute inset-0 grid ${shown.length > 4 ? 'grid-cols-3' : 'grid-cols-2'} auto-rows-fr gap-1.5 p-2 pr-[72px] pt-[84px] pb-[200px]`}>
+        <div className={`absolute inset-0 grid ${shown.length > 4 ? 'grid-cols-3' : 'grid-cols-2'} auto-rows-fr gap-1.5 p-2 pr-[124px] pt-[76px] pb-[244px]`}>
           {shown.slice(0, 6).map((p, i) => (
             <div key={i} className="relative bg-white rounded-[14px] overflow-hidden">
-              <FallbackImage src={p.image_url as string} thumbWidth={360} alt={p.product_name} className="absolute inset-0 w-full h-full object-contain p-2" />
+              <FallbackImage src={p.image_url as string} thumbWidth={360} alt={p.product_name} className="absolute inset-0 w-full h-full object-cover" />
             </div>
           ))}
         </div>
@@ -237,7 +229,7 @@ export default function LookHero({
       {/* The foot of the picture fades to the room's pale ground, so the words read on any shoot. */}
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-[34%] bg-gradient-to-t from-[rgba(238,239,241,0.97)] via-[rgba(238,239,241,0.6)] to-transparent pointer-events-none" />
       {/* A soft shade down the right, so the white words there read on a pale shoot too. */}
-      <div aria-hidden className="absolute right-0 top-0 bottom-[110px] w-[130px] bg-gradient-to-l from-black/35 via-black/15 to-transparent pointer-events-none [mask-image:linear-gradient(to_bottom,black_72%,transparent)]" />
+      <div aria-hidden className="absolute right-0 top-0 h-[52%] w-[150px] bg-gradient-to-l from-black/30 via-black/10 to-transparent pointer-events-none [mask-image:linear-gradient(to_bottom,black_70%,transparent)]" />
 
       {/* Numbered pieces on the picture. */}
       {imageUrl && !sourceOpen && spots.map(({ p, n, x, y }) => (
@@ -252,58 +244,48 @@ export default function LookHero({
       {sourceOpen && overlay && <div aria-hidden className="absolute inset-0 z-20 bg-[rgba(11,12,14,0.38)] backdrop-blur-[2px]" />}
       {sourceOpen && overlay && <div data-look-sheet className="absolute inset-x-0 top-[72px] bottom-[176px] z-30" onClick={(e) => e.stopPropagation()}>{overlay}</div>}
 
-      {/* Her place among her looks, down the left edge. */}
-      {total > 1 && index > 0 && (
-        <div aria-hidden className="absolute left-2 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-[5px]">
-          {Array.from({ length: Math.min(total, 14) }, (_, i) => {
-            const at = Math.min(index - 1, 13)
-            return <span key={i} className={`w-[3px] rounded-full ${i === at ? 'h-[18px] bg-[#0B0C0E]' : 'h-[6px] bg-white/80'}`} />
-          })}
-        </div>
-      )}
-
-      {/* Top: back and where she is; share on the right. */}
+      {/* Top: back; share on the right. */}
       <div className="absolute inset-x-0 top-0 z-40 flex items-start justify-between px-4 pt-4 pointer-events-none">
         <div className="flex items-center gap-2 pointer-events-auto">
           <button type="button" onClick={onBack} aria-label="Back" className="app-circle"><BackIcon /></button>
-          {index > 0 && total > 0 && (
-            <span className="app-chip !py-2 !px-4 !text-[14px]">Look {index} of {total}</span>
-          )}
         </div>
         {share && <div className="pointer-events-auto">{share}</div>}
       </div>
 
-      {/* Down the right: what to do with the look on top, her answer at the foot. */}
-      <div className="absolute right-3 top-[84px] bottom-[172px] z-40 flex flex-col items-center justify-between gap-3 pointer-events-none">
-        <div className="flex flex-col items-center gap-3">
-        <SideButton label="Source" onClick={onSource} pressed={sourceOpen}><TagIcon /></SideButton>
-        <SideButton label="Similar" onClick={onSimilar} pressed={activeMode === 'similar'}><SparkleIcon /></SideButton>
-        <SideButton label="Explore" onClick={onExplore} pressed={activeMode === 'explore'}><GridIcon /></SideButton>
-        {onStyle && <SideButton label="Style it" onClick={onStyle}><SlidersIcon /></SideButton>}
-        </div>
-      {!readOnly && onVerdict && (
-        <div className="flex flex-col items-center gap-3">
-          <SideButton label="Not for me" onClick={() => setAsking((v) => !v)} pressed={verdict === 'no'} disabled={busy}><CloseIcon /></SideButton>
-          <SideButton label={verdict === 'yes' ? 'Saved' : "I'd wear it"} onClick={() => { if (verdict !== 'yes') void answer('yes') }} pressed={verdict === 'yes'} disabled={busy}>
-            <HeartIcon filled={verdict === 'yes' || busy} />
-          </SideButton>
-        </div>
-      )}
+      {/* Down the right: four words, what she can do with the look. Shop the
+          look lives in the numbered pieces at the foot (Source went, 2026-12-02). */}
+      <div className="absolute right-4 top-[88px] z-40 flex flex-col items-end gap-4 pointer-events-none">
+        <SideLink dark={!imageUrl} label="Find similar" onClick={onSimilar} pressed={activeMode === 'similar'} />
+        <SideLink dark={!imageUrl} label="Explore styles" onClick={onExplore} pressed={activeMode === 'explore'} />
+        {onStyle && <SideLink dark={!imageUrl} label="Style it again" onClick={onStyle} />}
+        {onStyleItem && shown.some((p) => p.item_id && !p.item_id.startsWith('unlinked-')) && (
+          <SideLink dark={!imageUrl} label="Style an item" onClick={() => setChoosing((v) => !v)} pressed={choosing} />
+        )}
       </div>
 
       {/* The occasion, what it takes, the pieces, Try it on. */}
       <div className="absolute inset-x-0 bottom-0 z-30 px-4 pb-5">
         <h2 className="text-[clamp(30px,8.4vw,44px)] leading-[1.02] tracking-[-0.035em] font-extrabold text-[#0B0C0E] pr-20">{title}</h2>
         <p className="mt-1.5 text-[15px] text-[#3A3D42]">{line}</p>
-        <div className="mt-3.5 flex items-center gap-3">
+        {!readOnly && onVerdict && (
+          <div className="mt-3 flex items-center gap-2">
+            <button type="button" onClick={() => setAsking((v) => !v)} disabled={busy} aria-pressed={verdict === 'no'}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/70 backdrop-blur px-3.5 py-2 text-[14px] font-semibold text-[#0B0C0E] disabled:opacity-50 [&_svg]:w-4 [&_svg]:h-4">
+              <CloseIcon />Not for me
+            </button>
+            <button type="button" onClick={() => { if (verdict !== 'yes') void answer('yes') }} disabled={busy} aria-pressed={verdict === 'yes'}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[14px] font-semibold disabled:opacity-50 [&_svg]:w-4 [&_svg]:h-4 ${verdict === 'yes' ? 'bg-[#0B0C0E] text-white' : 'bg-white/70 backdrop-blur text-[#0B0C0E]'}`}>
+              <HeartIcon filled={verdict === 'yes' || busy} />{verdict === 'yes' ? 'Saved' : "I'd wear it"}
+            </button>
+          </div>
+        )}
+        <div className="mt-3 flex items-center gap-3">
           <div className="app-row flex-1 min-w-0 !gap-2 pb-0.5" data-lenis-prevent data-look-row>
             {shown.map((p, i) => (
-              <button key={`${p.item_id ?? p.product_name}-${i}`} type="button" onClick={() => onOpenPiece(p)}
-                aria-label={`${i + 1}. ${p.brand} ${p.product_name}`}
-                className="relative shrink-0 w-[50px] h-[64px] rounded-[12px] bg-white overflow-hidden ring-1 ring-white shadow-[0_4px_12px_-6px_rgba(0,0,0,0.3)]">
-                <FallbackImage src={p.image_url as string} thumbWidth={160} alt="" className="absolute inset-0 w-full h-full object-cover" />
+              <StripTile key={`${p.item_id ?? p.product_name}-${i}`} onClick={() => onOpenPiece(p)}
+                label={`${i + 1}. ${p.brand} ${p.product_name}`} src={p.image_url as string}>
                 <span className={`absolute left-1 top-1 min-w-[17px] h-[17px] px-1 rounded-full text-[10.5px] font-bold flex items-center justify-center ${p.owned ? 'bg-white text-[#0B0C0E] ring-1 ring-[#0B0C0E]' : 'bg-[#0B0C0E] text-white'}`}>{i + 1}</span>
-              </button>
+              </StripTile>
             ))}
           </div>
           {!readOnly && tryPiece?.item_id && (
@@ -312,6 +294,27 @@ export default function LookHero({
           )}
         </div>
       </div>
+
+      {/* Style an item: which piece. */}
+      {choosing && onStyleItem && (
+        <div data-look-sheet className="absolute inset-x-0 bottom-0 z-50 app-card !rounded-b-none !bg-white/95 px-5 pt-5 pb-6" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center justify-between">
+            <p className="text-[18px] font-bold text-[#0B0C0E]">Style which piece?</p>
+            <button type="button" onClick={() => setChoosing(false)} aria-label="Close" className="app-circle !w-10 !h-10"><CloseIcon /></button>
+          </div>
+          <div className="app-row mt-3 !gap-2.5" data-lenis-prevent data-look-row>
+            {shown.filter((p) => p.item_id && !p.item_id.startsWith('unlinked-')).map((p, i) => (
+              <button key={`${p.item_id}-${i}`} type="button" onClick={() => { setChoosing(false); onStyleItem(p) }}
+                className="shrink-0 w-[96px] text-left">
+                <span className="relative block w-[96px] h-[120px] rounded-[16px] overflow-hidden bg-[#F1F2F4]">
+                  <FallbackImage src={p.image_url as string} thumbWidth={240} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                </span>
+                <span className="block mt-1.5 text-[13px] leading-tight text-[#3A3D42] line-clamp-2">{p.product_name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Not for me: why, in as many reasons as apply. */}
       {asking && (
@@ -344,5 +347,18 @@ export default function LookHero({
         <div role="status" className="absolute left-1/2 -translate-x-1/2 top-20 z-50 app-pill-dark !py-2.5 !text-[15px] pointer-events-none whitespace-nowrap">{note}</div>
       )}
     </div>
+  )
+}
+
+/** A piece in the strip. A dead picture takes its whole tile with it — never a "?" box. */
+function StripTile({ src, label, onClick, children }: { src: string; label: string; onClick: () => void; children: ReactNode }) {
+  const [gone, setGone] = useState(false)
+  if (gone) return null
+  return (
+    <button type="button" onClick={onClick} aria-label={label}
+      className="relative shrink-0 w-[50px] h-[64px] rounded-[12px] bg-white overflow-hidden ring-1 ring-white shadow-[0_4px_12px_-6px_rgba(0,0,0,0.3)]">
+      <FallbackImage src={src} thumbWidth={160} alt="" onGone={() => setGone(true)} className="absolute inset-0 w-full h-full object-cover" />
+      {children}
+    </button>
   )
 }

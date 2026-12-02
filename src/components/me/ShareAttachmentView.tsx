@@ -5,6 +5,7 @@
 // pieces laid across on stone; a piece as its tile; a link as its address.
 
 import FallbackImage from '@/components/FallbackImage'
+import { ArrowUpRightIcon } from '@/components/me/AppIcons'
 import type { ShareAttachment } from '@/app/me/sharing/actions'
 
 const price = (n: number | null | undefined) => (typeof n === 'number' && n > 0 ? `£${Math.round(n)}` : '')
@@ -58,7 +59,7 @@ export default function ShareAttachmentView({ attachment: a, compact = false }: 
           {a.brand && <p className="text-[14px] sm:text-[15px] tracking-[0.14em] text-[#7C838B] truncate">{a.brand.toUpperCase()}</p>}
           <p className="myra-guide-text normal-case text-[17px] sm:text-[18px] text-[#2B2B2B] leading-snug line-clamp-2">{a.product_name}</p>
           {price(a.price_gbp) && <p className="myra-guide-text normal-case text-[16px] text-[#55534E] mt-1">{price(a.price_gbp)}</p>}
-          {a.url && <p className="text-[14px] tracking-[0.12em] text-[#2B2B2B] mt-2">SEE IT ↗</p>}
+          {a.url && <p className="text-[14px] tracking-[0.12em] text-[#2B2B2B] mt-2 inline-flex items-center gap-1">SEE IT <ArrowUpRightIcon className="w-3.5 h-3.5" /></p>}
         </div>
       </>
     )
@@ -77,7 +78,7 @@ export default function ShareAttachmentView({ attachment: a, compact = false }: 
       )}
       <div className="min-w-0 px-4 py-3 self-center">
         <p className="myra-guide-text normal-case text-[17px] sm:text-[18px] text-[#2B2B2B] leading-snug line-clamp-2">{a.title || a.url}</p>
-        {host && <p className="text-[14px] tracking-[0.12em] text-[#7C838B] mt-1 truncate">{host.toUpperCase()} ↗</p>}
+        {host && <p className="text-[14px] tracking-[0.12em] text-[#7C838B] mt-1 truncate">{host.toUpperCase()} <ArrowUpRightIcon className="inline w-3.5 h-3.5 -mt-0.5" /></p>}
       </div>
     </a>
   )

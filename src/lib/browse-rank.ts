@@ -10,7 +10,7 @@
 //
 // Pure functions, so the rules can be tested without a database.
 
-import { CUT_WORDS, estimateItemFormality, hasMaterial, OCCASION_LEAD_TYPES, type ParsedQuery } from './search-taxonomy'
+import { COLOUR, CUT_WORDS, estimateItemFormality, hasMaterial, OCCASION_LEAD_TYPES, type ParsedQuery } from './search-taxonomy'
 
 export interface RankablePiece {
   item_id: string
@@ -26,6 +26,8 @@ export interface RankablePiece {
   /** 1 none … 5 statement pattern. */
   pattern?: number | null
   status?: string | null
+  /** The shop link: its slug often names the colour ("aurora-shirt-white-black"). */
+  retailer_url?: string | null
   brand_id?: string | null
   brand?: { name?: string | null } | null
 }
@@ -148,6 +150,34 @@ export function formalityFits(it: RankablePiece, range: [number, number]): boole
   return f >= range[0] - FORMALITY_SLACK && f <= top + FORMALITY_SLACK
 }
 
+/** The colour families named in some text (a name, or a link's path). */
+function coloursIn(text: string): Set<string> {
+  const out = new Set<string>()
+  for (const w of text.toLowerCase().replace(/[^a-z]+/g, ' ').split(' ')) { const fam = COLOUR[w]; if (fam) out.add(fam) }
+  return out
+}
+
+/**
+ * Is the piece the colour she named? (Chloe, 2026-12-02: "black evening top"
+ * showed a white striped shirt and cream florals, every one labelled black.)
+ * 1. Its name says: only the asked colour holds; any other colour in it does not.
+ * 2. Its shop link says: only the asked colour holds; any other colour in it
+ *    ("aurora-shirt-white-black") does not — it is not simply that colour.
+ * 3. Otherwise the label is believed only for a piece MYRA has read: a shop
+ *    that was never read leaves every piece on the default, black.
+ */
+export function colourHolds(it: RankablePiece, asked: string[]): boolean {
+  const inName = coloursIn(String(it.product_name ?? ''))
+  // A name naming another colour too ("Ecru/Soft Black" check) is not simply hers.
+  if (inName.size) return Array.from(inName).every((c) => asked.includes(c))
+  let path = ''
+  try { path = it.retailer_url ? new URL(it.retailer_url).pathname : '' } catch { /* not a link */ }
+  const inLink = coloursIn(path)
+  if (inLink.size) return Array.from(inLink).every((c) => asked.includes(c))
+  if (!asked.includes(String(it.colour_family ?? ''))) return false
+  return it.material_primary != null || it.pattern != null || it.material_formality != null
+}
+
 /**
  * Score one piece. `hits`/`facets` is the strict part — exact means every
  * facet held. `bonus` only orders pieces within a tier: the descriptor she
@@ -170,7 +200,7 @@ export function scorePiece(it: RankablePiece, p: ParsedQuery, ctx: RankContext):
   if (p.brand) part('brand', ctx.brandIds.has(String(it.brand_id ?? '')) || hasWord(it.brand?.name, p.brand))
   if (p.itemTypes.length) part('type', p.itemTypes.includes(String(it.item_type ?? '')))
   if (p.colourFamilies.length) {
-    part('colour', p.colourFamilies.includes(String(it.colour_family ?? '')) || p.colourFamilies.some((c) => hasWord(name, c)))
+    part('colour', colourHolds(it, p.colourFamilies))
   }
   if (p.materials.length) part('material', p.materials.some((m) => hasMaterial(it, m)))
   if (p.formalityRange) part('formality', formalityFits(it, p.formalityRange))
@@ -186,6 +216,12 @@ export function scorePiece(it: RankablePiece, p: ParsedQuery, ctx: RankContext):
     bonus += 0.3 * (hit / p.intentTerms.length)
   }
   if (ctx.needle && name.includes(ctx.needle)) bonus += 0.1
+  // An evening or night ask with no occasion range ("black evening top")
+  // leads with the dressier pieces: satin and sheer before a cotton shirt.
+  if (p.timeOfDay != null && p.timeOfDay >= 4 && !p.formalityRange) {
+    const f = estimateItemFormality(it)
+    if (f != null) bonus += 0.12 * Math.max(-1, Math.min(2, f - 3))
+  }
   if (String(it.status) === 'live') bonus += 0.05
   // Her brands first: Fiona asking for the office sees ME+EM before its neighbours.
   const weight = !p.brand ? ctx.herBrands?.get(String(it.brand_id ?? '')) : undefined
@@ -226,6 +262,8 @@ export function rankPieces<T extends RankablePiece>(items: T[], p: ParsedQuery, 
     seen.add(it.item_id)
     const s = scorePiece(it, p, ctx) as Scored<T>
     if (s.facets === 0) continue
+    // A colour she named is never bent, not even for what comes close.
+    if (p.colourFamilies.length && s.missed?.includes('colour')) continue
     if (s.hits === s.facets) exact.push(s)
     else if (s.hits >= 1 && s.hits * 2 >= s.facets) similar.push(s)
   }

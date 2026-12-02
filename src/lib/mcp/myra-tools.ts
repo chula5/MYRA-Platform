@@ -120,7 +120,7 @@ export async function outfitsFor(
 }
 
 /** Outfits around one piece she owns or has saved, found by name. */
-export async function outfitsAroundPiece(memberId: string, query: string, opts: ThroughStylist = {}): Promise<{ piece?: string; looks: OutfitAnswer[]; error?: string }> {
+export async function outfitsAroundPiece(memberId: string, query: string, opts: ThroughStylist & { itemId?: string | null } = {}): Promise<{ piece?: string; looks: OutfitAnswer[]; error?: string }> {
   const admin = createAdminClient() as any
   const { data: member } = await admin.from('pilot_member').select('*').eq('member_id', memberId).maybeSingle()
   if (!member) return { looks: [], error: 'No MYRA account behind this link' }
@@ -135,7 +135,11 @@ export async function outfitsAroundPiece(memberId: string, query: string, opts: 
   const score = (name: string) => words.filter((w) => name.toLowerCase().includes(w)).length
   const candidates = [...owned, ...savedRows].map((i: any) => ({ i, s: score(String(i.product_name ?? '')) }))
     .sort((a, b) => b.s - a.s)
-  const hit = candidates[0]?.s ? candidates[0].i : null
+  // A piece named by id (the one she is looking at in the chat) wins over words.
+  const byId = opts.itemId
+    ? (await admin.from('item').select('*, brand:brand_id(name)').eq('item_id', opts.itemId).maybeSingle()).data
+    : null
+  const hit = byId ?? (candidates[0]?.s ? candidates[0].i : null)
   if (!hit) return { looks: [], error: `Nothing in her wardrobe or saved pieces matches “${query}”` }
 
   // Judged once, answered every time (lib/styled-ways).

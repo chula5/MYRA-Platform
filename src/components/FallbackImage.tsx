@@ -17,12 +17,17 @@ const PLACEHOLDER = '/placeholder-outfit.jpg'
  *      exactly that case.
  *   3. The local placeholder, so a dead URL degrades to something intentional
  *      instead of the browser's broken-image glyph.
+ *
+ * RULE (Chloe, 2026-12-02): a member never sees a broken picture. If every
+ * step fails — the placeholder included — the image renders NOTHING, and a
+ * card that passes onGone is told, so it can drop the whole tile.
  */
 export default function FallbackImage({
   src,
   thumbWidth = 600,
   placeholder = PLACEHOLDER,
   onExhausted,
+  onGone,
   alt = '',
   ...imgProps
 }: {
@@ -32,14 +37,19 @@ export default function FallbackImage({
   placeholder?: string
   /** Called once when even the raw source failed (as the placeholder shows). */
   onExhausted?: () => void
+  /** Called once when the picture is dead for good; the image then renders
+   *  nothing (no placeholder) so the parent can remove its tile. */
+  onGone?: () => void
 } & Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src' | 'placeholder'>) {
-  // 0 = optimized thumb, 1 = raw source, 2 = placeholder
-  const [stage, setStage] = useState<0 | 1 | 2>(0)
+  // 0 = optimized thumb, 1 = raw source, 2 = placeholder, 3 = gone (render nothing)
+  const [stage, setStage] = useState<0 | 1 | 2 | 3>(0)
   useEffect(() => setStage(0), [src])
+  useEffect(() => { if (!src && onGone) onGone() }, [src]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (stage === 3 || (!src && onGone)) return null
   if (!src) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img {...imgProps} src={placeholder} alt={alt} />
+    return <img {...imgProps} src={placeholder} alt={alt} onError={() => setStage(3)} />
   }
 
   const optimized = thumbUrl(src, thumbWidth)
@@ -54,16 +64,16 @@ export default function FallbackImage({
       // Hotlink protection usually keys off the Referer header — drop it when
       // we retry with the raw source so the CDN treats it as a direct visit.
       referrerPolicy={stage === 1 ? 'no-referrer' : imgProps.referrerPolicy}
-      onError={() =>
-        setStage((s) => {
-          if (s === 0 && optimized !== src) return 1
-          if (s < 2) {
-            onExhausted?.()
-            return 2
-          }
-          return s
-        })
-      }
+      onError={() => {
+        if (stage === 0 && optimized !== src) { setStage(1); return }
+        if (stage < 2) {
+          onExhausted?.()
+          if (onGone) { onGone(); setStage(3) } else setStage(2)
+          return
+        }
+        // The placeholder failed too: show nothing rather than the broken glyph.
+        setStage(3)
+      }}
     />
   )
 }

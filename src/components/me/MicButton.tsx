@@ -20,8 +20,19 @@ function recogniser(): any {
   const w = window as any
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
+// Inside the MYRA iPhone app the web view refuses speech recognition
+// outright (2026-12-02: "MYRA was not allowed to use the microphone"), so the
+// app always records and has the words written out by /api/me/voice.
+function inApp(): boolean {
+  try { return !!(window as any).Capacitor?.isNativePlatform?.() } catch { return false }
+}
 function canRecord(): boolean {
   return typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined'
+}
+
+function micRefused(err: unknown): string {
+  const name = (err as any)?.name
+  return name === 'NotAllowedError' || name === 'SecurityError' ? 'Turn on the microphone for MYRA in Settings.' : 'MYRA could not start listening.'
 }
 
 export default function MicButton({
@@ -83,7 +94,12 @@ export default function MicButton({
     }
     r.onerror = (e: any) => {
       if (!live.current) return
-      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') setNote('MYRA was not allowed to use the microphone.')
+      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+        // Speech refused: record instead, which only needs the microphone.
+        rec.current = null
+        if (canRecord()) { startRecording().catch((err) => { if (live.current) { setNote(micRefused(err)); setMode('idle') } }); return }
+        setNote('Turn on the microphone for MYRA in Settings.')
+      }
       else if (e?.error !== 'aborted' && e?.error !== 'no-speech') setNote('MYRA could not hear that — try again.')
       setMode('idle')
     }
@@ -140,13 +156,12 @@ export default function MicButton({
   async function start() {
     setNote(null)
     try {
-      const R = recogniser()
+      const R = inApp() ? null : recogniser()
       if (R) startRecognition(R)
       else if (canRecord()) await startRecording()
       else setSupported(false)
     } catch (err) {
-      const name = (err as any)?.name
-      setNote(name === 'NotAllowedError' || name === 'SecurityError' ? 'MYRA was not allowed to use the microphone.' : 'MYRA could not start listening.')
+      setNote(micRefused(err))
       setMode('idle')
     }
   }

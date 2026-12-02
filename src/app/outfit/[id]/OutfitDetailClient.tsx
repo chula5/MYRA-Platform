@@ -3,6 +3,7 @@
 import WaysToWear from '@/components/me/WaysToWear'
 import { noticePieces } from '@/app/me/ways/actions'
 import { brandFaceFor } from '@/app/me/ways/piece-extras'
+import { ArrowUpRightIcon } from '@/components/me/AppIcons'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import FallbackImage from '@/components/FallbackImage'
@@ -196,6 +197,8 @@ export default function OutfitDetailClient({
   // …and the full-screen look shows until she opens one of its pieces (a look
   // not shot yet has a piece at photo 0, so the photo index alone cannot say).
   const [heroShown, setHeroShown] = useState(!initialItemId)
+  // Photos that failed every fallback — their thumbnails drop out (never a broken tile).
+  const [deadThumbs, setDeadThumbs] = useState<Set<number>>(() => new Set())
   const touchStartY = useRef<number | null>(null)
 
   // A signed-in member opening a look on The Edit: its pieces are styled
@@ -372,6 +375,10 @@ export default function OutfitDetailClient({
     fetchRelatedOutfits(outfit, 'explore')
   }
 
+  // A new look brings new photos — forget which of the old ones were dead.
+  const outfitKey = outfit?.outfit_id
+  useEffect(() => { setDeadThumbs(new Set()) }, [outfitKey])
+
   if (loading) {
     return (
       <div className="max-w-[800px] mx-auto px-10 py-12">
@@ -492,6 +499,7 @@ export default function OutfitDetailClient({
           onSimilar={handleSimilarLooks}
           onExplore={handleExploreStyles}
           onStyle={host.onStyle}
+          onStyleItem={(p) => { if (p.item_id) setWaysFor({ item_id: p.item_id, product_name: p.product_name, brand: p.brand ?? null, image_url: p.image_url }) }}
           onOpenPiece={openPiece}
           verdict={host.look.verdict}
           onVerdict={host.look.onVerdict}
@@ -742,9 +750,9 @@ export default function OutfitDetailClient({
 
         <div className={host ? 'max-w-[860px] mx-auto mt-3' : 'max-w-[560px] mx-auto mt-6'}>
         {/* Thumbnail strip */}
-        {allImages.length > 1 && (
+        {allImages.length - deadThumbs.size > 1 && (
           <div className={`flex justify-center mb-4 ${host ? 'gap-3 mt-2' : 'gap-2 mt-3'}`}>
-            {allImages.map((url, idx) => (
+            {allImages.map((url, idx) => deadThumbs.has(idx) ? null : (
               <button
                 key={idx}
                 type="button"
@@ -752,11 +760,12 @@ export default function OutfitDetailClient({
                 className={`relative ${host ? 'w-[84px] h-[112px] rounded-[14px]' : 'w-14 h-16'} border overflow-hidden transition-all duration-200 ${
                   idx === safeIndex
                     ? 'border-[#0A0A0A] opacity-100'
-                    : 'border-[#E2E0DB] opacity-60 hover:opacity-100'
-                }`}
+                    : `${host ? 'border-transparent' : 'border-[#E2E0DB]'} opacity-60 hover:opacity-100`
+                } ${host ? 'bg-[#E9EAED]' : ''}`}
                 aria-label={`View photo ${idx + 1}`}
               >
-                <FallbackImage src={url} thumbWidth={160} alt={`Photo ${idx + 1}`} loading="lazy" className="w-full h-full object-cover" />
+                <FallbackImage src={url} thumbWidth={160} alt={`Photo ${idx + 1}`} loading="lazy" className="w-full h-full object-cover"
+                  onGone={() => setDeadThumbs((d) => (d.has(idx) ? d : new Set(d).add(idx)))} />
               </button>
             ))}
           </div>
@@ -976,7 +985,9 @@ function ItemDetailView({
   useEffect(() => {
     let live = true
     setTagged([])
-    if (wearing) { setTagged(wearing(item.item_id)); return }
+    // Her own looks first; when none of them wear it, ask the server for every look that does.
+    const mine = wearing ? wearing(item.item_id) : []
+    if (mine.length > 0) { setTagged(mine); return }
     getStyleItemOutfits(outfitId, item.item_id).then((res) => {
       if (live) setTagged(res.outfits ?? [])
     })
@@ -1050,7 +1061,7 @@ function ItemDetailView({
             )}
             {item.retailer_url && (
               <ShopLink item={item} outfitId={outfitId} className="app-pill-dark mt-4 w-full sm:w-auto sm:min-w-[300px] !py-4 !text-[16px]">
-                Go to retailer website ↗
+                Go to retailer website <ArrowUpRightIcon className="w-[18px] h-[18px]" />
               </ShopLink>
             )}
           </div>
@@ -1103,7 +1114,8 @@ function ItemDetailView({
           from the previous product to the new one, with a slow scale settle. */}
       <div className="order-1 sm:order-2">
         <div className="relative" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-          <div className={`relative w-full bg-[#F7F7F5] overflow-hidden ${soft ? 'h-[46vh] sm:h-auto sm:aspect-[3/4] rounded-[24px] bg-white' : 'aspect-[3/4]'}`}>
+          {/* Hers: the picture fills its frame, no white bands either side (Chloe, 2026-12-02). */}
+          <div className={`relative w-full overflow-hidden ${soft ? 'h-[46vh] sm:h-auto sm:aspect-[3/4] rounded-[24px] bg-[#E9EAED]' : 'bg-[#F7F7F5] aspect-[3/4]'}`}>
             {/* Outgoing product — sits underneath, faded out by the new one. */}
             {back && (
               <FallbackImage
@@ -1112,7 +1124,7 @@ function ItemDetailView({
                 thumbWidth={1000}
                 alt=""
                 aria-hidden
-                className="absolute inset-0 w-full h-full object-contain"
+                className={`absolute inset-0 w-full h-full ${soft ? 'object-cover' : 'object-contain'}`}
               />
             )}
             {/* Incoming product — fades in over the old one and settles in scale. */}
@@ -1122,7 +1134,7 @@ function ItemDetailView({
                 src={front}
                 thumbWidth={1000}
                 alt={item.product_name}
-                className="absolute inset-0 w-full h-full object-contain will-change-transform"
+                className={`absolute inset-0 w-full h-full ${soft ? 'object-cover' : 'object-contain'} will-change-transform`}
                 style={{
                   transition: entered ? 'opacity 620ms ease-out, transform 1200ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
                   opacity: entered ? 1 : 0,
@@ -1143,7 +1155,7 @@ function ItemDetailView({
             )}
             {/* The full look, shown small at the top-right for context — tap to
                 return to the outfit. */}
-            {outfitImage && (
+            {outfitImage && !soft && (
               <button
                 type="button"
                 onClick={onBackToOutfit}
@@ -1178,7 +1190,7 @@ function ItemDetailView({
 
         {/* Mini looks tagged to this product — other live outfits styled with it.
             Fades/lifts in just after the main slide for a smooth cascade. */}
-        {tagged.length > 0 && (
+        {tagged.length > 0 && !soft && (
           <div
             className="mt-5"
             style={{
@@ -1222,6 +1234,35 @@ function ItemDetailView({
         )}
       </div>
     </div>
+    {/* Hers: every look that uses the piece, at the foot, under the shop button. */}
+    {soft && tagged.length > 0 && (
+      <section className="mt-8">
+        <h3 className="text-[20px] sm:text-[24px] font-extrabold tracking-[-0.02em] text-[#0B0C0E]">Outfits styled with this piece</h3>
+        <div data-lenis-prevent className="mt-3 flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
+          {tagged.map((o) => (
+            <button
+              key={o.outfit_id}
+              type="button"
+              onClick={() => (onOpenLook ? onOpenLook(o.outfit_id) : router.push(`${linkBase}/${o.outfit_id}`))}
+              className="flex-none w-[132px] sm:w-[168px]"
+              aria-label="Open this look"
+            >
+              <span className="relative block aspect-[3/4] overflow-hidden rounded-[18px] bg-[#E9EAED]">
+                {o.image_url ? (
+                  <FallbackImage src={o.image_url} thumbWidth={360} alt={o.aesthetic_label ?? 'Look'} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+                ) : (
+                  <span className="absolute inset-0 grid grid-cols-2 gap-px p-1">
+                    {(o.outfit_item ?? []).map((oi) => oi.item?.image_url).filter(Boolean).slice(0, 4).map((src, k) => (
+                      <FallbackImage key={k} src={src as string} thumbWidth={160} alt="" loading="lazy" className="w-full h-full object-cover rounded-[8px]" />
+                    ))}
+                  </span>
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+    )}
     </div>
   )
 }

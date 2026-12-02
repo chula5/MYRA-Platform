@@ -60,6 +60,13 @@ function SectionHead({ label, note, heart = false, onSeeAll }: { label: string; 
   )
 }
 
+/** An ask's occasion and an occasion row's label name the same thing ("Dinner or drinks" / "Dinners and drinks"). */
+function sameOccasion(a: string, b: string) {
+  const k = (x: string) => x.toLowerCase().replace(/[^a-z ]/g, '').split(' ').filter((w) => w.length > 2 && !['and', 'the', 'for'].includes(w)).map((w) => w.replace(/s$/, ''))
+  const A = k(a), B = k(b)
+  return !!A.length && !!B.length && (A[0] === B[0] || A.some((w) => B.includes(w)))
+}
+
 const LOOK_GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
 
 const REASONS = [
@@ -87,11 +94,12 @@ const SHELF_AT_REST = 6
  */
 type ShelfKey = 'emailed' | 'asked' | 'inspiration' | 'new' | 'saved'
 const SHELVES: Record<ShelfKey, { label: string; note: (n: number) => string }> = {
-  emailed: { label: 'Emailed to you', note: (n) => `${n} outfit${n === 1 ? '' : 's'} from MYRA's notes, styled around pieces you liked` },
-  asked: { label: 'You asked for', note: (n) => `${n} look${n === 1 ? '' : 's'} for your occasions` },
-  inspiration: { label: 'From your inspiration', note: (n) => `${n} outfit${n === 1 ? '' : 's'} styled from pictures you dropped in, in your size and price range` },
-  new: { label: 'New for inspiration', note: (n) => `${n} look${n === 1 ? '' : 's'}. Thumbs up or down, and MYRA learns` },
-  saved: { label: 'Saved outfits', note: (n) => `${n} outfit${n === 1 ? '' : 's'} you kept · shaping what comes next` },
+  // Heading and a count, nothing more (Chloe, 2026-12-02: "too much text").
+  emailed: { label: 'Emailed to you', note: (n) => `${n} look${n === 1 ? '' : 's'}` },
+  asked: { label: 'You asked for', note: (n) => `${n} look${n === 1 ? '' : 's'}` },
+  inspiration: { label: 'From your inspiration', note: (n) => `${n} look${n === 1 ? '' : 's'}` },
+  new: { label: 'New for you', note: (n) => `${n} look${n === 1 ? '' : 's'}` },
+  saved: { label: 'Saved outfits', note: (n) => `${n} look${n === 1 ? '' : 's'}` },
 }
 
 /** Where a link put her: one look open, or one shelf (an email's, narrowed to one piece). */
@@ -116,9 +124,11 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
   >(null)
   const [savedItems, setSavedItems] = useState<Set<string>>(new Set())
   const [asking, setAsking] = useState(false)
+  // The words a Looks search carried into a new ask ("Create these looks").
+  const [askWords, setAskWords] = useState('')
   // What she has asked for that has not come back yet — kept under the ask
   // button, so a sent request never feels like it vanished into a spinner.
-  const [pendingAsks, setPendingAsks] = useState<{ when: string; occasion_label: string }[]>([])
+  const [pendingAsks, setPendingAsks] = useState<{ when: string; occasion_label: string; body?: string }[]>([])
   const router = useRouter()
   useEffect(() => {
     if (readOnly) return
@@ -127,7 +137,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
     const look = () => myRequests()
       .then((r) => {
         if (!live) return
-        const open = r.filter((a) => !a.answered).map(({ when, occasion_label }) => ({ when, occasion_label }))
+        const open = r.filter((a) => !a.answered).map(({ when, occasion_label, body }) => ({ when, occasion_label, body }))
         setPendingAsks(open)
         // An ask that has just come back: the looks are hers now, so redraw the room.
         if (had > 0 && open.length < had) router.refresh()
@@ -499,7 +509,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
               <h1 className="app-h1 mt-3 max-w-[14ch]">What are you dressing for?</h1>
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/myra-mirror-transparent.png" alt="" aria-hidden className="myra-mirror-wiggle shrink-0 h-[92px] sm:h-[150px] w-auto -mt-1" />
+            <img src="/myra-mirror-transparent.png" alt="" aria-hidden className="shrink-0 h-[92px] sm:h-[150px] w-auto -mt-1" />
           </div>
 
           <div className="mt-6 sm:mt-8 flex items-center gap-3 max-w-[880px]" data-tour="looks-search">
@@ -530,28 +540,12 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
             />
           </div>
 
-          {/* What she has asked for and not yet received: the occasion and
-              nothing else. The looks arrive once MYRA has checked them. */}
-          {!asking && pendingAsks.length > 0 && (
-            <div className="mt-5 flex flex-wrap gap-2">
-              {pendingAsks.map((a, i) => (
-                <div key={i} className="app-chip !gap-3">
-                  <span className="relative flex h-2.5 w-2.5" aria-hidden>
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0B0C0E] opacity-30" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#0B0C0E]" />
-                  </span>
-                  <span className="text-[#6B6F76]">On its way</span>
-                  <span>{a.occasion_label}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
           {/* ASK MYRA — the brief, opened from the search's arrow or NEW LOOK. */}
           {asking && (
             <div className="w-full mt-8">
               <AskPanel
-                onDone={() => setAsking(false)}
+                onDone={() => { setAsking(false); setAskWords('') }}
+                initialWords={askWords}
                 testMemberId={readOnly ? view.memberId ?? undefined : undefined}
                 firstName={view.name.split(' ')[0] || 'her'}
                 occasionIds={view.occasions}
@@ -561,10 +555,9 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
 
           {/* OCCASIONS — each through one of her own looks, name over the foot
               of the picture. NEW LOOK leads the row. */}
-          {!related && !searched && !occasion && !shelf && !asking && (
+          {!related && !searched && !occasion && !shelf && (
             <section className="mt-10 sm:mt-14">
               <h2 className="app-h2">Occasions</h2>
-              <p className="app-sub mt-1">Tap one for your looks, or ask for a new one</p>
               <div className="app-row mt-4 -mx-6 px-6 sm:-mx-10 sm:px-10 pb-2" data-lenis-prevent>
                 <button
                   type="button"
@@ -577,6 +570,13 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                     <span className="block mt-1 text-[15px] text-[#5B5F66] leading-snug">Tell Myra the occasion</span>
                   </span>
                 </button>
+                {/* An ask on its way with no looks of its own yet: a grey tile, styling. */}
+                {pendingAsks.filter((a) => !occasions.some(([label]) => sameOccasion(label, a.occasion_label))).map((a, i) => (
+                  <div key={`pending-${i}`} className="app-photo relative shrink-0 w-[150px] sm:w-[230px] aspect-[3/4.1] !bg-[#DCDDE0]" aria-busy="true">
+                    <span className="absolute inset-0 flex items-center justify-center"><span className="text-[15px] font-semibold text-[#3A3D42] animate-pulse">Styling…</span></span>
+                    <span className="absolute left-3.5 right-3 bottom-3 text-left text-[#0B0C0E] text-[17px] sm:text-[21px] font-bold tracking-[-0.01em] leading-[1.15] line-clamp-2">{a.body?.trim() || a.occasion_label}</span>
+                  </div>
+                ))}
                 {occasions.map(([label, looks]) => {
                   // The occasion through her first look that has a shoot; else its lead piece.
                   const cover = looks.find((l) => l.image_url)?.image_url ?? null
@@ -585,7 +585,14 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                   <button
                     key={label}
                     type="button"
-                    onClick={() => setOccasion(label)}
+                    // Straight into the look itself, swiping through this occasion (Chloe, 2026-12-02).
+                    onClick={() => {
+                      const ids = ranked.filter((l) => l.occasion_label === label).map((l) => l.look_id)
+                      const first = looks.find((l) => l.look_id === ids[0]) ?? looks[0]
+                      if (!first) { setOccasion(label); return }
+                      setDeckIds(ids.length ? ids : looks.map((l) => l.look_id))
+                      noteViewed(first.look_id); setOpenItem(null); setOpenMode(null); setOpenLook(first)
+                    }}
                     className="group app-photo relative shrink-0 w-[150px] sm:w-[230px] aspect-[3/4.1]"
                   >
                     {cover ? (
@@ -596,6 +603,12 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                       <img src={piece} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-contain p-5 bg-white" />
                     ) : null}
                     <span className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/55 to-transparent" aria-hidden />
+                    {pendingAsks.some((a) => sameOccasion(label, a.occasion_label)) && (
+                      // More on the way for this occasion: a light grey veil over it, styling.
+                      <span className="absolute inset-0 bg-[rgba(225,226,230,0.72)] flex items-center justify-center" aria-busy="true">
+                        <span className="text-[15px] font-semibold text-[#3A3D42] animate-pulse">Styling…</span>
+                      </span>
+                    )}
                     <span className="absolute left-3.5 right-3 bottom-3 text-left text-white text-[17px] sm:text-[21px] font-bold tracking-[-0.01em] leading-[1.15]">
                       {label}
                       <span className="block text-[14px] font-medium text-white/80 mt-0.5">{looks.length} look{looks.length === 1 ? '' : 's'}</span>
@@ -655,7 +668,12 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
             onBack={() => setQuery('')}
             looks={searched}
             cardProps={cardProps}
-            empty={studioHits.length ? <p className="text-center myra-section-note py-6">NONE OF YOUR OWN YET — THE STUDIO HAS THESE.</p> : undefined}
+            empty={readOnly ? (studioHits.length ? <p className="text-center app-sub py-6">None of your own yet — the studio has these.</p> : undefined) : (
+              <div className="flex flex-col items-center gap-4 py-10">
+                {studioHits.length > 0 && <p className="text-center app-sub">None of your own yet — the studio has these.</p>}
+                <button type="button" className="app-pill-dark" onClick={() => { setAskWords(query.trim()); setQuery(''); setAsking(true) }}>Create these looks</button>
+              </div>
+            )}
           />
         )}
         {/* What the studio has made with what she asked for: reachable from a search, not only the feed. */}
@@ -718,7 +736,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
 
             {becauseYouLoved.length > 0 && (
               <section className="mb-16">
-                <SectionHead label="Because you loved" note="Built from pieces you said yes to" />
+                <SectionHead label="Because you loved" />
                 <div className={LOOK_GRID}>
                   {becauseYouLoved.map((l) => <LookCard key={l.look_id} {...cardProps(l)} />)}
                 </div>
@@ -746,9 +764,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
             )}
 
             {view.looks.length === 0 && (
-              <p className="text-center myra-section-note py-12">
-                YOUR FIRST LOOKS ARE ON THEIR WAY.
-              </p>
+              <p className="text-center app-sub py-12">Your first looks are on their way.</p>
             )}
           </>
         )}
@@ -773,7 +789,7 @@ function InspirationRow({ pictures, onOpen, onSeeAll }: { pictures: ClientInspir
   }, [styling, router])
   return (
     <section>
-      <SectionHead label="Your inspiration" note="Pictures you dropped in · tap for their outfits" onSeeAll={onSeeAll} />
+      <SectionHead label="Your inspiration" onSeeAll={onSeeAll} />
       <div className="app-row -mx-6 px-6 sm:-mx-10 sm:px-10 pb-2" data-lenis-prevent>
         {pictures.map((p) => {
           const working = p.status === 'queued' || p.status === 'running'
@@ -1330,9 +1346,11 @@ function StyleItemPrompt({ item, look }: { item: ClientLookItem; look: ClientLoo
 }
 
 function AskPanel({
-  onDone, testMemberId, firstName, occasionIds,
+  onDone, testMemberId, firstName, occasionIds, initialWords = '',
 }: {
   onDone: () => void
+  /** Words carried in from a Looks search ("Create these looks"). */
+  initialWords?: string
   /** Her occasions, most often first. Anything she never dresses for is not offered. */
   occasionIds?: string[]
   /** Set in the admin mirror: runs the composer as a test for this member —
@@ -1342,7 +1360,7 @@ function AskPanel({
 }) {
   const [occasion, setOccasion] = useState('')
   const [climate, setClimate] = useState<string | null>(null)
-  const [words, setWords] = useState('')
+  const [words, setWords] = useState(initialWords)
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -1541,6 +1559,15 @@ function AskPanel({
     void submit(k.occasion, clim, full)
   }
 
+  // Words from a Looks search: start at once when the occasion reads from them.
+  const autoWent = useRef(false)
+  useEffect(() => {
+    if (autoWent.current || !initialWords.trim()) return
+    autoWent.current = true
+    if (askKindFromWords(initialWords)) go()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   function pickKind(id: string) {
     const k = ASK_KINDS.find((x) => x.id === id)!
     setKind(id); setOccasion(k.occasion); setWhere(null)
@@ -1577,20 +1604,14 @@ function AskPanel({
     } else {
       const r = await requestLooks(occ, clim, said)
       if (r.error) setError(r.error)
-      else { setSent(true); if (eventId) void planMyEvent(eventId, testMemberId).catch(() => undefined) }
+      // Sent: the sheet closes at once and the occasion shows as styling in the
+      // Occasions row; her looks never leave the page (Chloe, 2026-12-02).
+      else { setSent(true); if (eventId) void planMyEvent(eventId, testMemberId).catch(() => undefined); onDone() }
     }
     setBusy(false)
   }
 
-  if (sent) {
-    return (
-      <div className="rounded-[18px] bg-white/85 shadow-[0_2px_14px_rgba(43,43,43,0.08)] px-6 py-6 text-center">
-        <p className="text-[20px] text-[#2B2B2B]">
-          MYRA is putting some looks together and checking each one. They land here in a minute or two.
-        </p>
-      </div>
-    )
-  }
+  if (sent) return null
 
   const pill = (on: boolean) =>
     `text-[clamp(19px,1.1vw,28px)] px-[1.1em] py-[0.55em] rounded-full transition-colors ${on ? 'bg-[#2B2B2B] text-white' : 'bg-[#F4F4F2] text-[#2B2B2B] hover:bg-[#E9E9E6]'}`

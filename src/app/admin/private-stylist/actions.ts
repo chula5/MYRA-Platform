@@ -83,6 +83,8 @@ import {
   type ShootItem,
 } from '@/lib/higgsfield-shoot'
 import { runHiggsfieldGeneration } from '@/app/admin/projects/higgsfield-actions'
+import { runHiggsfieldCloudGeneration } from '@/lib/higgsfield-cloud'
+import { deidentifyReferences } from '@/lib/higgsfield-refs'
 import { buildTraitModel, type TraitModel, type TraitItem, type TraitDecision } from '@/lib/member-traits'
 import { readTrust, trustHeadline, TRAILING, type LookOutcome, type TrustRead } from '@/lib/member-trust'
 import { explainTraits } from '@/lib/member-traits'
@@ -3033,7 +3035,15 @@ export async function skipComposedLook(lookId: string): Promise<{ error?: string
  * fidelity-checked, but no corrective re-render and no "ways to wear it"
  * variant looks — those belong to a full shoot from DELIVERIES.
  */
-export async function higgsfieldShootForLook(lookId: string, poseKey = 'E5', opts: { light?: boolean } = {}): Promise<{ imageUrl?: string; variants?: number; error?: string }> {
+export async function higgsfieldShootForLook(
+  lookId: string,
+  poseKey = 'E5',
+  // renderer: 'cloud' shoots over the Higgsfield API (Vercel); default is the Mac CLI.
+  // deidentify: re-host the references with faces pixelated (lib/higgsfield-refs) so the
+  //   brand's model is not copied. requirePass: a render that fails the fidelity
+  //   check is kept in history but never becomes the look's picture (member asks).
+  opts: { light?: boolean; renderer?: 'cli' | 'cloud'; deidentify?: boolean; requirePass?: boolean } = {},
+): Promise<{ imageUrl?: string; variants?: number; error?: string }> {
   const admin = createAdminClient() as any
   const { data: look, error: lerr } = await admin.from('pilot_look').select('*').eq('look_id', lookId).single()
   if (lerr || !look) return { error: lerr?.message ?? 'Look not found' }
@@ -3073,8 +3083,11 @@ export async function higgsfieldShootForLook(lookId: string, poseKey = 'E5', opt
 
   const combo = HIGGSFIELD_COMBOS[poseKey] ?? HIGGSFIELD_COMBOS.E5
   const prompt = buildGenerationPrompt(combo, shootItems)
-  const refs = buildReferenceUrls(combo, shootItems)
-  let gen = await runHiggsfieldGeneration(prompt, refs, `pilot-look-${lookId}-${Date.now()}`)
+  const rawRefs = buildReferenceUrls(combo, shootItems)
+  const refs = opts.deidentify ? await deidentifyReferences(rawRefs) : rawRefs
+  const generate = (p: string, r: string[], id: string) =>
+    opts.renderer === 'cloud' ? runHiggsfieldCloudGeneration(p, r, id) : runHiggsfieldGeneration(p, r, id)
+  let gen = await generate(prompt, refs, `pilot-look-${lookId}-${Date.now()}`)
   if (!gen.imageUrl) return gen
 
   // RENDER FIDELITY CHECK — applies unchanged to private looks, owned pieces
@@ -3093,7 +3106,7 @@ export async function higgsfieldShootForLook(lookId: string, poseKey = 'E5', opt
       const retryPrompt = first.correctiveNotes
         ? `${prompt}\n\nMANDATORY CORRECTIONS — the previous render misrepresented the clothes: ${first.correctiveNotes}`
         : prompt
-      const retry = await runHiggsfieldGeneration(retryPrompt, refs, `pilot-look-${lookId}-${Date.now()}`)
+      const retry = await generate(retryPrompt, refs, `pilot-look-${lookId}-${Date.now()}`)
       if (retry.imageUrl) {
         const second = await checkRenderFidelity(retry.imageUrl, fidelityItems)
         const secondFidelity = { score: second.score, passed: second.passed, issues: second.issues }
@@ -3120,6 +3133,17 @@ export async function higgsfieldShootForLook(lookId: string, poseKey = 'E5', opt
     }
   } catch (err) {
     console.error('[higgsfieldShootForLook] fidelity check errored — continuing unchecked', err)
+  }
+
+  // A member's ask shows her the picture only when it is faithful to the
+  // clothes; otherwise the grid of pieces stays and the render waits in history.
+  // The checker fails a render on any one nit (navy velvet read as black), so
+  // 80%+ faithful still counts: tested 2026-12-02, an 85% render was a good picture.
+  if (opts.requirePass && fidelity && !fidelity.passed && fidelity.score < 0.8) {
+    const history: any[] = Array.isArray(look.shoot_history) ? look.shoot_history : []
+    history.push({ url: gen.imageUrl, pose: poseKey, created_at: new Date().toISOString(), fidelity, flagged: true })
+    await admin.from('pilot_look').update({ shoot_history: history.slice(-12) }).eq('look_id', lookId)
+    return { error: `Render failed the fidelity check (${Math.round(fidelity.score * 100)}%) — kept in history, grid stays` }
   }
 
   // Append to history rather than replacing — the previous shoot stays

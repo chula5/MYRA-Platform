@@ -9,9 +9,12 @@
 //   ?limit=6        how many pictures to make this run (each is a minute or two)
 //   ?member=<id>    one member instead of the default
 //   ?look=<id>      exactly one look
+//   ?looks=a,b,c    a member's ask, just published: shot on the model over the
+//                   cloud API on Vercel (or the CLI here), faithful renders only
+//                   (lib/look-shoot shootAskedLooks — 2026-12-02)
 
 import { NextRequest, NextResponse } from 'next/server'
-import { renderMemberLooks } from '@/lib/look-shoot'
+import { renderMemberLooks, shootAskedLooks } from '@/lib/look-shoot'
 import { higgsfieldShootForLook } from '@/app/admin/private-stylist/actions'
 
 export const dynamic = 'force-dynamic'
@@ -26,6 +29,8 @@ function authorised(req: NextRequest): boolean {
 export async function GET(req: NextRequest) {
   if (!authorised(req)) return new NextResponse('Unauthorized', { status: 401 })
   const q = req.nextUrl.searchParams
+  const asked = (q.get('looks') ?? '').split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s)).slice(0, 12)
+  if (asked.length) return NextResponse.json(await shootAskedLooks(asked))
   const look = q.get('look')
   if (look) return NextResponse.json(await higgsfieldShootForLook(look, 'E5', { light: true }))
   const limit = Math.max(1, Math.min(40, Number(q.get('limit') ?? 6) || 6))

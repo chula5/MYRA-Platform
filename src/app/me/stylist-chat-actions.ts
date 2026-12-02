@@ -9,7 +9,7 @@
 import { createAdminClient } from '@/lib/supabase-server'
 import { resolveClientMember } from '@/lib/client-member'
 import { listStylists, getStylist } from '@/lib/stylist-store'
-import { replyAsStylist, type ChatTurn, type ChatLook } from '@/lib/stylist-chat'
+import { replyAsStylist, type ChatTurn, type ChatLook, type ChatFocus } from '@/lib/stylist-chat'
 import { outfitsFor, type ItemAnswer } from '@/lib/mcp/myra-tools'
 
 export interface ChatStylist {
@@ -70,6 +70,7 @@ export async function sendToStylist(
   message: string,
   history: ChatTurn[],
   asMemberId?: string,
+  focus: ChatFocus | null = null,
 ): Promise<{ reply?: ChatMessage; error?: string }> {
   const me = await resolveClientMember(asMemberId)
   if (!me) return { error: 'Not signed in' }
@@ -78,7 +79,7 @@ export async function sendToStylist(
   const stylist = await getStylist(stylistId)
   if (!stylist || stylist.type !== 'persona') return { error: 'No such stylist' }
 
-  const reply = await replyAsStylist(me.memberId, me.name, stylist, history, body)
+  const reply = await replyAsStylist(me.memberId, me.name, stylist, history, body, focus)
   if (reply.error) return { error: reply.error }
   const now = new Date().toISOString()
 

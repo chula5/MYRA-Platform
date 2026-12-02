@@ -10,9 +10,10 @@ import ComposedLookCard from '@/components/me/ComposedLookCard'
 import MicButton from '@/components/me/MicButton'
 import WaysToWear from '@/components/me/WaysToWear'
 import type { ItemAnswer } from '@/lib/mcp/myra-tools'
+import type { ChatFocus } from '@/lib/stylist-chat'
 import FallbackImage from '@/components/FallbackImage'
 import {
-  askMyraForOutfits, listChatStylists, loadStylistThread, sendToStylist,
+  askMyraForOutfits, listChatStylists, loadStylistThread,
   type ChatStylist, type ChatMessage,
 } from './stylist-chat-actions'
 
@@ -25,6 +26,8 @@ type ActiveChat =
   | { kind: 'live'; stylist: ChatStylist }
   | { kind: 'general'; preview: PreviewStylist }
   | { kind: 'custom'; preview: PreviewStylist }
+
+const TURN_TIMEOUT_MS = 115_000
 
 const QUICK = [
   { label: 'Dinner', ask: 'What would you put me in for dinner?' },
@@ -89,6 +92,10 @@ export default function StylistChat({ asMemberId }: { asMemberId?: string }) {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // What to send again when a turn failed (her words are already on screen).
+  const [retry, setRetry] = useState<string | null>(null)
+  // The piece she last opened from a reply: "style it" means this one.
+  const focus = useRef<ChatFocus | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -100,7 +107,7 @@ export default function StylistChat({ asMemberId }: { asMemberId?: string }) {
   }, [open, stylists.length, asMemberId])
 
   useEffect(() => {
-    setMessages([]); setError(null)
+    setMessages([]); setError(null); setRetry(null); focus.current = null
     if (!active || active.kind !== 'live') return
     loadStylistThread(active.stylist.stylist_id, asMemberId).then((r) => { setMessages(r.messages); if (r.error) setError(r.error) })
   }, [active, asMemberId])
@@ -135,27 +142,15 @@ export default function StylistChat({ asMemberId }: { asMemberId?: string }) {
     setActive({ kind: 'custom', preview })
   }
 
-  async function send(text: string) {
+  // A turn never hangs: it has its own route, gives up after TURN_TIMEOUT_MS,
+  // and any failure says so in a line with TRY AGAIN (2026-12-02: the drawer
+  // sat on "thinking…" for good when the page's function was cut off).
+  async function send(text: string, again = false) {
     if (!active || busy) return
     const body = text.trim()
     if (!body) return
-    setDraft(''); setError(null)
+    setDraft(''); setError(null); setRetry(null)
     const mine: ChatMessage = { message_id: `m-${Date.now()}`, role: 'member', body, created_at: new Date().toISOString() }
-    if (active.kind === 'general') {
-      setPreviewThreads((current) => ({
-        ...current,
-        [active.preview.id]: [...(current[active.preview.id] ?? []), mine],
-      }))
-      setBusy(true)
-      const r = await askMyraForOutfits(body, asMemberId)
-      setBusy(false)
-      if (r.error || !r.reply) { setError(r.error ?? 'No answer'); return }
-      setPreviewThreads((current) => ({
-        ...current,
-        [active.preview.id]: [...(current[active.preview.id] ?? []), r.reply!],
-      }))
-      return
-    }
     if (active.kind === 'custom') {
       const reply: ChatMessage = {
         message_id: `preview-${Date.now()}`, role: 'stylist', created_at: new Date().toISOString(),
@@ -167,13 +162,40 @@ export default function StylistChat({ asMemberId }: { asMemberId?: string }) {
       }))
       return
     }
-    const history = messages.map((m) => ({ role: m.role, body: m.body }))
-    setMessages((current) => [...current, mine])
+    const failed = (why?: string) => { setError(why ?? `${activeName} couldn't answer just now.`); setRetry(body) }
+    if (active.kind === 'general') {
+      if (!again) setPreviewThreads((current) => ({ ...current, [active.preview.id]: [...(current[active.preview.id] ?? []), mine] }))
+      setBusy(true)
+      try {
+        const r = await askMyraForOutfits(body, asMemberId)
+        if (r.error || !r.reply) { failed(r.error); return }
+        setPreviewThreads((current) => ({ ...current, [active.preview.id]: [...(current[active.preview.id] ?? []), r.reply!] }))
+      } catch { failed() } finally { setBusy(false) }
+      return
+    }
+    const past = again ? messages.slice(0, -1) : messages
+    const history = past.map((m) => ({
+      role: m.role, body: m.body,
+      items: (m.items ?? []).slice(0, 12),
+      looks: (m.looks ?? []).slice(0, 4),
+    }))
+    if (!again) setMessages((current) => [...current, mine])
     setBusy(true)
-    const r = await sendToStylist(active.stylist.stylist_id, body, history, asMemberId)
-    setBusy(false)
-    if (r.error || !r.reply) { setError(r.error ?? 'No answer'); return }
-    setMessages((current) => [...current, r.reply!])
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), TURN_TIMEOUT_MS)
+    try {
+      const res = await fetch('/api/me/stylist-chat', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctrl.signal,
+        body: JSON.stringify({ stylistId: active.stylist.stylist_id, message: body, history, asMemberId, focus: focus.current }),
+      })
+      const r = (await res.json().catch(() => ({}))) as { reply?: ChatMessage; error?: string }
+      if (r.error || !r.reply) { failed(r.error); return }
+      setMessages((current) => [...current, r.reply!])
+    } catch {
+      failed(ctrl.signal.aborted ? `${activeName} is taking too long. Try again?` : undefined)
+    } finally {
+      clearTimeout(timer); setBusy(false)
+    }
   }
 
   return (
@@ -186,14 +208,14 @@ export default function StylistChat({ asMemberId }: { asMemberId?: string }) {
       <aside className={`fixed right-0 top-0 h-full z-[57] w-[min(1100px,96vw)] myra-pearl shadow-[-8px_0_32px_rgba(43,43,43,0.16)] border-l border-[rgba(43,43,43,0.14)] flex flex-col transition-transform duration-300 ${open ? 'translate-x-0' : 'translate-x-full pointer-events-none'}`}>
         <header className="border-b border-[rgba(43,43,43,0.14)] px-6 sm:px-8 pt-[calc(24px+env(safe-area-inset-top,0px))] pb-5 flex items-start justify-between gap-4 flex-shrink-0">
           <div>
-            {active || creatorOpen ? <button onClick={() => { setActive(null); setCreatorOpen(false) }} className="text-[16px] sm:text-[19px] tracking-[0.16em] text-[#7C838B] hover:text-[#2B2B2B] mb-2">← STYLIST LENS</button> : <p className="text-[16px] sm:text-[19px] tracking-[0.16em] text-[#7C838B] mb-2">MYRA</p>}
-            <p className="text-[32px] sm:text-[42px] tracking-[0.04em] text-[#0A0A0A] leading-none">{creatorOpen ? 'CREATE A STYLIST' : active ? activeName.toUpperCase() : 'STYLIST LENS'}</p>
+            {active || creatorOpen ? <button onClick={() => { setActive(null); setCreatorOpen(false) }} className="app-sub !text-[15px] hover:text-[#0B0C0E] mb-1">← Your stylists</button> : <p className="app-sub !text-[15px] mb-1">MYRA</p>}
+            <p className="app-h2">{creatorOpen ? 'Create a stylist' : active ? activeName : 'Your stylists'}</p>
           </div>
-          <button onClick={() => setOpen(false)} aria-label="Close" className="text-[#7C838B] hover:text-[#0A0A0A] text-[36px] leading-none">×</button>
+          <button onClick={() => setOpen(false)} aria-label="Close" className="app-circle shrink-0 text-[26px] leading-none">×</button>
         </header>
 
         {creatorOpen ? <Creator face={face} glasses={glasses} glassesColour={glassesColour} name={creatorName} view={creatorView} onFace={setFace} onGlasses={setGlasses} onGlassesColour={setGlassesColour} onName={setCreatorName} onView={setCreatorView} onCreate={createPreview} />
-          : active ? <ChatView active={active} avatar={selectedPreview!} messages={shownMessages} busy={busy} error={error} draft={draft} quick={quick} test={test} onDraft={setDraft} onSend={send} scroller={scroller} />
+          : active ? <ChatView active={active} avatar={selectedPreview!} messages={shownMessages} busy={busy} error={error} draft={draft} quick={quick} test={test} onDraft={setDraft} onSend={(t) => send(t)} onRetry={retry ? () => send(retry, true) : null} onFocus={(p) => { focus.current = p }} scroller={scroller} />
           : <LensHome memberName={memberName} stylists={liveAvatars} customStylists={customStylists} error={error} onLive={(id) => { const stylist = stylists.find((s) => s.stylist_id === id); if (stylist) setActive({ kind: 'live', stylist }) }} onGeneral={startGeneral} onCustom={(preview) => setActive({ kind: 'custom', preview })} onCreator={() => setCreatorOpen(true)} />}
       </aside>
     </>
@@ -204,8 +226,8 @@ function LensHome({ memberName, stylists, customStylists, error, onLive, onGener
   const chats = [...stylists.slice(0, 4), ...customStylists]
   return <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[240px_1fr]">
     <nav className="border-b md:border-b-0 md:border-r border-[rgba(43,43,43,0.14)] px-5 py-5 overflow-y-auto">
-      <div className="flex items-center justify-between mb-4"><p className="text-[15px] tracking-[0.14em] text-[#7C838B]">YOUR CHATS</p><button onClick={onGeneral} aria-label="New chat" className="w-8 h-8 rounded-full border border-[#2B2B2B] text-[24px] leading-none hover:bg-[#2B2B2B] hover:text-white">+</button></div>
-      <button onClick={onGeneral} className="w-full text-left rounded-2xl bg-[#2B2B2B] text-white px-4 py-4 mb-5 hover:bg-[#0A0A0A]"><span className="block text-[16px] tracking-[0.1em]">+ NEW CHAT</span><span className="myra-guide-text normal-case block text-[15px] mt-1 opacity-75">Search with MYRA</span></button>
+      <div className="flex items-center justify-between mb-4"><p className="app-sub">Your chats</p><button onClick={onGeneral} aria-label="New chat" className="w-8 h-8 rounded-full border border-[#2B2B2B] text-[24px] leading-none hover:bg-[#2B2B2B] hover:text-white">+</button></div>
+      <button onClick={onGeneral} className="w-full text-left rounded-2xl bg-[#2B2B2B] text-white px-4 py-4 mb-5 hover:bg-[#0A0A0A]"><span className="block text-[17px] font-semibold">New chat</span><span className="myra-guide-text normal-case block text-[15px] mt-1 opacity-75">Search with MYRA</span></button>
       <div className="space-y-1">{chats.map((s) => <button key={s.id} onClick={() => s.custom ? onCustom(s) : onLive(s.id)} className="w-full flex items-center gap-3 text-left rounded-xl px-2 py-2 hover:bg-white/80"><span className="min-w-0"><span className="block truncate text-[15px] tracking-[0.07em] text-[#0A0A0A]">{s.name}</span><span className="myra-guide-text normal-case block truncate text-[14px] text-[#7C838B]">{s.custom ? 'Your new stylist' : 'Start a conversation'}</span></span></button>)}</div>
     </nav>
     <section className="overflow-y-auto px-6 sm:px-8 py-7">
@@ -219,31 +241,31 @@ function LensHome({ memberName, stylists, customStylists, error, onLive, onGener
 
 // A stylist is her type in words — no drawn portrait (Chloe, 2026-11-19: the
 // little people looked odd in the pop-out chat).
-function StylistCard({ s, onClick }: { s: PreviewStylist; onClick: () => void }) { return <button onClick={onClick} className="min-h-[120px] text-left rounded-[24px] bg-white/80 border border-[rgba(43,43,43,0.12)] px-5 py-5 hover:bg-white hover:border-[#2B2B2B] transition-colors focus:outline-none focus:border-[#2B2B2B]"><p className="text-[16px] sm:text-[18px] tracking-[0.08em] text-[#0A0A0A]">{s.name.toUpperCase()}</p><p className="myra-guide-text normal-case text-[15px] sm:text-[17px] text-[#7C838B] mt-1.5 leading-snug">{s.tagline}</p>{s.custom && <span className="inline-block mt-3 text-[12px] tracking-[0.1em] text-[#7C838B]">YOUR PREVIEW</span>}</button> }
+function StylistCard({ s, onClick }: { s: PreviewStylist; onClick: () => void }) { return <button onClick={onClick} className="min-h-[120px] text-left rounded-[24px] bg-white/80 border border-[rgba(43,43,43,0.12)] px-5 py-5 hover:bg-white hover:border-[#2B2B2B] transition-colors focus:outline-none focus:border-[#2B2B2B]"><p className="text-[17px] sm:text-[19px] font-semibold text-[#0A0A0A]">{s.name}</p><p className="myra-guide-text normal-case text-[15px] sm:text-[17px] text-[#7C838B] mt-1.5 leading-snug">{s.tagline}</p>{s.custom && <span className="inline-block mt-3 text-[12px] tracking-[0.1em] text-[#7C838B]">YOUR PREVIEW</span>}</button> }
 
 function Creator({ face, glasses, glassesColour, name, view, onFace, onGlasses, onGlassesColour, onName, onView, onCreate }: { face: Face; glasses: Glasses; glassesColour: GlassesColour; name: string; view: string; onFace: (x: Face) => void; onGlasses: (x: Glasses) => void; onGlassesColour: (x: GlassesColour) => void; onName: (x: string) => void; onView: (x: string) => void; onCreate: () => void }) {
   const preview: PreviewStylist = { id: 'preview', name: name || 'Your stylist', tagline: view || 'A point of view made by you', face, glasses, glassesColour, hair: 'bob' }
   return <div className="flex-1 overflow-y-auto px-6 sm:px-10 py-7 grid lg:grid-cols-[minmax(0,1fr)_280px] gap-10"><section>
-    <p className="text-[14px] tracking-[0.14em] text-[#7C838B] mb-7">MAKE YOUR STYLIST</p>
-    <label className="block text-[16px] tracking-[0.1em] mb-3">NAME YOUR STYLIST</label>
+    <p className="app-sub mb-7">Make your stylist</p>
+    <label className="block text-[16px] font-semibold mb-3">Name your stylist</label>
     <input value={name} onChange={(e) => onName(e.target.value)} placeholder="E.G. SUNDAY GIRL" className="w-full bg-white border border-[rgba(43,43,43,0.25)] rounded-full px-6 py-4 text-[18px] text-[#2B2B2B] focus:outline-none" />
-    <label className="block text-[16px] tracking-[0.1em] mt-6 mb-3">HER POINT OF VIEW</label>
+    <label className="block text-[16px] font-semibold mt-6 mb-3">Her point of view</label>
     <textarea value={view} onChange={(e) => onView(e.target.value)} placeholder="A few words about how she dresses you" className="myra-guide-text normal-case w-full min-h-[90px] bg-white border border-[rgba(43,43,43,0.25)] rounded-2xl px-5 py-4 text-[18px] text-[#2B2B2B] focus:outline-none resize-none" />
-    <button onClick={onCreate} className="mt-7 bg-[#2B2B2B] text-white rounded-full px-7 py-4 text-[16px] tracking-[0.1em]">CREATE PREVIEW</button>
-  </section><aside className="rounded-[28px] bg-white/70 p-7 flex flex-col items-center justify-center min-h-[300px] h-fit sticky top-4"><p className="text-[13px] tracking-[0.14em] text-[#7C838B] mb-5">LIVE PREVIEW</p><p className="text-[20px] tracking-[0.08em] text-center">{preview.name}</p><p className="myra-guide-text normal-case text-[16px] text-[#7C838B] text-center mt-2">{preview.tagline}</p></aside></div>
+    <button onClick={onCreate} className="mt-7 app-pill-dark">Create preview</button>
+  </section><aside className="rounded-[28px] bg-white/70 p-7 flex flex-col items-center justify-center min-h-[300px] h-fit sticky top-4"><p className="app-sub mb-5">Live preview</p><p className="text-[20px] font-semibold text-center">{preview.name}</p><p className="myra-guide-text normal-case text-[16px] text-[#7C838B] text-center mt-2">{preview.tagline}</p></aside></div>
 }
 
-function ChatView({ active, avatar, messages, busy, error, draft, quick, test, onDraft, onSend, scroller }: { active: ActiveChat; avatar: PreviewStylist; messages: ChatMessage[]; busy: boolean; error: string | null; draft: string; quick: typeof QUICK; test: boolean; onDraft: (x: string) => void; onSend: (x: string) => void; scroller: React.RefObject<HTMLDivElement> }) {
+function ChatView({ active, avatar, messages, busy, error, draft, quick, test, onDraft, onSend, onRetry, onFocus, scroller }: { active: ActiveChat; avatar: PreviewStylist; messages: ChatMessage[]; busy: boolean; error: string | null; draft: string; quick: typeof QUICK; test: boolean; onDraft: (x: string) => void; onSend: (x: string) => void; onRetry: (() => void) | null; onFocus: (p: ChatFocus) => void; scroller: React.RefObject<HTMLDivElement> }) {
   const chief = active.kind === 'live' && active.stylist.chief
   const intro = active.kind === 'general' ? 'Search for an outfit, a piece, or a direction. This preview starts fresh and is not attached to a named stylist.' : active.kind === 'custom' ? `This is a preview of ${avatar.name}. Try the voice and direction you have created.` : chief ? 'Ask me who should dress you. I read your pictures, your dressing room and your brands, and I say who.' : 'Tell me where you are going, or what you want to wear, and I will dress you my way.'
-  return <><div ref={scroller} data-lenis-prevent className="flex-1 overflow-y-auto px-6 sm:px-8 py-6"><div className="mb-7"><p className="myra-guide-text normal-case text-[19px] sm:text-[22px] text-[#55534E] leading-snug">{avatar.tagline}</p></div>{!messages.length && !busy && <p className="myra-guide-text normal-case text-[21px] sm:text-[25px] text-[#55534E] max-w-xl">{intro}</p>}<div className="space-y-5">{messages.map((m) => <Bubble key={m.message_id} m={m} name={avatar.name} />)}{busy && <p className="myra-guide-text normal-case text-[20px] text-[#A8A8A4]">{avatar.name} is thinking…</p>}{error && <p className="myra-guide-text normal-case text-[20px] text-[#B83A3A]">{error}</p>}</div></div><div className="border-t border-[rgba(43,43,43,0.14)] px-6 sm:px-8 pt-4 pb-6 flex-shrink-0 myra-pearl"><div className="flex gap-2 overflow-x-auto pb-3">{quick.map((q) => <button key={q.label} onClick={() => onSend(q.ask)} disabled={busy} className="whitespace-nowrap border border-[rgba(43,43,43,0.25)] rounded-full px-5 py-2.5 text-[15px] tracking-[0.1em] text-[#2B2B2B] hover:bg-[#2B2B2B] hover:text-white disabled:opacity-50">{q.label}</button>)}</div><form data-journey-form="chat" onSubmit={(e) => { e.preventDefault(); onSend(draft) }} className="flex items-center gap-2"><input value={draft} onChange={(e) => onDraft(e.target.value)} placeholder={`Ask ${avatar.name}…`} className="myra-guide-text normal-case flex-1 min-w-0 bg-white border border-[rgba(43,43,43,0.25)] rounded-full px-6 py-4 text-[19px] text-[#2B2B2B] placeholder:text-[#A8A8A4] focus:outline-none" />{/* Speak instead: the words show as she says them and go when she stops. */}<MicButton onText={(t, final) => { onDraft(t); if (final && t.trim() && !busy) onSend(t) }} /><button type="submit" disabled={busy || !draft.trim()} aria-label="Send" className="w-14 h-14 rounded-full bg-[#2B2B2B] text-white flex items-center justify-center hover:bg-[#0A0A0A] disabled:opacity-40"><SendIcon className="w-6 h-6" /></button></form>{test && <p className="text-[14px] tracking-[0.1em] text-[#7C838B] mt-3">TESTING AS HER — NOTHING IS KEPT</p>}</div></>
+  return <><div ref={scroller} data-lenis-prevent className="flex-1 overflow-y-auto px-6 sm:px-8 py-6"><div className="mb-7"><p className="myra-guide-text normal-case text-[19px] sm:text-[22px] text-[#55534E] leading-snug">{avatar.tagline}</p></div>{!messages.length && !busy && <p className="myra-guide-text normal-case text-[21px] sm:text-[25px] text-[#55534E] max-w-xl">{intro}</p>}<div className="space-y-5">{messages.map((m) => <Bubble key={m.message_id} m={m} name={avatar.name} onOpen={onFocus} />)}{busy && <p className="myra-guide-text normal-case text-[20px] text-[#A8A8A4]">{avatar.name} is thinking…</p>}{error && <div className="flex items-center gap-3 flex-wrap"><p className="text-[17px] text-[#5B5F66]">{error}</p>{onRetry && <button type="button" onClick={onRetry} disabled={busy} className="app-pill !py-2 !px-4 !text-[15px]">Try again</button>}</div>}</div></div><div className="border-t border-[rgba(43,43,43,0.14)] px-6 sm:px-8 pt-4 pb-6 flex-shrink-0 myra-pearl"><div className="flex gap-2 overflow-x-auto pb-3">{quick.map((q) => <button key={q.label} onClick={() => onSend(q.ask)} disabled={busy} className="app-chip !text-[15px] disabled:opacity-50">{q.label}</button>)}</div><form data-journey-form="chat" onSubmit={(e) => { e.preventDefault(); onSend(draft) }} className="flex items-center gap-2"><input value={draft} onChange={(e) => onDraft(e.target.value)} placeholder={`Ask ${avatar.name}…`} className="myra-guide-text normal-case flex-1 min-w-0 bg-white border border-[rgba(43,43,43,0.25)] rounded-full px-6 py-4 text-[19px] text-[#2B2B2B] placeholder:text-[#A8A8A4] focus:outline-none" />{/* Speak instead: the words show as she says them and go when she stops. */}<MicButton onText={(t, final) => { onDraft(t); if (final && t.trim() && !busy) onSend(t) }} /><button type="submit" disabled={busy || !draft.trim()} aria-label="Send" className="w-14 h-14 rounded-full bg-[#2B2B2B] text-white flex items-center justify-center hover:bg-[#0A0A0A] disabled:opacity-40"><SendIcon className="w-6 h-6" /></button></form>{test && <p className="text-[14px] text-[#7C838B] mt-3">Testing as her — nothing is kept</p>}</div></>
 }
 
-function Bubble({ m, name }: { m: ChatMessage; name: string }) {
+function Bubble({ m, name, onOpen }: { m: ChatMessage; name: string; onOpen: (p: ChatFocus) => void }) {
   const mine = m.role === 'member'
   // A piece she taps opens in the mirror (its pictures, outfits, her avatar, VIEW ON SITE) — not the shop.
   const [opened, setOpened] = useState<ItemAnswer | null>(null)
-  return <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[92%] ${mine ? '' : 'w-full'}`}>{!mine && <p className="text-[14px] tracking-[0.14em] text-[#7C838B] mb-1">{name}</p>}<p className={`myra-guide-text normal-case text-[19px] sm:text-[22px] leading-relaxed whitespace-pre-wrap rounded-[22px] px-6 py-4 ${mine ? 'bg-[#2B2B2B] text-white' : 'bg-white/85 text-[#2B2B2B] shadow-[0_2px_14px_rgba(43,43,43,0.08)]'}`}>{m.body}</p>{!!m.looks?.length && <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">{m.looks.map((l) => <ComposedLookCard key={l.look_id} look={l as any} />)}</div>}{!!m.items?.length && <div className="grid grid-cols-3 lg:grid-cols-4 gap-4 mt-5">{m.items.map((it) => <button type="button" key={it.item_id} onClick={() => setOpened(it)} aria-label={`Open ${it.name}`} className="text-left bg-white/85 rounded-[12px] overflow-hidden shadow-[0_2px_14px_rgba(43,43,43,0.08)]"><div className="relative aspect-[3/4] bg-white">{it.image_url && <FallbackImage src={it.image_url} thumbWidth={300} alt={it.name} className="absolute inset-0 w-full h-full object-contain" />}</div><div className="px-2 py-2"><p className="text-[14px] tracking-[0.1em] text-[#0A0A0A] truncate">{it.brand}</p><p className="myra-guide-text normal-case text-[16px] text-[#55534E] leading-snug line-clamp-2">{it.name}</p></div></button>)}</div>}{opened && <WaysToWear itemId={opened.item_id} piece={{ item_id: opened.item_id, product_name: opened.name, brand: opened.brand, image_url: opened.image_url, url: opened.url, price_gbp: opened.price_gbp }} autoStart={false} startLabel="Build outfits with it" onClose={() => setOpened(null)} />}</div></div>
+  return <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[92%] ${mine ? '' : 'w-full'}`}>{!mine && <p className="text-[14px] font-semibold text-[#5B5F66] mb-1">{name}</p>}<p className={`myra-guide-text normal-case text-[19px] sm:text-[22px] leading-relaxed whitespace-pre-wrap rounded-[22px] px-6 py-4 ${mine ? 'bg-[#2B2B2B] text-white' : 'bg-white/85 text-[#2B2B2B] shadow-[0_2px_14px_rgba(43,43,43,0.08)]'}`}>{m.body}</p>{!!m.looks?.length && <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">{m.looks.map((l) => <ComposedLookCard key={l.look_id} look={l as any} />)}</div>}{!!m.items?.length && <div className="grid grid-cols-3 lg:grid-cols-4 gap-4 mt-5">{m.items.map((it) => <button type="button" key={it.item_id} onClick={() => { setOpened(it); onOpen({ item_id: it.item_id, name: it.name, brand: it.brand }) }} aria-label={`Open ${it.name}`} className="text-left bg-white/85 rounded-[12px] overflow-hidden shadow-[0_2px_14px_rgba(43,43,43,0.08)]"><div className="relative aspect-[3/4] bg-white">{it.image_url && <FallbackImage src={it.image_url} thumbWidth={300} alt={it.name} className="absolute inset-0 w-full h-full object-cover" />}</div><div className="px-2 py-2"><p className="text-[14px] font-semibold text-[#0A0A0A] truncate">{it.brand}</p><p className="myra-guide-text normal-case text-[16px] text-[#55534E] leading-snug line-clamp-2">{it.name}</p></div></button>)}</div>}{opened && <WaysToWear itemId={opened.item_id} piece={{ item_id: opened.item_id, product_name: opened.name, brand: opened.brand, image_url: opened.image_url, url: opened.url, price_gbp: opened.price_gbp }} autoStart={false} startLabel="Build outfits with it" onClose={() => setOpened(null)} />}</div></div>
 }
 
 function SpeechIcon({ className }: { className?: string }) { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M4 5.5h16v10H9l-5 4v-4H4z" /></svg> }

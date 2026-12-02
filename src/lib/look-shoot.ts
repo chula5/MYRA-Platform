@@ -12,6 +12,9 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { rendererAvailable } from '@/lib/studio/render-queue'
 import { renderMembers } from '@/lib/styled-ways-shoot'
 import { higgsfieldShootForLook } from '@/app/admin/private-stylist/actions'
+import { waitUntil } from '@vercel/functions'
+import { siteUrl } from '@/lib/studio/email'
+import { modelRenderer } from '@/lib/mirror/model-shot'
 
 /** A look shot in the last day that still has no picture failed its fidelity check — leave it for a person. */
 const RETRY_AFTER_MS = 24 * 3_600_000
@@ -53,3 +56,60 @@ export async function renderMemberLooks(opts: { memberId?: string; limit?: numbe
   return { members: members.length, wanted, made, failed, results }
 }
 
+
+// ─── HER ASKS, ON THE MODEL (Chloe, 2026-12-02) ─────────────────────────────
+// "Every outfit someone asks for should come out as the model look, so she
+// sees it on the model first." The moment an ask's looks are published, each
+// one is shot: over the Higgsfield cloud API where HF_API_KEY_ID/SECRET are
+// set (Vercel), or the CLI on the Mac. References are de-identified first, and
+// only a render the fidelity check passes (or finds 80%+ faithful) becomes the look's picture —
+// until then (or if it fails) her Looks show the grid of pieces.
+
+export async function shootAskedLooks(lookIds: string[], budgetMs = 280_000):
+  Promise<{ renderer: 'cli' | 'cloud' | null; made: number; failed: number; skipped?: string; results: { id: string; ok: boolean; note: string; ms: number }[] }> {
+  const renderer = modelRenderer()
+  if (!renderer) return { renderer, made: 0, failed: 0, skipped: 'No Higgsfield renderer here (no CLI, no HF_API_KEY_ID/SECRET)', results: [] }
+  const admin = createAdminClient() as any
+  const { data: rows } = await admin.from('pilot_look').select('look_id').in('look_id', lookIds).is('image_url', null)
+  const todo = ((rows ?? []) as any[]).map((r) => r.look_id as string)
+  const startedAt = Date.now()
+  const shootOne = async (id: string) => {
+    const t0 = Date.now()
+    const res = await higgsfieldShootForLook(id, 'E5', { light: true, renderer, deidentify: true, requirePass: true })
+      .catch((e) => ({ error: e instanceof Error ? e.message : String(e) } as { imageUrl?: string; error?: string }))
+    return { id, ok: !!res.imageUrl, note: res.error ?? 'shot', ms: Date.now() - t0 }
+  }
+  const results: { id: string; ok: boolean; note: string; ms: number }[] = []
+  if (renderer === 'cloud') {
+    // The API takes them side by side; the whole ask lands together.
+    results.push(...await Promise.all(todo.map(shootOne)))
+  } else {
+    // The CLI is one machine: one at a time, inside the budget.
+    for (const id of todo) {
+      if (Date.now() - startedAt > budgetMs) break
+      results.push(await shootOne(id))
+    }
+  }
+  return { renderer, made: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results }
+}
+
+/**
+ * Start the shoot without holding her page. On Vercel it borrows the
+ * looks-render function's 300s (the page has 60); locally it simply runs.
+ */
+export function kickAskedLooksShoot(lookIds: string[]): void {
+  if (!lookIds.length) return
+  const secret = process.env.CRON_SECRET
+  if (process.env.VERCEL) {
+    const req = fetch(siteUrl(`/api/cron/looks-render?looks=${lookIds.join(',')}`), {
+      headers: secret ? { authorization: `Bearer ${secret}` } : {}, cache: 'no-store',
+    })
+      .then((r) => { if (!r.ok) console.error('[look-shoot] kick', r.status) })
+      .catch((e) => console.error('[look-shoot] kick', e))
+    try { waitUntil(Promise.race([req, new Promise((r) => setTimeout(r, 3_000))])) } catch { /* local */ }
+    return
+  }
+  const work = shootAskedLooks(lookIds).then((r) => console.log('[look-shoot] asked looks', JSON.stringify({ renderer: r.renderer, made: r.made, failed: r.failed, skipped: r.skipped })))
+    .catch((e) => console.error('[look-shoot] asked looks', e))
+  try { waitUntil(work) } catch { /* local dev: the promise simply runs */ }
+}
