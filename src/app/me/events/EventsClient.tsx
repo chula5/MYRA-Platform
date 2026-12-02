@@ -51,7 +51,7 @@ function TaskIcon() { return <svg viewBox="0 0 24 24" className="w-6 h-6" aria-h
 
 type CalendarEvent = CalendarPanelView['events'][number]
 type KnownEvent = EventsAreaView['knownEvents'][number]
-interface Day { date: Date; time: number; weekday: string; dayNum: number; full: string }
+interface Day { date: Date; time: number; weekday: string; dayNum: number; month: string; full: string }
 /** One day, read from either a calendar timestamp or a plain YYYY-MM-DD (local, so it cannot drift a day). */
 function dayOf(v: string): Day {
   const plain = /^\d{4}-\d{2}-\d{2}$/.test(v ?? '')
@@ -62,6 +62,7 @@ function dayOf(v: string): Day {
     time: day0.getTime(),
     weekday: date.toLocaleDateString('en-GB', { weekday: 'short' }),
     dayNum: date.getDate(),
+    month: date.toLocaleDateString('en-GB', { month: 'short' }).replace('.', '').slice(0, 3),
     full: date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
   }
 }
@@ -75,6 +76,45 @@ function readDay(iso: string): { month: string; day: string; full: string } {
     day: d ? String(Number(d)) : '',
     full: [d ? Number(d) : null, name, y].filter(Boolean).join(' '),
   }
+}
+
+/**
+ * A flight in her calendar is not an occasion in itself, but it is something
+ * to dress for: MYRA shows it as a suggestion — an airport outfit — with the
+ * flight, short, underneath (Chloe, 2026-12-02).
+ */
+function readFlight(title: string): { route: string } | null {
+  if (!/^\s*(flight|fly|flying)\b/i.test(title)) return null
+  const code = title.match(/\b([A-Z0-9]{2}\s?\d{2,4})\b/)?.[1]
+  const legs = title.match(/\bfrom\s+(.+?)\s+to\s+(.+?)\s*$/i)
+  const route = legs ? `${legs[1].trim()} → ${legs[2].trim()}` : title.replace(/^\s*(flight|fly|flying)\s*:?\s*/i, '')
+  return { route: [code, route].filter(Boolean).join(' · ') }
+}
+
+/** A place, short: the first part of an address ("Gatwick Airport London Road, Gatwick, RH6…" → "Gatwick Airport"). */
+function shortPlace(loc: string | null | undefined): string {
+  const first = String(loc ?? '').split(/[,\n]/)[0].trim()
+  const airport = first.match(/^(.*?\bAirport)\b/i)?.[1]
+  return (airport ?? first).slice(0, 40)
+}
+
+/**
+ * The date field. An empty iPhone date input draws nothing and sizes itself
+ * past its card; this one stays inside it and says "Set a date" until set.
+ */
+function DateField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className={`${FIELD} relative block min-w-0 overflow-hidden cursor-pointer`}>
+      <span className={value ? 'text-[#0B0C0E]' : 'text-[#7A7E85]'}>{value ? readDay(value).full : 'Set a date'}</span>
+      <input
+        aria-label="Date"
+        type="date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 w-full h-full min-w-0 opacity-0 appearance-none cursor-pointer"
+      />
+    </label>
+  )
 }
 
 /** Where the outfit may come from. One answer per task; nothing assumed. */
@@ -252,7 +292,14 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
       : { eventLabel: mine.label.trim(), eventDate: mine.date, brief: mine.brief.trim(), source: mine.source }
     const r = await scheduleMyStylingTask(input, testMemberId)
     if (r.error) { setMsg(r.error); return }
-    setMsg('Set. MYRA will come back to you on this one.')
+    const where = calendarEventId ? '' : ` for ${mine.label.trim()}`
+    setMsg(r.found
+      ? `MYRA found ${r.found} ${r.found === 1 ? 'piece' : 'pieces'}${where}. Tap one to see it styled.`
+      : 'Set. MYRA is looking and will tell you when pieces land.')
+    if (r.task) {
+      const id = calendarEventId ?? r.task.known_event_id
+      if (id) setExpanded((x) => (x.includes(id) ? x : [...x, id]))
+    }
     setBrief(''); setSource('both'); setOpen(null)
     setMine({ label: '', date: '', brief: '', source: 'both' }); setAdding(false)
     await refresh()
@@ -347,7 +394,7 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
           <h2 className="app-h2">Add an occasion</h2>
           <div className="grid sm:grid-cols-2 gap-3">
             <input aria-label="What you are dressing for" value={mine.label} onChange={(e) => setMine((m) => ({ ...m, label: e.target.value }))} placeholder="A wedding, a trip, dinner…" className={FIELD} />
-            <input aria-label="Date" type="date" value={mine.date} onChange={(e) => setMine((m) => ({ ...m, date: e.target.value }))} className={FIELD} />
+            <DateField value={mine.date} onChange={(date) => setMine((m) => ({ ...m, date }))} />
           </div>
           <input aria-label="What you are looking for" value={mine.brief} onChange={(e) => setMine((m) => ({ ...m, brief: e.target.value }))} placeholder="A black dress" className={FIELD} />
           <div className="space-y-2">
@@ -370,27 +417,35 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
         <div data-tour="coming-up" className="space-y-3">
           {upcoming.map((u) => {
             const isOpen = expanded.includes(u.id)
-            const pics = u.kind === 'known' ? (u.ep?.picks ?? []) : []
-            const status = u.task
-              ? (u.task.status === 'styled' ? 'Styled · ' : 'Asked for · ') + `“${u.task.brief}”`
-              : pics.length ? `${pics.length} ${pics.length === 1 ? 'idea' : 'ideas'}${u.e && 'brief' in u.e && u.e.brief ? ` · ${u.e.brief}` : ''}`
-              : u.kind === 'calendar' && !u.e.all_day ? `${u.day.date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}${u.e.location ? ` · ${u.e.location}` : ''} · Not started`
-              : 'Not started'
+            const pics = u.kind === 'known' ? (u.ep?.picks ?? []) : (u.task?.known_event_id ? picksByEvent.get(u.task.known_event_id)?.picks ?? [] : [])
+            const flight = u.kind === 'calendar' ? readFlight(u.title) : null
+            const time = u.kind === 'calendar' && !u.e.all_day ? u.day.date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null
+            const place = u.kind === 'calendar' && !flight ? shortPlace(u.e.location) : ''
+            const asked = u.task ? `“${u.task.brief}”` : u.kind === 'known' && u.e.brief ? `“${u.e.brief}”` : ''
+            const status = pics.length
+              ? [`${pics.length} ${pics.length === 1 ? 'piece' : 'pieces'} found`, asked].filter(Boolean).join(' · ')
+              : u.task
+                ? (u.task.status === 'styled' ? 'Styled · ' : 'MYRA is looking · ') + asked
+                : flight
+                  ? [flight.route, time].filter(Boolean).join(' · ')
+                  : [time, place, 'Not started'].filter(Boolean).join(' · ')
             return (
               <div key={`${u.kind}:${u.id}`} id={`event-${u.id}`} className="app-card overflow-hidden">
                 <button type="button" onClick={() => toggle(u.id)} aria-expanded={isOpen} className="w-full flex items-center gap-4 px-4 sm:px-6 py-4 text-left">
                   <div className="text-center shrink-0 w-[52px]">
                     <p className="text-[15px] text-[#5B5F66] uppercase">{u.day.weekday}</p>
                     <p className="text-[32px] sm:text-[38px] leading-none font-extrabold tracking-[-0.03em] text-[#0B0C0E]">{u.day.dayNum}</p>
+                    <p className="text-[15px] text-[#5B5F66] mt-0.5">{u.day.month}</p>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[18px] sm:text-[20px] font-semibold text-[#0B0C0E] leading-tight truncate">{u.title}</p>
+                    {flight && <span className="inline-block mb-1 rounded-full bg-[#0B0C0E] px-2.5 py-0.5 text-[13px] font-semibold text-white">Suggestion</span>}
+                    <p className="text-[18px] sm:text-[20px] font-semibold text-[#0B0C0E] leading-tight line-clamp-2 break-words">{flight ? 'Airport outfit' : u.title}</p>
                     <p className="text-[15px] sm:text-[17px] text-[#5B5F66] mt-0.5 line-clamp-2">{status}</p>
                   </div>
                   {pics.length > 0 && (
                     <div className="flex -space-x-3 shrink-0">
-                      {pics.slice(0, 3).map((p) => (
-                        <span key={p.event_pick_id} className="block w-[44px] h-[58px] sm:w-[54px] sm:h-[70px] rounded-[12px] overflow-hidden bg-white ring-2 ring-white">
+                      {pics.slice(0, 3).map((p, i) => (
+                        <span key={p.event_pick_id} className={`${i === 2 ? 'hidden sm:block' : 'block'} w-[44px] h-[58px] sm:w-[54px] sm:h-[70px] rounded-[12px] overflow-hidden bg-white ring-2 ring-white`}>
                           <FallbackImage src={p.image_url} alt="" className="w-full h-full object-cover" loading="lazy" />
                         </span>
                       ))}
@@ -406,8 +461,10 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
                           <span>{u.day.full}</span>
                           {u.e.occasion === 'dinner_drinks' && <span className="inline-flex items-center gap-1"><MealIcon />Dinner or drinks</span>}
                           {!u.e.all_day && <span className="inline-flex items-center gap-1"><ClockIcon />{u.day.date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>}
-                          {u.e.location && <span className="inline-flex items-center gap-1"><PinIcon />{u.e.location}</span>}
+                          {u.e.location && <span className="inline-flex items-center gap-1"><PinIcon />{shortPlace(u.e.location)}</span>}
                         </div>
+                        {flight && <p className={`${SMALL} text-[#5B5F66]`}>{u.title}. Something easy to travel in, warm enough for the plane, smart enough to arrive in.</p>}
+                        {pics.length > 0 && <PicksRow picks={pics} onOpen={setWays} onDismiss={dismissPick} busy={working} />}
                         {u.task ? (
                           <p className={`${SMALL} text-[#0B0C0E]`}>Asked for: “{u.task.brief}”<span className="text-[#5B5F66]"> · {SOURCE_LABEL[u.task.source]}</span></p>
                         ) : open === u.id ? (
@@ -429,7 +486,7 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
                           </div>
                         ) : (
                           <div className="flex items-center gap-4">
-                            <button disabled={working(`new:${u.id}`)} onClick={() => { setOpen(u.id); setBrief(''); setSource('both') }} className="app-pill-dark disabled:opacity-40">Style it</button>
+                            <button disabled={working(`new:${u.id}`)} onClick={() => { setOpen(u.id); setBrief(flight ? 'An airport outfit' : ''); setSource('both') }} className="app-pill-dark disabled:opacity-40">Style it</button>
                             <button disabled={working(u.id)} onClick={() => run(u.id, async () => { await setMyEventStatus(u.id, 'ignored', testMemberId); await refresh() })} className={`${SMALL} underline underline-offset-4 text-[#5B5F66] disabled:opacity-40`}>
                               Not this one
                             </button>

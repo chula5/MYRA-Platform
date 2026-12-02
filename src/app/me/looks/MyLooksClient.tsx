@@ -20,14 +20,14 @@ import ClientWardrobe from './ClientWardrobe'
 import { myRequests, reactToLook, requestLooks, savedWhileBrowsing, searchStudioLooks, type ClientView, type ClientLook, type ClientLookItem, type BrowsedPiece, type ClientInspiration } from './actions'
 import ComposedLookCard from '@/components/me/ComposedLookCard'
 import type { StudioLook } from '@/lib/studio-looks'
-import { CLIENT_OCCASIONS, askKindForEvent, whereFor, ASK_KINDS, ASK_WHEN, ASK_FEEL, ASK_WEATHER, ASK_LIMITS, ASK_BUDGET } from '@/lib/client-occasions'
+import { CLIENT_OCCASIONS, askKindForEvent, whereFor, ASK_KINDS, askKindFromWords, askWhenFor, askClimateFromWords, askFollowUp } from '@/lib/client-occasions'
 import { lookSimilarity, relatedLooks, looksWearing } from '@/lib/look-similarity'
 import FallbackImage from '@/components/FallbackImage'
 import Hotspot from '@/components/hotspot/Hotspot'
 import ShopTheLookOverlay from '@/components/source-panel/ShopTheLookOverlay'
 import { getSavedItemIds, toggleSaveItem } from '@/app/edit/save-actions'
 import type { Item, Brand, ItemType } from '@/types/database'
-import { ArrowIcon, CloseIcon, PlusIcon, BackIcon } from '@/components/me/AppIcons'
+import { ArrowIcon, CloseIcon, PlusIcon, BackIcon, SearchIcon } from '@/components/me/AppIcons'
 import OutfitDetailClient from '@/app/outfit/[id]/OutfitDetailClient'
 import WaysToWear from '@/components/me/WaysToWear'
 import { noticePieces } from '@/app/me/ways/actions'
@@ -148,6 +148,12 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
   const [openMode, setOpenMode] = useState<'similar' | 'explore' | null>(null)
   // Looks she stepped through inside the open view — Back walks this before it closes.
   const [trail, setTrail] = useState<ClientLook[]>([])
+  // Her answers given in the open look this visit: the look leaves her deck at
+  // once (a yes to SAVED, a no out of her Looks) without waiting for a reload.
+  const [answers, setAnswers] = useState<Record<string, 'yes' | 'no'>>({})
+  // The order she swipes in is fixed when she opens a look, so answering one
+  // never reshuffles the looks either side of it.
+  const [deckIds, setDeckIds] = useState<string[] | null>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
   useEffect(() => { overlayRef.current?.scrollTo({ top: 0 }) }, [openLook?.look_id, openMode])
   const [zoom, setZoom] = useState(1)
@@ -240,7 +246,41 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
   // Everything she browses excludes what she has already turned down. A look
   // she said no to still counts for the learning; it just stops being offered
   // back to her in a grid, a search or an Explore row.
-  const browsable = useMemo(() => view.looks.filter((l) => l.response !== 'no'), [view.looks])
+  const allLooks = useMemo(
+    () => view.looks.map((l) => (answers[l.look_id] ? { ...l, response: answers[l.look_id] } : l)),
+    [view.looks, answers],
+  )
+  const browsable = useMemo(() => allLooks.filter((l) => l.response !== 'no'), [allLooks])
+
+  // THE DECK she swipes through in an open look (Chloe, 2026-12-02: "start
+  // working towards it predicting and suggesting looks"). The looks she has not
+  // answered come first, led by the ones most like what she said yes to and
+  // least like what she turned down — newest first between equals; the ones
+  // she kept follow. Her answers also teach the persona layer on the server
+  // (reactToLook → recordMemberLookFeedback), which shapes what is composed next.
+  const ranked = useMemo(() => {
+    const yes = allLooks.filter((l) => l.response === 'yes')
+    const no = allLooks.filter((l) => l.response === 'no')
+    const score = (l: ClientLook) =>
+      (yes.length ? Math.max(...yes.map((k) => lookSimilarity(k, l))) : 0)
+      - (no.length ? 0.6 * Math.max(...no.map((k) => lookSimilarity(k, l))) : 0)
+    const fresh = browsable.filter((l) => !l.response)
+      .map((l, i) => ({ l, s: score(l) - i * 0.002 }))
+      .sort((a, b) => b.s - a.s)
+      .map((x) => x.l)
+    return [...fresh, ...browsable.filter((l) => l.response)]
+  }, [allLooks, browsable])
+  useEffect(() => {
+    if (!openLook) { setDeckIds(null); return }
+    setDeckIds((ids) => ids ?? ranked.map((l) => l.look_id))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openLook])
+  const deck = useMemo(() => {
+    const byId = new Map(browsable.map((l) => [l.look_id, l]))
+    return (deckIds ?? ranked.map((l) => l.look_id))
+      .map((id) => byId.get(id))
+      .filter((l): l is ClientLook => !!l && (!answers[l.look_id] || l.look_id === openLook?.look_id))
+  }, [deckIds, ranked, browsable, answers, openLook?.look_id])
 
   const occasions = useMemo(() => {
     const m = new Map<string, ClientLook[]>()
@@ -270,7 +310,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
     return () => { live = false; clearTimeout(t) }
   }, [query])
 
-  const loved = view.looks.filter((l) => l.response === 'yes')
+  const loved = allLooks.filter((l) => l.response === 'yes')
   // The shelves. A look sits on the one its source names; SAVED OUTFITS also
   // holds anything she said yes to, wherever it came from.
   const shelfLooks: Record<ShelfKey, ClientLook[]> = useMemo(() => ({
@@ -360,7 +400,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
     // column holds it, on the set-wall grey texture the feed stands on.
     <div className="relative -mx-6 sm:-ml-8 sm:-mr-10 min-h-screen">
       {openLook && (() => {
-        const idx = browsable.findIndex((l) => l.look_id === openLook.look_id)
+        const idx = deck.findIndex((l) => l.look_id === openLook.look_id)
         const close = () => { setOpenLook(null); setOpenItem(null); setOpenMode(null); setTrail([]) }
         const back = () => { const prev = trail[trail.length - 1]; if (!prev) { close(); return } setTrail(trail.slice(0, -1)); setOpenMode(null); setOpenItem(null); setOpenLook(prev) }
         const goTo = (id: string, mode?: 'similar' | 'explore') => { const next = browsable.find((l) => l.look_id === id); if (!next) return; noteViewed(id); setTrail([...trail, openLook]); setOpenMode(mode ?? null); setOpenItem(null); setOpenLook(next) }
@@ -382,19 +422,19 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                 savedItemIds={Array.from(savedItems)}
                 host={{
                   onBack: back,
-                  related: (mode) => relatedLooks(openLook, browsable, mode, 6).map(lookAsOutfit),
+                  related: (mode) => widerRelated(openLook, browsable, mode).map(lookAsOutfit),
                   wearing: (itemId) => looksWearing(itemId, browsable, openLook.look_id).map(lookAsOutfit),
                   onOpenLook: goTo,
                   onStyle: readOnly && !view.memberId ? undefined : () => setStyling(openLook),
-                  onSibling: (dir) => { const next = browsable[idx + dir]; if (next) { noteViewed(next.look_id); setOpenMode(null); setOpenItem(null); setOpenLook(next) } },
+                  onSibling: (dir) => { const next = deck[idx + dir]; if (next) { noteViewed(next.look_id); setOpenMode(null); setOpenItem(null); setOpenLook(next) } },
                   hasPrev: idx > 0,
-                  hasNext: idx >= 0 && idx < browsable.length - 1,
-                  prevImage: browsable[idx - 1]?.image_url ?? null,
-                  nextImage: browsable[idx + 1]?.image_url ?? null,
+                  hasNext: idx >= 0 && idx < deck.length - 1,
+                  prevImage: deck[idx - 1]?.image_url ?? null,
+                  nextImage: deck[idx + 1]?.image_url ?? null,
                   look: {
                     title: openLook.occasion_label,
                     index: idx + 1,
-                    total: browsable.length,
+                    total: deck.length,
                     pieces: openLook.items,
                     verdict: openLook.response,
                     readOnly,
@@ -402,9 +442,13 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                     onVerdict: async (v, picked, words) => {
                       const labels = picked.map((id) => REASONS.find((r) => r.id === id)?.label ?? id)
                       const note = picked.length > 1 ? `${labels.join(' · ')}${words.trim() ? ` — ${words.trim()}` : ''}` : words
-                      const r = await reactToLook(openLook.look_id, v, picked[0] ?? null, note)
-                      if (!r.error) router.refresh()
-                      return r
+                      return reactToLook(openLook.look_id, v, picked[0] ?? null, note)
+                    },
+                    // Kept: the look leaves her deck and the next one comes up (or the room, after her last).
+                    onAnswered: (v) => {
+                      const next = deck[idx + 1] ?? deck[idx - 1] ?? null
+                      setAnswers((a) => ({ ...a, [openLook.look_id]: v }))
+                      if (next) { noteViewed(next.look_id); setOpenMode(null); setOpenItem(null); setOpenLook(next) } else close()
                     },
                     share: (
                       <ShareWithFriend
@@ -1101,6 +1145,20 @@ function asSourceItem(it: ClientLookItem): Item & { brand: Brand } {
 }
 
 /** One of her looks in the shape the feed's detail view reads. */
+/** Similar / Explore from an open look, never a dead end: her looks for the
+ *  same occasion and shape first, then — when those are few — the closest
+ *  (Similar) or the most different (Explore) of all her others. */
+function widerRelated(look: ClientLook, pool: ClientLook[], mode: 'similar' | 'explore'): ClientLook[] {
+  const strict = relatedLooks(look, pool, mode, 6)
+  if (strict.length >= 3) return strict
+  const seen = new Set([look.look_id, ...strict.map((l) => l.look_id)])
+  const rest = pool.filter((l) => !seen.has(l.look_id))
+    .map((l) => ({ l, s: lookSimilarity(look, l) }))
+    .sort((a, b) => (mode === 'similar' ? b.s - a.s : a.s - b.s))
+    .map((x) => x.l)
+  return [...strict, ...rest].slice(0, 6)
+}
+
 function lookAsOutfit(l: ClientLook): OutfitWithItems {
   return {
     outfit_id: l.look_id,
@@ -1460,6 +1518,28 @@ function AskPanel({
     picked?.label, where, when, feel && `feel ${feel.toLowerCase()}`, weather,
     ...limits, around.trim() && `built around ${around.trim()}`, budget, words.trim(),
   ].filter(Boolean).join(' · ')
+  // THE SIMPLE ASK: the question MYRA asked back, and her answer.
+  const [follow, setFollow] = useState<string | null>(null)
+  const [answer, setAnswer] = useState('')
+  const wheresFor = whereFor(ASK_KINDS.find((k) => k.id === (kind || askKindFromWords(words))) ?? null, offered).slice(0, 4)
+  /** Tap an occasion (kindId), answer the question (reply), or press go. */
+  function go(kindId?: string, reply?: string) {
+    const id = kindId ?? (kind || askKindFromWords(words) || '')
+    const k = ASK_KINDS.find((x) => x.id === id)
+    if (!k) { setError('Tap the occasion, or say a little more.'); return }
+    setError(null)
+    if (kindId) pickKind(kindId)
+    const said = [words.trim(), reply?.trim()].filter(Boolean).join(' · ')
+    if (reply === undefined && !follow) {
+      const q = askFollowUp(k.id, said)
+      if (q) { setKind(k.id); setFollow(q); return }
+    }
+    const tod = when ?? askWhenFor(k.id, said)
+    const clim = climate ?? askClimateFromWords(said)
+    setOccasion(k.occasion); setClimate(clim)
+    const full = [k.label, tod, clim === 'hot' ? 'somewhere hot' : clim === 'cold' ? 'cold weather' : null, said].filter(Boolean).join(' · ')
+    void submit(k.occasion, clim, full)
+  }
 
   function pickKind(id: string) {
     const k = ASK_KINDS.find((x) => x.id === id)!
@@ -1482,7 +1562,7 @@ function AskPanel({
   }, [formOpen])
   const closeForm = () => (preview ? setFormOpen(false) : onDone())
 
-  async function submit() {
+  async function submit(occ: string = occasion, clim: string | null = climate, said: string = brief) {
     setBusy(true)
     setError(null)
     setKept(false)
@@ -1491,11 +1571,11 @@ function AskPanel({
     setEdits([])
     setHistory({})
     if (testing) {
-      const r = await previewAskForMember(testMemberId!, occasion, climate)
+      const r = await previewAskForMember(testMemberId!, occ, clim)
       if (r.error) setError(r.error)
       else { setPreview(r); setFormOpen(false) }
     } else {
-      const r = await requestLooks(occasion, climate, brief)
+      const r = await requestLooks(occ, clim, said)
       if (r.error) setError(r.error)
       else { setSent(true); if (eventId) void planMyEvent(eventId, testMemberId).catch(() => undefined) }
     }
@@ -1521,14 +1601,14 @@ function AskPanel({
   return (
     <div className="space-y-6">
       {formOpen && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[80] bg-[rgba(43,43,43,0.35)] backdrop-blur-[3px] overflow-y-auto" data-lenis-prevent>
+        <div className="myra-app fixed inset-0 z-[80] !bg-[rgba(43,43,43,0.35)] ![background-image:none] backdrop-blur-[3px] overflow-y-auto" data-lenis-prevent>
           {/* min-h-full centres a short card; a tall one starts at the top and scrolls, never cut off. */}
           <div className="min-h-full flex items-center justify-center px-4 py-8" onMouseDown={(e) => { if (e.target === e.currentTarget) closeForm() }}>
           <div role="dialog" aria-modal="true" aria-label="Ask MYRA"
             className="w-full max-w-[clamp(640px,58vw,1400px)] bg-white rounded-[28px] shadow-[0_30px_60px_-30px_rgba(43,43,43,0.55)] px-[clamp(22px,2.4vw,56px)] py-[clamp(22px,2.2vw,52px)] space-y-[clamp(22px,1.8vw,40px)]">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-[clamp(30px,2.4vw,60px)] leading-none text-[#1a1a1a]">What are you dressing for?</h2>
+                <h2 className="app-h2 !text-[30px] sm:!text-[40px] leading-[1.05]">What are you dressing for?</h2>
                 {testing && (
                   <p className="mt-3 text-[16px] tracking-[0.1em] text-[#7C838B]">
                     TEST AS {firstName.toUpperCase()}: NOTHING IS SENT, SAVED OR LEARNED UNTIL YOU KEEP A LOOK
@@ -1538,6 +1618,55 @@ function AskPanel({
               <button type="button" onClick={closeForm} aria-label="Close"
                 className="shrink-0 w-[52px] h-[52px] rounded-full bg-[#F4F4F2] text-[26px] text-[#2B2B2B] hover:bg-[#E9E9E6]">×</button>
             </div>
+
+            {/* THE SIMPLE ASK (Chloe, 2026-12-02): type it, or tap the occasion. MYRA reads
+                the time of day and the weather from the words; one question back at most. */}
+            <form onSubmit={(e) => { e.preventDefault(); go() }}
+              className="flex items-center gap-2 rounded-full bg-[#F4F4F2] pl-5 pr-1.5 py-1.5 border-2 border-transparent focus-within:border-[#C9C9C9]">
+              <SearchIcon className="w-5 h-5 shrink-0 text-[#5B5F66]" />
+              <input value={words} onChange={(e) => { setWords(e.target.value); setFollow(null); setKind('') }} autoFocus
+                placeholder="Dinner in Soho, a wedding in June…"
+                aria-label="What are you dressing for?"
+                className="myra-guide-text min-w-0 flex-1 bg-transparent py-2.5 text-[17px] sm:text-[19px] text-[#0B0C0E] outline-none placeholder:text-[#8A8F95]" />
+              <button type="submit" disabled={busy || (!words.trim() && !kind)} aria-label="Create looks"
+                className="shrink-0 w-[46px] h-[46px] rounded-full bg-[#0B0C0E] text-white grid place-items-center disabled:opacity-30">
+                <ArrowIcon className="w-5 h-5" />
+              </button>
+            </form>
+
+            {/* One question back, answered in a word or a tap. */}
+            {follow && (
+              <div className="rounded-[22px] bg-[#F7F7F5] px-5 py-5">
+                <p className="text-[19px] sm:text-[21px] font-semibold text-[#0B0C0E]">{follow}</p>
+                {wheresFor.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {wheresFor.map((w) => <button key={w} type="button" onClick={() => go(undefined, w)} className={pill(false).replace('bg-[#F4F4F2]', 'bg-white')}>{w}</button>)}
+                  </div>
+                )}
+                <form onSubmit={(e) => { e.preventDefault(); go(undefined, answer) }} className="mt-3 flex items-center gap-2">
+                  <input value={answer} onChange={(e) => setAnswer(e.target.value)} autoFocus placeholder={follow.startsWith('Where are you heading') ? 'Lisbon, the Alps…' : 'A local spot, somewhere smart…'}
+                    className="myra-guide-text min-w-0 flex-1 rounded-full bg-white px-5 py-3 text-[17px] outline-none border-2 border-transparent focus:border-[#C9C9C9]" />
+                  <button type="submit" disabled={busy} className="app-pill-dark shrink-0">{busy ? 'Sending…' : 'Go'}</button>
+                </form>
+                <button type="button" onClick={() => go(undefined, '')} disabled={busy} className="mt-3 text-[15px] text-[#5B5F66] underline underline-offset-4">Skip</button>
+              </div>
+            )}
+
+            {!follow && (
+              <section>
+                <div className="flex flex-wrap gap-2.5">
+                  {kinds.filter((k) => !k.more || moreKinds || kind === k.id).map((k) => (
+                    <button key={k.id} type="button" disabled={busy} onClick={() => go(k.id)} className={pill(kind === k.id)}>{k.label}</button>
+                  ))}
+                  {kinds.some((k) => k.more) && (
+                    <button type="button" onClick={() => setMoreKinds(!moreKinds)}
+                      className="text-[clamp(17px,1.1vw,24px)] px-[1.1em] py-[0.55em] rounded-full border-2 border-dashed border-[#C9C9C6] text-[#55534E] hover:text-[#2B2B2B]">
+                      {moreKinds ? '− Fewer' : '+ More occasions'}
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
 
             <div>
               <button type="button" onClick={openCalendar}
@@ -1582,104 +1711,11 @@ function AskPanel({
               )}
             </div>
 
-            <section>
-              <p className={step}>01 The occasion</p>
-              <div className="mt-3 flex flex-wrap gap-2.5">
-                {kinds.filter((k) => !k.more || moreKinds || kind === k.id).map((k) => <button key={k.id} type="button" onClick={() => pickKind(k.id)} className={pill(kind === k.id)}>{k.label}</button>)}
-                {kinds.some((k) => k.more) && (
-                  <button type="button" onClick={() => setMoreKinds(!moreKinds)}
-                    className="text-[clamp(19px,1.1vw,28px)] px-[1.1em] py-[0.55em] rounded-full border-2 border-dashed border-[#C9C9C6] text-[#55534E] hover:text-[#2B2B2B]">
-                    {moreKinds ? '− Fewer occasions' : '+ More occasions'}
-                  </button>
-                )}
-              </div>
-              {wheres.length > 0 && (
-                <div className="mt-4 rounded-[20px] bg-[#F7F7F5] px-5 py-4">
-                  <p className="text-[clamp(18px,1vw,24px)] text-[#6E6B65]">Where?</p>
-                  <div className="mt-2.5 flex flex-wrap gap-2.5">
-                    {wheres.map((w) => <button key={w} type="button" onClick={() => setWhere(where === w ? null : w)} className={pill(where === w).replace('bg-[#F4F4F2]', 'bg-white')}>{w}</button>)}
-                  </div>
-                </div>
-              )}
-            </section>
-
-            <section>
-              <p className={step}>02 When?</p>
-              <div className="mt-3 flex flex-wrap gap-2.5">
-                {ASK_WHEN.map((w) => <button key={w} type="button" onClick={() => setWhen(when === w ? null : w)} className={pill(when === w)}>{w}</button>)}
-              </div>
-            </section>
-
-            <div className="grid gap-[clamp(22px,1.8vw,40px)] lg:grid-cols-2">
-              <section>
-                <p className={step}>03 How do you want to feel?{optional}</p>
-                <div className="mt-3 flex flex-wrap gap-2.5">
-                  {ASK_FEEL.map((f) => <button key={f} type="button" onClick={() => setFeel(feel === f ? null : f)} className={pill(feel === f)}>{f}</button>)}
-                </div>
-              </section>
-              <section>
-                <p className={step}>04 Weather{optional}</p>
-                <div className="mt-3 flex flex-wrap gap-2.5">
-                  {ASK_WEATHER.map((w) => <button key={w} type="button" onClick={() => pickWeather(weather === w ? null : w)} className={pill(weather === w)}>{w}</button>)}
-                </div>
-              </section>
-            </div>
-
-            <section>
-              <button type="button" onClick={() => setRefine(!refine)} className={`${step} flex items-center gap-3`}>
-                <span className="w-[36px] h-[36px] rounded-full bg-[#F4F4F2] grid place-content-center text-[22px]">{refine ? '−' : '+'}</span>
-                Refine{optional}
-              </button>
-              {refine && (
-                <div className="mt-4 space-y-5 rounded-[20px] bg-[#F7F7F5] px-5 py-5">
-                  <div>
-                    <p className="text-[clamp(18px,1vw,24px)] text-[#6E6B65]">Practical limits</p>
-                    <div className="mt-2.5 flex flex-wrap gap-2.5">
-                      {ASK_LIMITS.map((l) => (
-                        <button key={l} type="button" onClick={() => setLimits((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]))}
-                          className={pill(limits.includes(l)).replace('bg-[#F4F4F2]', 'bg-white')}>{l}</button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-[clamp(18px,1vw,24px)] text-[#6E6B65]">Build it around</p>
-                    <input value={around} onChange={(e) => setAround(e.target.value)} placeholder="My navy blazer, new trousers…"
-                      className="myra-guide-text mt-2.5 w-full rounded-full bg-white px-6 py-3.5 text-[clamp(19px,1.1vw,28px)] outline-none border-2 border-transparent focus:border-[#C9C9C9]" />
-                  </div>
-                  <div>
-                    <p className="text-[clamp(18px,1vw,24px)] text-[#6E6B65]">Budget for anything new</p>
-                    <div className="mt-2.5 flex flex-wrap gap-2.5">
-                      {ASK_BUDGET.map((b) => <button key={b} type="button" onClick={() => setBudget(budget === b ? null : b)} className={pill(budget === b).replace('bg-[#F4F4F2]', 'bg-white')}>{b}</button>)}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </section>
-
-            <section>
-              <p className={step}>Anything else MYRA should know{optional}</p>
-              <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2}
-                placeholder="I'll be sitting on the floor · my sister is wearing black · it's outdoors after 10pm"
-                className="myra-guide-text mt-3 w-full rounded-[22px] bg-[#F4F4F2] px-6 py-4 text-[clamp(19px,1.1vw,28px)] outline-none border-2 border-transparent focus:border-[#C9C9C9] resize-y" />
-            </section>
-
-            <div className="rounded-[22px] bg-[#F7F7F5] px-5 py-5 space-y-4">
-              <p className="text-[clamp(18px,1vw,24px)] text-[#6E6B65]">
-                The brief <span className="ml-3 text-[#2B2B2B]">{brief || 'Pick the occasion to start'}</span>
-              </p>
-              <div className="flex flex-wrap items-center gap-4">
-                <button type="button" disabled={!canSend} onClick={submit}
-                  className="myra-silver-button !w-auto px-[1.6em] text-[clamp(20px,1.2vw,30px)] tracking-[0.08em] disabled:opacity-40 disabled:pointer-events-none">
-                  {busy ? (testing ? 'Composing…' : 'Sending…') : testing ? 'Run the test' : 'Ask MYRA'}
-                </button>
-                <button type="button" onClick={closeForm} className="text-[clamp(20px,1.2vw,30px)] px-[1.3em] py-[0.6em] rounded-full bg-white text-[#2B2B2B] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]">Not now</button>
-                {!canSend && !busy && <span className="text-[clamp(18px,1vw,24px)] text-[#8A8F95]">{!occasion ? 'Pick the occasion to continue.' : 'Pick a time of day to continue.'}</span>}
-              </div>
-              {testing && (feel || where || limits.length || around || budget || words) && (
-                <p className="text-[16px] text-[#7C838B]">In the test, the composer uses the occasion and weather. The rest is the brief her stylist sees.</p>
-              )}
-              {error && <p className="text-[20px] text-[#B83A3A]">{error}</p>}
-            </div>
+            {busy && !testing && <p className="text-[17px] text-[#5B5F66]">Sending to MYRA…</p>}
+            {testing && (
+              <p className="text-[15px] text-[#7C838B]">Test: the composer uses the occasion and the weather read from the words.</p>
+            )}
+            {error && <p className="text-[18px] text-[#B83A3A]">{error}</p>}
           </div>
           </div>
         </div>,
@@ -1689,7 +1725,7 @@ function AskPanel({
       {preview && (
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={() => setFormOpen(true)} className="myra-silver-button !w-auto px-[1.6em] text-[20px] tracking-[0.08em]">Change the brief</button>
-          <button type="button" onClick={submit} disabled={busy} className="text-[20px] px-7 py-3.5 rounded-full bg-white text-[#2B2B2B] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]">{busy ? 'Composing…' : 'Run the test again'}</button>
+          <button type="button" onClick={() => void submit()} disabled={busy} className="text-[20px] px-7 py-3.5 rounded-full bg-white text-[#2B2B2B] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]">{busy ? 'Composing…' : 'Run the test again'}</button>
           <button type="button" onClick={onDone} className="text-[20px] px-7 py-3.5 rounded-full bg-white text-[#2B2B2B] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]">Close</button>
         </div>
       )}

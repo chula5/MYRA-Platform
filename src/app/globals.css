@@ -752,8 +752,17 @@ html.myra-app body:has(.myra-web-only) { background-color: #E6E6E9; }
 @media (hover: none), (max-width: 640px) {
   .myra-app { background-attachment: scroll; }
 }
-/* Rooms that still paint their own pearl sit on the app's ground instead. */
-.myra-app .myra-pearl { background: transparent; }
+/* Rooms that still paint their own pearl sit on the app's ground instead —
+   opaque, because sheets and the loading mirror use .myra-pearl as a screen
+   that must hide the page under it (2026-12-02: a clear curtain showed the
+   mirror over For You, and the chat sheet over Events). */
+.myra-app .myra-pearl {
+  background-color: #EBECEF;
+  background-image: linear-gradient(180deg, #F1F2F4 0%, #E4E5E8 100%);
+}
+/* The page never rubber-bands: the header and tab bar stay put while only
+   the room between them scrolls (Chloe, 2026-12-02). */
+html:has(.myra-app), html:has(.myra-app) body { overscroll-behavior-y: none; }
 
 .app-kicker { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6F76; font-weight: 600; }
 .app-h1 {
@@ -832,7 +841,8 @@ html.myra-app body:has(.myra-web-only) { background-color: #E6E6E9; }
 .app-tab-on { background: #fff; box-shadow: 0 4px 14px -6px rgba(20, 22, 26, 0.3); }
 
 /* Rows that scroll sideways without a scrollbar. */
-.app-row { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.app-row { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 24px; }
+@media (min-width: 640px) { .app-row { scroll-padding-inline: 40px; } }
 .app-row::-webkit-scrollbar { display: none; }
 .app-row > * { scroll-snap-align: start; }
 .app-circle.app-circle-on { background: #0B0C0E; color: #fff; border-color: #0B0C0E; }

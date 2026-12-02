@@ -11,7 +11,8 @@ const config: CapacitorConfig = {
   server: {
     // The app opens straight into the private-stylist member area. Not-signed-in
     // users are sent through the member sign-in flow by the server.
-    url: 'https://www.myraassistant.co.uk/me',
+    // Looks is the home room (2026-12-02); /me itself also redirects a fresh open there.
+    url: 'https://www.myraassistant.co.uk/me/looks',
     // Allow the in-app browser to navigate the live site over HTTPS.
     allowNavigation: ['www.myraassistant.co.uk', 'myraassistant.co.uk'],
   },

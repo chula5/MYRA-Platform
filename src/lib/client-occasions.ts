@@ -98,3 +98,64 @@ export function occasionsForMember(profile: Record<string, string> | null | unde
   // Not an occasion MYRA composes for — it says whether children's things belong in her brief at all.
   return (FREQUENCY_RANK[profile.kids ?? ''] ?? 0) > 0 ? [...ranked, 'kids'] : ranked
 }
+
+// ── THE SIMPLE ASK (Chloe, 2026-12-02) ──────────────────────────────────────
+// She types the occasion or taps one; MYRA reads the rest from her words
+// instead of asking When / Feel / Weather. One question back at most.
+
+/** The kind her typed words name, or null when they name none. */
+export function askKindFromWords(text: string): string | null {
+  const t = text.toLowerCase()
+  if (!t.trim()) return null
+  const rules: [RegExp, string][] = [
+    [/wedding|engagement|anniversary|hen (do|party)/, 'wedding'], [/black tie|gala|\bball\b/, 'black_tie'],
+    [/christening|baptism/, 'christening'], [/funeral|memorial/, 'funeral'], [/races|ascot/, 'races'],
+    [/graduation/, 'graduation'], [/garden party/, 'garden_party'], [/birthday/, 'birthday'],
+    [/school|sports day|nativity|parents.? evening|playdate/, 'kids'],
+    [/theatre|theater|opera|ballet|concert|gig/, 'theatre'], [/date night|\bdate\b/, 'date'],
+    [/interview|presentation|pitch|conference|keynote|big meeting/, 'work_big'],
+    [/holiday|villa|beach|vacation|summer break/, 'holiday'], [/weekend away|mini.?break|city break/, 'weekend_away'],
+    [/\btrip\b|travel|flight|airport|packing|abroad|\bski/, 'trip'],
+    [/dinner|drinks|supper|\bbar\b|cocktail|restaurant/, 'dinner'], [/family lunch|sunday lunch/, 'family_lunch'],
+    [/party|launch|exhibition|gallery|event/, 'event'],
+    [/office|\bwork\b|meeting|client/, 'work'],
+    [/everyday|errands|weekend|brunch|lunch|coffee|casual|day off/, 'everyday'],
+  ]
+  for (const [re, id] of rules) if (re.test(t)) return id
+  return null
+}
+
+/** Time of day, read from her words first and the kind second (dinner is evening). */
+export function askWhenFor(kindId: string, text: string): string {
+  const t = text.toLowerCase()
+  if (/\blate\b|club|after.?party/.test(t)) return 'Late'
+  if (/morning|brunch|lunch|daytime|\bday\b|afternoon/.test(t)) return 'Day'
+  if (/dinner|drinks|evening|night|supper|cocktail/.test(t)) return 'Evening'
+  const byKind: Record<string, string> = {
+    dinner: 'Evening', date: 'Evening', theatre: 'Evening', black_tie: 'Evening',
+    wedding: 'Day into night', event: 'Day into night', birthday: 'Day into night',
+  }
+  return byKind[kindId] ?? 'Day'
+}
+
+/** Climate from a place or season in her words; null when they say nothing about it. */
+export function askClimateFromWords(text: string): 'hot' | 'cold' | 'temperate' | null {
+  const t = text.toLowerCase()
+  if (/beach|villa|summer|\bhot\b|ibiza|mallorca|majorca|marbella|malaga|m[aá]laga|greece|greek|italy|amalfi|sicily|portugal|lisbon|algarve|spain|dubai|caribbean|bali|morocco|marrakech|cannes|nice\b|riviera|tropical|safari/.test(t)) return 'hot'
+  if (/\bski|snow|winter|\bcold\b|alps|edinburgh|scotland|highlands|iceland|norway|copenhagen|stockholm|new york in (dec|jan|feb)|christmas market/.test(t)) return 'cold'
+  if (/spring|autumn|mild/.test(t)) return 'temperate'
+  return null
+}
+
+/**
+ * The one question MYRA asks back before styling, or null to go straight on.
+ * A trip with no place in it needs the place; dinner or a date with no setting
+ * is asked where. Everything else is enough as it is.
+ */
+export function askFollowUp(kindId: string, text: string): string | null {
+  const hasPlace = /\b(in|to|at|near)\s+[A-Za-zÀ-ÿ]{3,}/i.test(text) ||
+    /beach|ski|city|countryside|country house|villa|seaside|by the sea|local|smart|club|restaurant|home|pub|bar\b/i.test(text)
+  if (['trip', 'holiday', 'weekend_away'].includes(kindId) && !hasPlace) return 'Where are you heading?'
+  if (['dinner', 'date'].includes(kindId) && !hasPlace) return 'Where is it?'
+  return null
+}

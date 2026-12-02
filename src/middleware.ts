@@ -52,6 +52,23 @@ export async function middleware(request: NextRequest) {
     return NextResponse.rewrite(url)
   }
 
+  // THE APP OPENS ON LOOKS (Chloe, 2026-12-02). The iPhone shell (build 11 and
+  // earlier) starts at /me; a fresh page load of /me with nothing asked of it —
+  // no query (?door=, deep links), not a client-side room change (those carry
+  // the RSC header) — goes to Looks. Tapping FOR YOU in the tab bar still opens For You.
+  if (
+    request.nextUrl.pathname === '/me' &&
+    request.method === 'GET' &&
+    !request.nextUrl.search &&
+    !request.headers.get('rsc') &&
+    !request.headers.get('next-router-prefetch') &&
+    !request.headers.get('referer')
+  ) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/me/looks'
+    return NextResponse.redirect(url)
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(

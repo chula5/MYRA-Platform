@@ -494,34 +494,11 @@ export default function BrowseClient() {
               <CloseIcon className="w-5 h-5" />
             </button>
           )}
-          {/* Keep this search: MYRA keeps looking and the finds wait under YOUR SEARCHES. */}
-          {canKeep && (
-            <button
-              type="button"
-              onClick={() => void keepSearch()}
-              disabled={!!keptSearch || keeping}
-              className={`max-sm:!hidden ${keptSearch ? 'app-chip' : 'app-chip-on'}`}
-            >
-              {keptSearch ? 'Saved ✓ · Myra is looking' : keeping ? 'Saving…' : 'Save this search'}
-            </button>
-          )}
           {/* Speak the search: the black disc at the end of the bar. */}
           <span className="shrink-0 inline-flex [&_button[aria-pressed='false']]:!bg-[#0B0C0E] [&_button[aria-pressed='false']]:!text-white [&_button]:!w-[46px] [&_button]:!h-[46px]">
             <MicButton size="bar" onText={(t, final) => { setDraft(t); if (final) void ask(t) }} />
           </span>
         </form>
-        {canKeep && (
-          <div className="sm:hidden flex mt-3">
-            <button
-              type="button"
-              onClick={() => void keepSearch()}
-              disabled={!!keptSearch || keeping}
-              className={keptSearch ? 'app-chip' : 'app-chip-on'}
-            >
-              {keptSearch ? 'Saved ✓ · Myra is looking' : keeping ? 'Saving…' : 'Save this search'}
-            </button>
-          </div>
-        )}
 
         {/* Her kept searches, once she has asked: switch between them in a tap. */}
         {started && searches.length > 0 && (
@@ -598,9 +575,17 @@ export default function BrowseClient() {
 
       {!busy && pieces && (
         <div className="mt-10">
-          <div className="flex flex-wrap items-center gap-3 mb-5">
-            {read.length > 0 && (
-              <p className="text-[15px] sm:text-[17px] text-[#5B5F66] mr-auto">Read as {read.join(' · ')}</p>
+          {/* One row (Chloe, 2026-12-02): keep the search, past her budget, filter. No instructions. */}
+          <div className="flex flex-nowrap items-center gap-2 sm:gap-3 mb-5">
+            {canKeep && (
+              <button
+                type="button"
+                onClick={() => void keepSearch()}
+                disabled={!!keptSearch || keeping}
+                className={`min-w-0 truncate ${keptSearch ? 'app-chip' : 'app-chip-on'}`}
+              >
+                {keptSearch ? 'Saved ✓ · Myra is looking' : keeping ? 'Saving…' : 'Save this search'}
+              </button>
             )}
             {/* Past her price bands for this search: the £ switch. It says how
                 many answers wait above her budget, so a thin result is never a
@@ -609,15 +594,16 @@ export default function BrowseClient() {
               type="button"
               onClick={() => { const next = !fAbove; setFAbove(next); if (asked) void run(asked, { ...currentFilters(), aboveBudget: next }) }}
               aria-pressed={fAbove}
-              aria-label={fAbove ? 'Back to your budget' : 'Show pieces above your budget'}
-              className={`ml-auto ${fAbove ? 'app-chip-on' : 'app-chip'}`}
+              aria-label={fAbove ? 'Back to your budget' : 'Show above my budget'}
+              title={overBudget ? `${overBudget} above your budget` : 'Above your budget'}
+              className={`ml-auto shrink-0 ${fAbove ? 'app-chip-on' : 'app-chip'}`}
             >
-              £ {fAbove ? 'Above my budget ✓' : overBudget ? `${overBudget} above my budget` : 'Above my budget'}
+              +£
             </button>
             <button
               type="button"
               onClick={() => setFiltersOpen((o) => !o)}
-              className={activeCount ? 'app-chip-on' : 'app-chip'}
+              className={`shrink-0 ${activeCount ? 'app-chip-on' : 'app-chip'}`}
             >
               <SlidersIcon className="w-[18px] h-[18px]" />Filter{activeCount ? ` · ${activeCount}` : ''}
             </button>
@@ -689,28 +675,9 @@ export default function BrowseClient() {
           {pieces.length === 0 && similar.length === 0 && (
             <p className="myra-guide-text normal-case text-[19px] text-[#4A4E57]">Nothing for that yet. Try it another way.</p>
           )}
-          {pieces.length === 0 && similar.length > 0 && (
-            <p className="myra-guide-text normal-case text-[19px] text-[#4A4E57] mb-5">
-              Nothing exactly that yet. Here is what comes closest.
-            </p>
-          )}
-          {pieces.length > 0 && (
-            <div className="flex justify-center mb-8">
-              <p
-                className={`${picked ? '' : 'animate-bounce'} app-pill`}
-                style={{ animationIterationCount: 3 }}
-              >
-                Style any piece · tap Style on it ↓
-              </p>
-            </div>
-          )}
           {fresh.length > 0 && (
             <div className="mb-12">
-              <p className="app-h2">Myra&rsquo;s finds for this search · {fresh.length}</p>
-              <p className="myra-guide-text normal-case text-[16px] sm:text-[18px] text-[#6E6B65] mt-1 mb-5">
-                Tap Yes to keep one, Not this to teach the search.{shopNote ? '' : ' Myra keeps looking every hour, in the shops too.'}
-              </p>
-              {shopNote && <p className="text-[15px] sm:text-[17px] tracking-[0.12em] text-[#7C838B] -mt-3 mb-5">{shopNote}</p>}
+              <p className="app-h2 mb-5">Myra&rsquo;s finds · {fresh.length}</p>
               {grid(fresh, true)}
             </div>
           )}

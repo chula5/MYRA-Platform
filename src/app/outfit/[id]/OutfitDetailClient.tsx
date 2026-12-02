@@ -2,6 +2,7 @@
 
 import WaysToWear from '@/components/me/WaysToWear'
 import { noticePieces } from '@/app/me/ways/actions'
+import { brandFaceFor } from '@/app/me/ways/piece-extras'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import FallbackImage from '@/components/FallbackImage'
@@ -85,6 +86,8 @@ interface OutfitDetailClientProps {
       pieces: LookHeroPiece[]
       verdict: 'yes' | 'no' | null
       onVerdict?: (v: 'yes' | 'no', reasons: string[], words: string) => Promise<{ error?: string }>
+      /** Her answer is kept and the look has left the screen: move on. */
+      onAnswered?: (v: 'yes' | 'no') => void
       reasons: { id: string; label: string }[]
       share?: React.ReactNode
       readOnly?: boolean
@@ -492,6 +495,9 @@ export default function OutfitDetailClient({
           onOpenPiece={openPiece}
           verdict={host.look.verdict}
           onVerdict={host.look.onVerdict}
+          onAnswered={host.look.onAnswered}
+          hasPrev={hasPrevLook}
+          hasNext={hasNextLook}
           reasons={host.look.reasons}
           share={host.look.share}
           readOnly={host.look.readOnly}
@@ -761,7 +767,8 @@ export default function OutfitDetailClient({
 
         {/* Source Items / Similar Looks / Explore Styles are now overlaid on the
             image above (editorial). Only SAVE remains here for signed-in users. */}
-        {canSave && (
+        {/* On her piece view the heart on the picture keeps the piece; the look's SAVE stays on the look. */}
+        {canSave && !(host && currentItem) && (
           <div className="flex items-center justify-center">
             <SaveHeartButton outfitId={outfitId} initialSaved={initialSaved} variant="detail" />
           </div>
@@ -976,8 +983,19 @@ function ItemDetailView({
     return () => { live = false }
   }, [item.item_id, outfitId])
 
+  // Her piece view (redesign 2026-12-02): the brand's logo, a link to its site.
+  const [face, setFace] = useState<{ logo: string | null; site: string | null }>({ logo: null, site: null })
+  useEffect(() => {
+    if (!soft) return
+    let live = true
+    setFace({ logo: null, site: null })
+    brandFaceFor(item.item_id).then((f) => { if (live) setFace(f) }).catch(() => { /* the name stands in */ })
+    return () => { live = false }
+  }, [item.item_id, soft])
+
   // Big item view: GBP with the original currency in brackets, e.g. "£335 (€390)".
   const price = formatGbp(item.price ?? null, item.currency ?? null, { showOriginal: true })
+    || (soft && typeof (item as any).price_gbp === 'number' ? `£${Math.round((item as any).price_gbp)}` : null)
   const descriptors = [
     item.item_type ? String(item.item_type).replace(/_/g, ' ') : null,
     item.material_primary,
@@ -1006,6 +1024,37 @@ function ItemDetailView({
           opacity: entered ? 1 : 0,
         }}
       >
+        {soft ? (
+          // Hers: the brand (its logo when MYRA has one) linking to its site,
+          // name and price on one line, and the shop button straight under
+          // them — visible without scrolling on a phone (Chloe, 2026-12-02).
+          <div>
+            <div className="flex items-center justify-between gap-4">
+              {(() => {
+                const mark = face.logo
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={face.logo} alt={item.brand?.name ?? ''} className="h-6 sm:h-7 w-auto max-w-[180px] object-contain" />
+                  : <span className="text-[16px] font-semibold text-[#0B0C0E]">{item.brand?.name ?? 'MYRA'}</span>
+                return face.site
+                  ? <a href={face.site} target="_blank" rel="noopener noreferrer" aria-label={`${item.brand?.name ?? 'The brand'}'s website`} className="inline-flex items-center">{mark}</a>
+                  : mark
+              })()}
+              <button type="button" onClick={onBackToOutfit} className="shrink-0 text-[15px] text-[#5B5F66] hover:text-[#0B0C0E]">← Back to look</button>
+            </div>
+            <div className="mt-3 flex items-start justify-between gap-4">
+              <h2 className="text-[22px] sm:text-[30px] font-extrabold tracking-[-0.02em] leading-[1.12] text-[#0B0C0E]">{item.product_name}</h2>
+              {price && <span className="shrink-0 text-[20px] sm:text-[24px] font-extrabold tracking-[-0.02em] text-[#0B0C0E]">{price}</span>}
+            </div>
+            {descriptors.length > 0 && (
+              <p className="mt-1 text-[15px] text-[#5B5F66]">{descriptors.map((d) => d.charAt(0).toUpperCase() + d.slice(1)).join(' · ')}</p>
+            )}
+            {item.retailer_url && (
+              <ShopLink item={item} outfitId={outfitId} className="app-pill-dark mt-4 w-full sm:w-auto sm:min-w-[300px] !py-4 !text-[16px]">
+                Go to retailer website ↗
+              </ShopLink>
+            )}
+          </div>
+        ) : (<>
         <button
           onClick={onBackToOutfit}
           className={`${soft ? 'text-[14px] text-[#55534E]' : 'text-[10px] text-[#A8A8A4]'} tracking-[0.12em] hover:text-[#4A4E57] transition-colors duration-300`}
@@ -1047,13 +1096,14 @@ function ItemDetailView({
             Go to retailer website →
           </ShopLink>
         )}
+        </>)}
       </div>
 
       {/* Image — right on desktop, top on mobile. Two stacked layers cross-fade
           from the previous product to the new one, with a slow scale settle. */}
       <div className="order-1 sm:order-2">
         <div className="relative" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-          <div className={`relative aspect-[3/4] w-full bg-[#F7F7F5] overflow-hidden ${soft ? 'rounded-[18px]' : ''}`}>
+          <div className={`relative w-full bg-[#F7F7F5] overflow-hidden ${soft ? 'h-[46vh] sm:h-auto sm:aspect-[3/4] rounded-[24px] bg-white' : 'aspect-[3/4]'}`}>
             {/* Outgoing product — sits underneath, faded out by the new one. */}
             {back && (
               <FallbackImage
@@ -1086,7 +1136,7 @@ function ItemDetailView({
                 type="button"
                 onClick={onToggleSave}
                 aria-label={saved ? 'Remove from saved' : 'Save this piece'}
-                className="absolute top-3 left-3 z-20 w-10 h-10 rounded-full bg-white/90 shadow-[0_2px_8px_rgba(0,0,0,0.15)] flex items-center justify-center"
+                className={soft ? 'app-circle !absolute top-3 left-3 z-20' : 'absolute top-3 left-3 z-20 w-10 h-10 rounded-full bg-white/90 shadow-[0_2px_8px_rgba(0,0,0,0.15)] flex items-center justify-center'}
               >
                 <span className={`text-[22px] leading-none ${saved ? 'text-[#C8302A]' : 'text-[#2B2B2B]'}`}>{saved ? '♥' : '♡'}</span>
               </button>

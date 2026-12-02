@@ -28,9 +28,10 @@ export default async function ProfilePage({ searchParams }: { searchParams?: { t
   if (me) {
     const tab = searchParams?.tab === 'inspiration' || searchParams?.tab === 'threads' ? searchParams.tab : 'settings'
     return (
-      <div className="-mx-6 sm:-mx-10 -my-10">
-        <nav aria-label="You sections" className="sticky top-0 z-20 myra-pearl border-b border-[rgba(43,43,43,0.14)] px-6 sm:px-10 pt-4">
-          <div className="flex gap-6 sm:gap-10 overflow-x-auto">
+      <div className="-mx-6 sm:-mx-10">
+        {/* Not sticky: the room header is pinned above, and these sit under it (Chloe, 2026-12-02). */}
+        <nav aria-label="You sections" className="px-5 sm:px-10">
+          <div className="app-row">
             {[
               ['settings', 'Settings'],
               ['inspiration', 'Inspiration'],
@@ -40,7 +41,7 @@ export default async function ProfilePage({ searchParams }: { searchParams?: { t
                 key={id}
                 href={id === 'settings' ? '/me/profile' : `/me/profile?tab=${id}`}
                 aria-current={tab === id ? 'page' : undefined}
-                className={`shrink-0 border-b-2 px-1 pb-3 text-[15px] sm:text-[18px] tracking-[0.1em] transition-colors ${tab === id ? 'border-[#2B2B2B] text-[#2B2B2B]' : 'border-transparent text-[#8C8A85] hover:text-[#2B2B2B]'}`}
+                className={`shrink-0 ${tab === id ? 'app-chip-on' : 'app-chip'}`}
               >
                 {label}
               </Link>

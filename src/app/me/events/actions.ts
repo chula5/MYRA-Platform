@@ -13,6 +13,7 @@ import {
   type KnownEventView, type StylingTaskView, type TaskSource, type TaskStatus,
 } from '@/lib/events/store'
 import { dismissPick, eventsWithPicks, setKnownEventBrief, type EventWithPicks } from '@/lib/events/picks'
+import { findForEvent } from '@/lib/events/finder'
 
 export interface EventsAreaView {
   memberId: string | null
@@ -57,10 +58,26 @@ export async function dismissMyEventPick(pickId: string, asMemberId?: string): P
 export async function scheduleMyStylingTask(
   input: { calendarEventId?: string | null; eventLabel?: string; eventDate?: string; brief: string; source: TaskSource },
   asMemberId?: string,
-): Promise<{ task?: StylingTaskView; error?: string }> {
+): Promise<{ task?: StylingTaskView; found?: number; error?: string }> {
   const me = await resolveClientMember(asMemberId)
   if (!me) return { error: 'Not signed in' }
-  return createStylingTask(me.memberId, input)
+  const made = await createStylingTask(me.memberId, input)
+  if (made.error || !made.task) return made
+  // New pieces asked for: MYRA looks now, so the event has something to tap
+  // the moment it is set (Chloe, 2026-12-02: "Tartan dress" sat at Not started).
+  let found = 0
+  const admin = createAdminClient() as any
+  const { data: t } = await admin.from('member_styling_task').select('known_event_id, event_label')
+    .eq('task_id', made.task.task_id).eq('member_id', me.memberId).maybeSingle()
+  const task = { ...made.task, known_event_id: t?.known_event_id ?? made.task.known_event_id }
+  if (made.task.source !== 'wardrobe') {
+    if (t?.known_event_id) {
+      const r = await findForEvent(admin, me.memberId, { event_id: t.known_event_id, label: t.event_label ?? '' }, made.task.brief)
+        .catch((err) => { console.error('[events] finder', err); return null })
+      found = r?.added.length ?? 0
+    }
+  }
+  return { task, found }
 }
 
 export async function setMyStylingTaskStatus(

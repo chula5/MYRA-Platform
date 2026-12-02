@@ -220,24 +220,19 @@ export default function BrandPicker({
   const body = (
     <>
       {!bare && (
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div>
-            <h2 className={heading}>Your brands</h2>
-            <p className={`${label} mt-1`}>
+        // A folded row like the rest of YOU (Chloe, 2026-12-02): tap to open.
+        <button type="button" onClick={() => setUnfolded((u) => !u)} aria-expanded={unfolded}
+          className="w-full flex items-center justify-between gap-4 text-left">
+          <span className="min-w-0">
+            <span className="block text-[20px] sm:text-[24px] font-semibold tracking-[-0.01em] text-[#0B0C0E]">Your brands</span>
+            <span className="block mt-0.5 text-[15px] sm:text-[17px] text-[#6E7278] truncate">
               {lovedList.length ? `${lovedList.length} loved` : 'None chosen yet'}
               {neverList.length ? ` · ${neverList.length} not for me` : ''}
               {busy ? ' · saving…' : ''}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setUnfolded((u) => !u)}
-            aria-expanded={unfolded}
-            className={`${groupBtn} ${unfolded ? 'bg-[#2B2B2B] text-white' : 'bg-white text-[#2B2B2B] shadow-[0_8px_16px_-12px_rgba(120,120,120,0.8)]'}`}
-          >
-            {unfolded ? 'DONE ▴' : 'SELECT BRANDS ▾'}
-          </button>
-        </div>
+            </span>
+          </span>
+          <span aria-hidden className={`shrink-0 grid place-items-center w-9 h-9 rounded-full bg-[#F1F2F4] text-[20px] text-[#3A3D42] transition-transform ${unfolded ? 'rotate-90' : ''}`}>›</span>
+        </button>
       )}
 
       {showAll && (<>
@@ -403,5 +398,5 @@ export default function BrandPicker({
   )
 
   if (bare) return <div>{body}</div>
-  return <section className={`${card} lg:col-span-2`} data-tour="brands">{body}</section>
+  return <section className="rounded-[24px] bg-white/85 shadow-[0_14px_32px_-24px_rgba(43,43,43,0.35)] px-5 sm:px-7 py-5" data-tour="brands">{body}</section>
 }

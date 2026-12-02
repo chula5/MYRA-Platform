@@ -39,6 +39,8 @@ function onIphone(): boolean {
   return typeof navigator !== 'undefined' && /iPhone|iPad/.test(navigator.userAgent)
 }
 
+const row = 'min-w-0 rounded-[24px] bg-white/85 shadow-[0_14px_32px_-24px_rgba(43,43,43,0.35)]'
+const tile = 'flex min-w-[160px] flex-1 items-center gap-4 rounded-2xl bg-white px-4 py-4 shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]'
 const card = 'min-w-0 rounded-[28px] bg-white/80 shadow-[0_18px_40px_-24px_rgba(43,43,43,0.35)] p-6 sm:p-9'
 const heading = 'text-[clamp(26px,1.7vw,40px)] text-[#2B2B2B]'
 const label = 'text-[clamp(20px,1.1vw,28px)] text-[#55534E]'
@@ -80,6 +82,7 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
   const [typesAvoided, setTypesAvoided] = useState<string[]>(initial?.typesAvoided ?? [])
   const [neverWears, setNeverWears] = useState(initial?.neverWears ?? '')
   const [occasions, setOccasions] = useState<string[]>(initial?.occasions ?? [])
+  const [open, setOpen] = useState<string | null>(null)
   const [editingPreferences, setEditingPreferences] = useState<Record<'colours' | 'shapes' | 'pieces', boolean>>({ colours: false, shapes: false, pieces: false })
   const [saving, setSaving] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -192,38 +195,60 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
     ...view.instagram.map((c) => ({ id: c.connection_id, kind: 'instagram' as const, service: 'instagram' as const, title: 'Instagram', who: c.username ? `@${c.username}` : 'Instagram', when: `synced ${when(c.last_synced_at)}` })),
   ]
 
+  // Every section is a row she taps open (Chloe, 2026-12-02): one open at a
+  // time, the rest folded to their title and a one-line summary.
+  const fold = (id: string, title: React.ReactNode, summary: string | null, body: React.ReactNode, extra: { anchor?: string } = {}) => {
+    const isOpen = open === id
+    return (
+      <section id={extra.anchor} className={`${row} scroll-mt-28`}>
+        <button type="button" aria-expanded={isOpen} onClick={() => setOpen((o) => (o === id ? null : id))}
+          className="w-full flex items-center justify-between gap-4 text-left px-5 sm:px-7 py-5">
+          <span className="min-w-0">
+            <span className="block text-[20px] sm:text-[24px] font-semibold tracking-[-0.01em] text-[#0B0C0E]">{title}</span>
+            {summary && !isOpen && <span className="block mt-0.5 text-[15px] sm:text-[17px] text-[#6E7278] truncate">{summary}</span>}
+          </span>
+          <span aria-hidden className={`shrink-0 grid place-items-center w-9 h-9 rounded-full bg-[#F1F2F4] text-[20px] text-[#3A3D42] transition-transform ${isOpen ? 'rotate-90' : ''}`}>›</span>
+        </button>
+        {isOpen && <div className="px-5 sm:px-7 pb-7">{body}</div>}
+      </section>
+    )
+  }
+  const short = (list: string[], all: { id?: string; value?: string; label: string }[]) => {
+    const names = list.map((x) => all.find((a) => (a.id ?? a.value) === x)?.label).filter(Boolean).map((l) => titleCase(String(l)))
+    return names.length ? (names.length > 3 ? `${names.slice(0, 3).join(' · ')} +${names.length - 3}` : names.join(' · ')) : 'Not set yet'
+  }
+  const sizeSummary = SIZE_CATEGORIES.filter((c) => sizes[c].value != null)
+    .map((c) => `${SIZE_LABEL[c].split(' ')[0]} ${sizes[c].value}${sizes[c].adjacent != null ? `/${sizes[c].adjacent}` : ''}`).join(' · ') || 'Not set yet'
+
   return (
-    <div className="myra-pearl min-h-[80vh] px-6 sm:px-10 py-10 sm:py-14">
-      <div className="flex items-end justify-between gap-6 flex-wrap mb-8 sm:mb-12">
-        <h1 className="text-[clamp(44px,4vw,96px)] leading-none text-[#2B2B2B]">You</h1>
-        <div className="flex items-center gap-4">
-          {note && <span className="text-[clamp(20px,1.1vw,28px)] text-[#55534E]">{note}</span>}
+    <div className="min-h-[80vh] px-5 sm:px-10 pt-6 pb-10 sm:pt-10 sm:pb-14">
+      <div className="max-w-[860px] flex items-center justify-between gap-6 mb-6 sm:mb-8">
+        <h1 className="app-h1">You</h1>
+        <div className="flex items-center gap-3">
+          {note && <span className="text-[16px] text-[#55534E]">{note}</span>}
           <button type="button" onClick={save} disabled={!dirty || saving}
-            className={`rounded-full px-9 py-4 text-[clamp(20px,1.1vw,28px)] transition-all ${dirty ? 'bg-[#2B2B2B] text-white hover:scale-[1.03]' : 'bg-white/70 text-[#A8A8A4]'}`}>
+            className={dirty ? 'app-pill-dark' : 'app-pill opacity-60'}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
       </div>
 
-      <div className="grid gap-6 sm:gap-8 grid-cols-[minmax(0,1fr)] lg:grid-cols-2">
-        {/* Name */}
-        <section className={card}>
-          <h2 className={heading}>Your name</h2>
-          <input className={`${field} mt-5`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
-          <label className="mt-8 flex items-center justify-between gap-6 cursor-pointer">
-            <span className={label}>Show me pre-loved and vintage pieces</span>
-            <button type="button" role="switch" aria-checked={secondHand} onClick={() => setSecondHand((s) => !s)}
-              className={`relative shrink-0 w-[76px] h-[42px] rounded-full transition-colors ${secondHand ? 'bg-[#2B2B2B]' : 'bg-[#D9D9D6]'}`}>
-              <span className={`absolute top-[5px] w-[32px] h-[32px] rounded-full bg-white shadow transition-all ${secondHand ? 'left-[39px]' : 'left-[5px]'}`} />
-            </button>
-          </label>
-        </section>
+      <div className="max-w-[860px] flex flex-col gap-3">
+        {fold('name', 'Your name', `${name || 'Not set'}${secondHand ? ' · pre-loved on' : ''}`, (
+          <>
+            <input className={field} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
+            <label className="mt-6 flex items-center justify-between gap-6 cursor-pointer">
+              <span className={label}>Show me pre-loved and vintage pieces</span>
+              <button type="button" role="switch" aria-checked={secondHand} onClick={() => setSecondHand((s) => !s)}
+                className={`relative shrink-0 w-[64px] h-[36px] rounded-full transition-colors ${secondHand ? 'bg-[#2B2B2B]' : 'bg-[#D9D9D6]'}`}>
+                <span className={`absolute top-[4px] w-[28px] h-[28px] rounded-full bg-white shadow transition-all ${secondHand ? 'left-[32px]' : 'left-[4px]'}`} />
+              </button>
+            </label>
+          </>
+        ))}
 
-        {/* Sizes */}
-        <section className={card}>
-          <h2 className={heading}>Your sizes <span className="text-[#A8A8A4]">(UK)</span></h2>
-          {/* On a phone the label takes its own line and the two dropdowns share the next. */}
-          <div className="mt-5 space-y-4">
+        {fold('sizes', <>Your sizes <span className="text-[#A8A8A4] font-normal">(UK)</span></>, sizeSummary, (
+          <div className="space-y-4">
             {SIZE_CATEGORIES.map((c) => (
               <div key={c} className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3">
                 <span className={`${label} col-span-2 sm:col-span-1`}>{SIZE_LABEL[c]}</span>
@@ -238,64 +263,53 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
               </div>
             ))}
           </div>
-        </section>
+        ))}
 
         {/* Brands — her own list, and MYRA's read of it. Saves on its own as
-            she goes: adding a brand re-seeds her whole brand model server-side,
-            which is far too slow to sit behind the Save button that writes her
-            sizes. */}
+            she goes (re-seeding her brand model is too slow for Save). It
+            folds itself: its row opens with SELECT BRANDS. */}
         <BrandPicker testMemberId={testMemberId} />
 
         {/* What she dresses for — so MYRA never offers a school run to someone whose children are grown. */}
-        <section className={`${card} lg:col-span-2`}>
-          <div className="flex items-baseline justify-between gap-4 flex-wrap">
-            <h2 className={heading}>What you dress for</h2>
+        {fold('occasions', 'What you dress for', short(occasions, OCCASION_TYPES as any), (
+          <>
             <p className={label}>Tap the ones that are part of your life.</p>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-2.5">
-            {OCCASION_TYPES.map((o) => {
-              const on = occasions.includes(o.id)
-              return (
-                <button key={o.id} type="button" aria-pressed={on}
-                  onClick={() => setOccasions((cur) => (cur.includes(o.id) ? cur.filter((x) => x !== o.id) : [...cur, o.id]))}
-                  className={chip(on ? 'loved' : 'none')}>
-                  {titleCase(o.label)}
-                </button>
-              )
-            })}
-          </div>
-        </section>
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              {OCCASION_TYPES.map((o) => {
+                const on = occasions.includes(o.id)
+                return (
+                  <button key={o.id} type="button" aria-pressed={on}
+                    onClick={() => setOccasions((cur) => (cur.includes(o.id) ? cur.filter((x) => x !== o.id) : [...cur, o.id]))}
+                    className={chip(on ? 'loved' : 'none')}>
+                    {titleCase(o.label)}
+                  </button>
+                )
+              })}
+            </div>
+          </>
+        ))}
 
-        {/* Colours */}
-        <section className={`${card} lg:col-span-2`}>
-          <div className="flex items-baseline justify-between gap-4 flex-wrap">
-            <h2 className={heading}>Colours</h2>
-            <button type="button" onClick={() => setEditingPreferences((p) => ({ ...p, colours: !p.colours }))} className="text-[18px] text-[#2B2B2B] underline underline-offset-4">{editingPreferences.colours ? 'Done' : 'Edit colours'}</button>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-2.5">
-            {(editingPreferences.colours ? COLOUR_SHADES : COLOUR_SHADES.filter((s) => loved.includes(s.id))).map((s) => {
-              const on = loved.includes(s.id)
-              return (
-                <button key={s.id} type="button" onClick={() => toggleLove(s.id, setLoved, setAvoided)} aria-pressed={on} className={chip(on ? 'loved' : 'none')}>
-                  {s.label.toLowerCase().replace(/(^|\s|\/)\S/g, (m) => m.toUpperCase())}
-                </button>
-              )
-            })}
-          </div>
-          {!editingPreferences.colours && !loved.length && <p className={`${label} mt-5`}>Choose the colours you love.</p>}
-          <h3 className={`${label} mt-8`}>Anything you never wear</h3>
-          <textarea className={`${field} !rounded-[28px] mt-3 min-h-[110px] resize-y myra-guide-text`} value={neverWears}
-            onChange={(e) => setNeverWears(e.target.value)} placeholder="Crop tops, anything too tight on the arms…" />
-        </section>
+        {fold('colours', 'Colours', `${short(loved, COLOUR_SHADES as any)}${neverWears ? ' · never: ' + neverWears : ''}`, (
+          <>
+            <div className="flex flex-wrap gap-2.5">
+              {COLOUR_SHADES.map((s) => {
+                const on = loved.includes(s.id)
+                return (
+                  <button key={s.id} type="button" onClick={() => toggleLove(s.id, setLoved, setAvoided)} aria-pressed={on} className={chip(on ? 'loved' : 'none')}>
+                    {s.label.toLowerCase().replace(/(^|\s|\/)\S/g, (m) => m.toUpperCase())}
+                  </button>
+                )
+              })}
+            </div>
+            <h3 className={`${label} mt-7`}>Anything you never wear</h3>
+            <textarea className={`${field} !rounded-[24px] mt-3 min-h-[100px] resize-y myra-guide-text`} value={neverWears}
+              onChange={(e) => setNeverWears(e.target.value)} placeholder="Crop tops, anything too tight on the arms…" />
+          </>
+        ))}
 
-        {/* Shapes */}
-        <section className={`${card} lg:col-span-2`}>
-          <div className="flex items-baseline justify-between gap-4 flex-wrap">
-            <h2 className={heading}>Shapes</h2>
-            <button type="button" onClick={() => setEditingPreferences((p) => ({ ...p, shapes: !p.shapes }))} className="text-[18px] text-[#2B2B2B] underline underline-offset-4">{editingPreferences.shapes ? 'Done' : 'Edit shapes'}</button>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-2.5">
-            {SHAPE_PREFERENCES.filter((s) => editingPreferences.shapes || shapesLoved.includes(s.id)).map((s) => {
+        {fold('shapes', 'Shapes', short(shapesLoved, SHAPE_PREFERENCES as any), (
+          <div className="flex flex-wrap gap-2.5">
+            {SHAPE_PREFERENCES.map((s) => {
               const on = shapesLoved.includes(s.id)
               return (
                 <button key={s.id} type="button" onClick={() => toggleLove(s.id, setShapesLoved, setShapesAvoided)} aria-pressed={on} className={chip(on ? 'loved' : 'none')}>
@@ -304,16 +318,11 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
               )
             })}
           </div>
-        </section>
+        ))}
 
-        {/* Pieces */}
-        <section className={`${card} lg:col-span-2`}>
-          <div className="flex items-baseline justify-between gap-4 flex-wrap">
-            <h2 className={heading}>Pieces</h2>
-            <button type="button" onClick={() => setEditingPreferences((p) => ({ ...p, pieces: !p.pieces }))} className="text-[18px] text-[#2B2B2B] underline underline-offset-4">{editingPreferences.pieces ? 'Done' : 'Edit pieces'}</button>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-2.5">
-            {PIECE_PREFERENCES.filter((p) => editingPreferences.pieces || typesLoved.includes(p.value)).map((p) => {
+        {fold('pieces', 'Pieces', short(typesLoved, PIECE_PREFERENCES as any), (
+          <div className="flex flex-wrap gap-2.5">
+            {PIECE_PREFERENCES.map((p) => {
               const on = typesLoved.includes(p.value)
               return (
                 <button key={p.value} type="button" onClick={() => toggleLove(p.value, setTypesLoved, setTypesAvoided)} aria-pressed={on} className={chip(on ? 'loved' : 'none')}>
@@ -322,67 +331,55 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
               )
             })}
           </div>
-        </section>
+        ))}
 
         {/* MYRA in her browser — the Mirror extension, Safari on her phone or Chrome on a laptop. */}
-        <section id="mirror" className={`${card} lg:col-span-2 scroll-mt-8`}>
-          <div className="flex items-baseline justify-between gap-4 flex-wrap">
-            <h2 className={heading}>MYRA in Safari and Chrome</h2>
-            <p className={label}>Shop in your own order.</p>
-          </div>
-          <div className="mt-5 flex flex-wrap gap-4">
-            {MIRROR_SAFARI_URL ? <a href={MIRROR_SAFARI_URL} target="_blank" rel="noopener noreferrer" className="flex min-w-[180px] flex-1 items-center gap-4 rounded-2xl bg-white px-4 py-4 shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]"><ServiceMark service="safari" /><span className={label}>Add in Safari</span></a>
-              : <button type="button" onClick={connectMirror} className="flex min-w-[180px] flex-1 items-center gap-4 rounded-2xl bg-white px-4 py-4 text-left shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]"><ServiceMark service="safari" /><span className={label}>Open in Safari</span></button>}
-            {MIRROR_CHROME_URL ? <a href={MIRROR_CHROME_URL} target="_blank" rel="noopener noreferrer" className="flex min-w-[180px] flex-1 items-center gap-4 rounded-2xl bg-white px-4 py-4 shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]"><ServiceMark service="chrome" /><span className={label}>Add in Chrome</span></a>
-              : <button type="button" onClick={connectMirror} className="flex min-w-[180px] flex-1 items-center gap-4 rounded-2xl bg-white px-4 py-4 text-left shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]"><ServiceMark service="chrome" /><span className={label}>Connect Chrome</span></button>}
-            <button type="button" onClick={connectMirror} className="flex min-w-[180px] flex-1 items-center gap-4 rounded-2xl bg-[#2B2B2B] px-4 py-4 text-left text-white"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-[#2B2B2B]">✓</span><span className={label + ' !text-white'}>{view.mirror.connected ? 'Connected' : 'Connect MYRA'}</span></button>
-          </div>
-          <p className={`${label} myra-guide-text mt-4`}>iPhone: Settings → Apps → Safari → Extensions → MYRA Mirror. Then return here and connect it.</p>
-          {(iphone || native) && (
-            <div className={`${label} myra-guide-text mt-4 max-w-4xl space-y-2`}>
-              <p className="flex flex-wrap items-center gap-3">
+        {fold('mirror', 'MYRA in Safari and Chrome', view.mirror.connected ? 'Connected' : 'Shop in your own order', (
+          <>
+            <div className="flex flex-wrap gap-3">
+              {MIRROR_SAFARI_URL ? <a href={MIRROR_SAFARI_URL} target="_blank" rel="noopener noreferrer" className={tile}><ServiceMark service="safari" /><span className={label}>Add in Safari</span></a>
+                : <button type="button" onClick={connectMirror} className={`${tile} text-left`}><ServiceMark service="safari" /><span className={label}>Open in Safari</span></button>}
+              {MIRROR_CHROME_URL ? <a href={MIRROR_CHROME_URL} target="_blank" rel="noopener noreferrer" className={tile}><ServiceMark service="chrome" /><span className={label}>Add in Chrome</span></a>
+                : <button type="button" onClick={connectMirror} className={`${tile} text-left`}><ServiceMark service="chrome" /><span className={label}>Connect Chrome</span></button>}
+              <button type="button" onClick={connectMirror} className="flex min-w-[160px] flex-1 items-center gap-4 rounded-2xl bg-[#2B2B2B] px-4 py-4 text-left text-white"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-[#2B2B2B]">✓</span><span className={label + ' !text-white'}>{view.mirror.connected ? 'Connected' : 'Connect MYRA'}</span></button>
+            </div>
+            <p className={`${label} myra-guide-text mt-4`}>iPhone: Settings → Apps → Safari → Extensions → MYRA Mirror. Then return here and connect it.</p>
+            {(iphone || native) && (
+              <p className={`${label} myra-guide-text mt-3 flex flex-wrap items-center gap-3`}>
                 <span className="[overflow-wrap:anywhere]">Connect opens Safari. If it doesn&rsquo;t, open Safari yourself and go to {SITE.replace(/^https?:\/\//, '')}{connectPath}.</span>
                 <button type="button" onClick={copyConnectLink} className="underline underline-offset-4 text-[#2B2B2B]">{copiedConnect ? 'Copied' : 'Copy the link'}</button>
               </p>
-            </div>
-          )}
-        </section>
+            )}
+          </>
+        ), { anchor: 'mirror' })}
 
         {/* MYRA where she already talks — Claude, ChatGPT. */}
-        <section id="assistant" className={`${card} lg:col-span-2 scroll-mt-8`}>
-          <div className="flex items-baseline justify-between gap-4 flex-wrap">
-            <h2 className={heading}>MYRA in Claude or ChatGPT</h2>
-            <p className={label}>Add MYRA where you chat.</p>
-          </div>
-          <div className="mt-5 flex flex-wrap gap-4">
-            <button type="button" onClick={makeLink} disabled={linkBusy} className="flex min-w-[180px] flex-1 items-center gap-4 rounded-2xl bg-white px-4 py-4 text-left shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]"><ServiceMark service="claude" /><span className={label}>Open Claude</span></button>
-            <button type="button" onClick={makeLink} disabled={linkBusy} className="flex min-w-[180px] flex-1 items-center gap-4 rounded-2xl bg-white px-4 py-4 text-left shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]"><ServiceMark service="chatgpt" /><span className={label}>Open ChatGPT</span></button>
-            {linkState?.connected && <button type="button" onClick={turnLinkOff} disabled={linkBusy} className={pill(false)}>Turn it off</button>}
-          </div>
-          <p className={`${label} myra-guide-text mt-4`}>Open Claude or ChatGPT → add a connector → paste your MYRA link.</p>
-          {link ? <span className={`${label} mt-3 block`}>Copied. It works for {link.days ?? 30} days.</span> : null}
-          {link && (
-            <input
-              readOnly
-              value={link.url}
-              onFocus={(e) => e.currentTarget.select()}
-              className={`${field} mt-4 !text-[clamp(16px,0.9vw,20px)] myra-guide-text`}
-            />
-          )}
-        </section>
+        {fold('assistant', 'MYRA in Claude or ChatGPT', linkState?.connected ? 'Connected' : 'Add MYRA where you chat', (
+          <>
+            <div className="flex flex-wrap gap-3">
+              <button type="button" onClick={makeLink} disabled={linkBusy} className={`${tile} text-left`}><ServiceMark service="claude" /><span className={label}>Open Claude</span></button>
+              <button type="button" onClick={makeLink} disabled={linkBusy} className={`${tile} text-left`}><ServiceMark service="chatgpt" /><span className={label}>Open ChatGPT</span></button>
+              {linkState?.connected && <button type="button" onClick={turnLinkOff} disabled={linkBusy} className={pill(false)}>Turn it off</button>}
+            </div>
+            <p className={`${label} myra-guide-text mt-4`}>Open Claude or ChatGPT → add a connector → paste your MYRA link.</p>
+            {link ? <span className={`${label} mt-3 block`}>Copied. It works for {link.days ?? 30} days.</span> : null}
+            {link && (
+              <input readOnly value={link.url} onFocus={(e) => e.currentTarget.select()}
+                className={`${field} mt-4 !text-[15px] myra-guide-text`} />
+            )}
+          </>
+        ), { anchor: 'assistant' })}
 
-        {/* Connected accounts */}
-        <section className={`${card} lg:col-span-2`}>
-          <h2 className={heading}>Connected accounts</h2>
-          {accounts.length ? (
-            <ul className="mt-5 divide-y divide-[#EDEDEA]">
+        {fold('accounts', 'Connected accounts', accounts.length ? accounts.map((a) => a.title).join(' · ') : 'Nothing connected yet', (
+          accounts.length ? (
+            <ul className="divide-y divide-[#EDEDEA]">
               {accounts.map((a) => (
                 <li key={a.id} className="flex items-center justify-between gap-4 py-4 flex-wrap">
                   <div className="min-w-0 flex items-center gap-4">
                     <ServiceMark service={a.service} />
-                    <div>
-                    <p className="text-[clamp(22px,1.2vw,30px)] text-[#2B2B2B]">{a.title}</p>
-                    <p className="myra-guide-text text-[clamp(20px,1.05vw,26px)] text-[#55534E] truncate">{a.who} · {a.when}</p>
+                    <div className="min-w-0">
+                      <p className="text-[18px] text-[#2B2B2B]">{a.title}</p>
+                      <p className="myra-guide-text text-[15px] text-[#55534E] truncate">{a.who} · {a.when}</p>
                     </div>
                   </div>
                   <button type="button" disabled={busy === a.id} onClick={() => letGo(a.kind, a.id, a.who)} className={pill(false)}>
@@ -392,18 +389,18 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
               ))}
             </ul>
           ) : (
-            <p className={`${label} mt-4`}>Nothing connected yet. Connect your email or Instagram from your Dressing Room.</p>
-          )}
-        </section>
-      </div>
+            <p className={label}>Connect your email or Instagram from your Dressing Room.</p>
+          )
+        ))}
 
-      {/* In the app, signing out also forgets the share sheet's sign-in. */}
-      {!view.test && (
-        <form action={earlyAccessSignOut} onSubmit={() => { void clearNativeShareToken() }} className="mt-10 flex justify-end">
-          <button type="submit" className={pill(false)}>Sign out</button>
-        </form>
-      )}
-      {!view.test && <DeleteAccount />}
+        {/* In the app, signing out also forgets the share sheet's sign-in. */}
+        {!view.test && (
+          <form action={earlyAccessSignOut} onSubmit={() => { void clearNativeShareToken() }} className="mt-6 flex justify-end">
+            <button type="submit" className="app-pill">Sign out</button>
+          </form>
+        )}
+        {!view.test && <DeleteAccount />}
+      </div>
     </div>
   )
 }

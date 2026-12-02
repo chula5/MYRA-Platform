@@ -178,8 +178,9 @@ export default function StylistChat({ asMemberId }: { asMemberId?: string }) {
 
   return (
     <>
-      {!open && <button onClick={() => setOpen(true)} aria-label="Talk to a stylist" className="app-pill fixed right-4 bottom-[calc(80px+env(safe-area-inset-bottom))] sm:right-8 sm:bottom-8 z-[56] !pl-2 !pr-5 !py-2 sm:!py-2.5 sm:!pr-6 !text-[16px] sm:!text-[18px]">
-        <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#0B0C0E] text-white flex items-center justify-center"><SparkleIcon className="w-[18px] h-[18px]" /></span>Stylist
+      {!open && <button onClick={() => setOpen(true)} aria-label="Talk to a stylist" className="app-pill fixed right-4 bottom-[calc(80px+env(safe-area-inset-bottom))] sm:right-8 sm:bottom-8 z-[56] !p-1 sm:!pl-2 sm:!pr-6 sm:!py-2.5 !text-[16px] sm:!text-[18px]">
+        {/* A round button on a phone so it never sits on the room's words; the word comes back on a desktop. */}
+        <span className="w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-[#0B0C0E] text-white flex items-center justify-center"><SparkleIcon className="w-[18px] h-[18px]" /></span><span className="hidden sm:inline">Stylist</span>
       </button>}
 
       <aside className={`fixed right-0 top-0 h-full z-[57] w-[min(1100px,96vw)] myra-pearl shadow-[-8px_0_32px_rgba(43,43,43,0.16)] border-l border-[rgba(43,43,43,0.14)] flex flex-col transition-transform duration-300 ${open ? 'translate-x-0' : 'translate-x-full pointer-events-none'}`}>

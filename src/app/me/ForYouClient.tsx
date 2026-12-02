@@ -7,7 +7,6 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import MirrorCurtain from '@/components/me/MirrorCurtain'
 import ShopBrain from './ShopBrain'
 import SaveScreenshot from '@/components/me/SaveScreenshot'
 import FallbackImage from '@/components/FallbackImage'
@@ -26,30 +25,14 @@ export default function ForYouClient({ view, testMemberId, shopBrain, studioCove
    *  null: it was not back in time, so the section fetches it itself. */
   shopBrain?: ShopBrainView | null
 }) {
-  // The mirror holds the screen until her shop section is back (a beat at
-  // least, a few seconds at most), then lifts on the whole page.
-  const [curtain, setCurtain] = useState<'waiting' | 'leaving' | 'gone'>('waiting')
+  // No curtain any more (Chloe, 2026-12-02): the four doors show at once and
+  // her shop section fills in below when it is back.
   const [brain, setBrain] = useState<'loading' | 'empty' | 'content'>(
     shopBrain ? (shopBrainHasContent(shopBrain) ? 'content' : 'empty') : 'loading',
   )
-  const [beatPassed, setBeatPassed] = useState(false)
-  const [waitedEnough, setWaitedEnough] = useState(false)
   // Price drops in her size: read by ShopBrain, shown on the SAVE tile.
   const [drops, setDrops] = useState<number | null>(null)
 
-  useEffect(() => {
-    let live = true
-    const beat = setTimeout(() => { if (live) setBeatPassed(true) }, 700)
-    const most = setTimeout(() => { if (live) setWaitedEnough(true) }, 2500)
-    return () => { live = false; clearTimeout(beat); clearTimeout(most) }
-  }, [])
-  const ready = waitedEnough || (brain !== 'loading' && beatPassed)
-  useEffect(() => { if (curtain === 'waiting' && ready) setCurtain('leaving') }, [ready, curtain])
-  useEffect(() => {
-    if (curtain !== 'leaving') return
-    const t = setTimeout(() => setCurtain('gone'), 760)
-    return () => clearTimeout(t)
-  }, [curtain])
 
   const [greeting, setGreeting] = useState('Hello')
   useEffect(() => {
@@ -66,7 +49,6 @@ export default function ForYouClient({ view, testMemberId, shopBrain, studioCove
 
   return (
     <div className={`relative -mx-6 sm:-ml-8 sm:-mr-10 min-h-screen ${testMemberId ? '' : '-my-4 sm:-my-6'}`}>
-      {curtain !== 'gone' && <MirrorCurtain leaving={curtain === 'leaving'} />}
       <div className="w-full px-5 sm:px-10 pb-16 pt-4 sm:pt-8">
         <p className="app-sub">{view.firstName ? `${greeting}, ${view.firstName}` : greeting}</p>
         <h1 className="app-h1 mt-1.5">Find it. Try it.<br />Style it. <span className="app-soft">Save.</span></h1>

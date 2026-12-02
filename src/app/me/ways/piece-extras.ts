@@ -1,0 +1,126 @@
+'use server'
+
+// THE PIECE SHEET'S EXTRAS (redesign 2026-12-02, Chloe's Product mockup):
+// what the sheet shows around the picture, fetched after it has drawn —
+// the brand's logo and site, a line of details, the sizes the shop has with
+// hers marked, how many of her own pieces sit in the same world, and SIMILAR
+// PIECES: the library pieces of the same kind closest to it, so a tap on one
+// opens the same sheet again (a recurring way of looking).
+//
+// Nothing here holds the sheet up: every part fails quietly to empty.
+
+import { createAdminClient } from '@/lib/supabase-server'
+import { resolveClientMember } from '@/lib/client-member'
+import { itemPseudoVector } from '@/lib/brand-affinity'
+import { cosine } from '@/lib/taste-vector'
+import { loadMemberSizeProfile, loadSizeRowsFor } from '@/lib/size-availability'
+import { sizeCategoryFor } from '@/lib/size-canonical'
+import { slotForItemType } from '@/lib/composer'
+import type { ItemWithBrand } from '@/lib/admin-queries'
+import type { WaysPiece } from './actions'
+
+export interface PieceExtras {
+  brand_logo: string | null
+  /** The brand's own shop: the home page of the site the piece is sold on. */
+  brand_site: string | null
+  /** "Cotton · blue" — material and colour, when the library knows them. */
+  details: string | null
+  sizes: { label: string; in_stock: boolean }[]
+  /** Her size in this piece's sizing, when she has told MYRA. */
+  her_size: string | null
+  /** Her own pieces of other kinds that sit in the same world as this one. */
+  matches_owned: number
+  similar: WaysPiece[]
+}
+
+const EMPTY: PieceExtras = { brand_logo: null, brand_site: null, details: null, sizes: [], her_size: null, matches_owned: 0, similar: [] }
+const SIMILAR = 10
+const POOL = 700
+/** How close one of her own pieces must sit to count as going with it. */
+const OWNED_CLOSE = 0.82
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ')
+
+function siteOf(url: string | null | undefined): string | null {
+  if (!url) return null
+  try { const u = new URL(url); return `${u.protocol}//${u.host}/` } catch { return null }
+}
+
+export async function pieceExtrasFor(itemId: string, asMemberId?: string): Promise<PieceExtras> {
+  const me = await resolveClientMember(asMemberId)
+  if (!me) return EMPTY
+  const admin = createAdminClient() as any
+  const { data: it } = await admin.from('item').select('*, brand(name, logo_url)').eq('item_id', itemId).maybeSingle()
+  if (!it) return EMPTY
+
+  const details = [it.material_primary, it.colour_family].filter(Boolean).map((s: string) => cap(String(s).toLowerCase())).join(' · ') || null
+  const vector = itemPseudoVector(it as ItemWithBrand)
+
+  const [sizes, similar, owned] = await Promise.all([
+    // The shop's sizes, hers marked.
+    (async () => {
+      try {
+        const [rows, ctx] = await Promise.all([loadSizeRowsFor([itemId]), loadMemberSizeProfile(me.memberId)])
+        const list = rows.get(itemId) ?? []
+        const cat = sizeCategoryFor(it.item_type)
+        const want = cat ? ctx.profile[cat]?.value ?? null : null
+        const hers = want == null ? null
+          : list.find((r) => r.canonical_value === want || (r.canonical_values ?? []).includes(want))?.size_label ?? null
+        // Smallest first: numbers by value (UK 4 before UK 10), letter sizes XXS→XXL.
+        const LETTERS = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL']
+        const rank = (l: string) => { const n = l.match(/\d+(\.\d+)?/); if (n) return parseFloat(n[0]); const i = LETTERS.indexOf(l.trim().toUpperCase()); return i >= 0 ? i - 100 : 1e6 }
+        const ordered = [...list].sort((x, y) => rank(x.size_label) - rank(y.size_label))
+        return { sizes: ordered.map((r) => ({ label: r.size_label, in_stock: !!r.in_stock })), her_size: hers }
+      } catch { return { sizes: [], her_size: null } }
+    })(),
+    // Pieces of the same kind closest to it.
+    (async () => {
+      try {
+        if (!it.item_type) return []
+        const { data } = await admin.from('item').select('*, brand(name)')
+          .eq('item_type', it.item_type).in('status', ['ready', 'live']).not('image_url', 'is', null)
+          .neq('item_id', itemId).neq('stock_status', 'out_of_stock').limit(POOL)
+        return ((data ?? []) as any[])
+          .filter((r) => r.ownership !== 'owned')
+          .map((r) => ({ r, c: cosine(itemPseudoVector(r as ItemWithBrand), vector) }))
+          .filter((x) => Number.isFinite(x.c))
+          .sort((a, b) => b.c - a.c)
+          .slice(0, SIMILAR)
+          .map(({ r }): WaysPiece => ({
+            item_id: r.item_id, product_name: r.product_name ?? 'Piece', brand: r.brand?.name ?? null,
+            image_url: r.image_url ?? null, url: r.retailer_url ?? null, price_gbp: r.price_gbp ?? null,
+          }))
+      } catch { return [] }
+    })(),
+    // Her own pieces of other kinds that sit in its world.
+    (async () => {
+      try {
+        if (!me.authUserId) return 0
+        const { data } = await admin.from('item').select('*, brand(name)')
+          .eq('ownership', 'owned').eq('owner_user_id', me.authUserId).neq('status', 'archived').limit(300)
+        const slot = slotForItemType(it.item_type)
+        return ((data ?? []) as any[]).filter((r) => r.item_id !== itemId && slotForItemType(r.item_type) !== slot
+          && cosine(itemPseudoVector(r as ItemWithBrand), vector) >= OWNED_CLOSE).length
+      } catch { return 0 }
+    })(),
+  ])
+
+  return {
+    brand_logo: it.brand?.logo_url ?? null,
+    brand_site: siteOf(it.retailer_url),
+    details,
+    sizes: sizes.sizes,
+    her_size: sizes.her_size,
+    matches_owned: owned,
+    similar,
+  }
+}
+
+/** Just the brand's face for a piece — logo and site — for the piece view inside a look. */
+export async function brandFaceFor(itemId: string): Promise<{ logo: string | null; site: string | null }> {
+  try {
+    const admin = createAdminClient() as any
+    const { data } = await admin.from('item').select('retailer_url, brand(logo_url)').eq('item_id', itemId).maybeSingle()
+    return { logo: data?.brand?.logo_url ?? null, site: siteOf(data?.retailer_url) }
+  } catch { return { logo: null, site: null } }
+}

@@ -39,7 +39,10 @@ export default function MobileTabBar({ active }: { active: RoomId }) {
       className="fixed inset-x-0 bottom-0 z-40 sm:hidden px-3 pointer-events-none"
       style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 8px)' }}
     >
-      <div className="app-tabbar pointer-events-auto h-[60px] rounded-full flex items-center px-1.5">
+      {/* A solid band from the middle of the pill to the bottom of the screen,
+          so nothing scrolls past underneath the bar (Chloe, 2026-12-02). */}
+      <div aria-hidden className="absolute inset-x-0 bottom-0 h-[calc(env(safe-area-inset-bottom)+38px)] bg-[#E1E2E6]" />
+      <div className="app-tabbar relative pointer-events-auto h-[60px] rounded-full flex items-center px-1.5">
         {ROW_ROOMS.map((r) => {
           const on = r.id === selected
           return (

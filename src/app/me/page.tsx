@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase-server'
-import MirrorCurtain from '@/components/me/MirrorCurtain'
+import RoomLoading from '@/components/me/RoomLoading'
 import { loadForYou } from './for-you-actions'
 import { loadShopBrain, type ShopBrainView } from './shop-brain-actions'
 import ForYouClient from './ForYouClient'
@@ -34,7 +34,7 @@ export default async function ForYouPage() {
   const appWelcomed = isAdmin || !!meta.app_welcomed_at
 
   return (
-    <Suspense fallback={<MirrorCurtain />}>
+    <Suspense fallback={<RoomLoading />}>
       <ForYouLoaded appWelcomed={appWelcomed} />
     </Suspense>
   )

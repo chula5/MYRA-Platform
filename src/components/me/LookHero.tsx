@@ -9,7 +9,7 @@
 // Drawn only by OutfitDetailClient when a host page hands it `host.look`
 // (her Looks room). The public feed's detail view never comes here.
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import FallbackImage from '@/components/FallbackImage'
 import TryOnAvatarButton from '@/components/me/TryOnAvatarButton'
 import { BackIcon, CloseIcon, HeartIcon, SlidersIcon, SparkleIcon, TagIcon } from '@/components/me/AppIcons'
@@ -31,27 +31,30 @@ const GridIcon = ({ className }: { className?: string }) => (
   </svg>
 )
 
-/** A round white button with its word underneath, on the picture. */
-function SideButton({ label, onClick, children, dark = false, pressed, disabled }: {
-  label: string; onClick: () => void; children: ReactNode; dark?: boolean; pressed?: boolean; disabled?: boolean
+/** A plain white icon with its word underneath, on the picture (Chloe,
+ *  2026-12-02: no circles, white words, readable on any shoot). */
+function SideButton({ label, onClick, children, pressed, disabled }: {
+  label: string; onClick: () => void; children: ReactNode; pressed?: boolean; disabled?: boolean
 }) {
   return (
     <button type="button" onClick={(e) => { e.stopPropagation(); onClick() }} aria-label={label} aria-pressed={pressed} disabled={disabled}
-      className="pointer-events-auto flex flex-col items-center gap-1.5 disabled:opacity-60">
-      <span className={dark
-        ? 'w-[50px] h-[50px] rounded-full bg-[#0B0C0E] text-white flex items-center justify-center shadow-[0_8px_22px_-8px_rgba(0,0,0,0.6)] ring-2 ring-white/80 [&_svg]:w-[22px] [&_svg]:h-[22px]'
-        : 'app-circle !w-[46px] !h-[46px]'}>
+      className="pointer-events-auto flex flex-col items-center gap-1 disabled:opacity-60 active:scale-95 transition-transform">
+      <span className={`w-[46px] h-[40px] flex items-center justify-center text-white [&_svg]:w-[29px] [&_svg]:h-[29px] [filter:drop-shadow(0_1px_3px_rgba(0,0,0,0.5))] ${pressed ? 'opacity-100' : 'opacity-95'}`}>
         {children}
       </span>
-      <span className="text-[12.5px] font-semibold text-[#1C1D20] [text-shadow:0_0_8px_rgba(255,255,255,0.95)]">{label}</span>
+      <span className={`text-[13px] text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.75),0_0_10px_rgba(0,0,0,0.35)] ${pressed ? 'font-bold' : 'font-semibold'}`}>{label}</span>
     </button>
   )
 }
 
+// Which way the next look comes in: set as one leaves, read as the next one mounts.
+let enterFrom: -1 | 0 | 1 = 0
+
 export default function LookHero({
   imageUrl, title, pieces, index, total, positionOf,
   onBack, onSwipe, onSource, sourceOpen, overlay, onSimilar, onExplore, onStyle, onOpenPiece,
-  verdict: initialVerdict, onVerdict, reasons, share, readOnly = false, activeMode,
+  verdict: initialVerdict, onVerdict, onAnswered, reasons, share, readOnly = false, activeMode,
+  hasPrev = false, hasNext = false,
 }: {
   imageUrl: string | null
   title: string
@@ -62,6 +65,10 @@ export default function LookHero({
   positionOf: (slot: string) => { x: number; y: number }
   onBack: () => void
   onSwipe: (dir: -1 | 1) => void
+  hasPrev?: boolean
+  hasNext?: boolean
+  /** After her answer has been kept and the look has left the screen: show the next one. */
+  onAnswered?: (v: 'yes' | 'no') => void
   onSource: () => void
   sourceOpen: boolean
   /** Shop the look, drawn over the picture while Source is open. */
@@ -118,24 +125,103 @@ export default function LookHero({
     if (r.error) { setNote(r.error); return }
     setVerdict(v)
     setAsking(false)
+    // The look leaves — up and away for a yes (kept), off to the side for a no — and the next comes in.
+    if (onAnswered) {
+      setNote(v === 'yes' ? 'Saved to your looks' : 'Gone — MYRA has noted why')
+      setLeaving(v === 'yes' ? 'up' : 'left')
+      enterFrom = 1
+      setTimeout(() => onAnswered(v), 420)
+      return
+    }
     setNote(v === 'yes' ? 'Loved — noted.' : 'Noted, thank you.')
   }
 
-  // Swipe between her looks: a clear sideways move wins over a scroll.
-  const [touch, setTouch] = useState<{ x: number; y: number } | null>(null)
+  // SWIPE UP for the next look, down for the one before (Chloe, 2026-12-02):
+  // the picture follows her finger, then slides away and the next slides in.
+  const root = useRef<HTMLDivElement>(null)
+  const start = useRef<{ x: number; y: number; t: number; axis: 'x' | 'y' | null } | null>(null)
+  const [drag, setDrag] = useState(0)
+  const [leaving, setLeaving] = useState<'up' | 'down' | 'left' | null>(null)
+  const [entering, setEntering] = useState<-1 | 0 | 1>(() => { const e = enterFrom; enterFrom = 0; return e })
+  useEffect(() => {
+    if (!entering) return
+    // A beat after mounting off-screen, slide in (a timer, not a frame: frames stall in a hidden page).
+    const t = setTimeout(() => setEntering(0), 30)
+    return () => clearTimeout(t)
+  }, [entering])
+  const go = (dir: -1 | 1) => {
+    if (leaving || (dir === 1 ? !hasNext : !hasPrev)) { setDrag(0); return }
+    setLeaving(dir === 1 ? 'up' : 'down')
+    enterFrom = dir
+    setTimeout(() => onSwipe(dir), 260)
+  }
+  const goRef = useRef(go)
+  goRef.current = go
+  // The look is drawn at the top of a scrolling sheet (her Similar / Explore
+  // results sit beneath it): a vertical drag on the picture moves between
+  // looks only while the whole picture is on screen; otherwise it scrolls.
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    const atTop = () => el.getBoundingClientRect().top >= -2
+    const onStart = (e: TouchEvent) => {
+      const t = e.touches[0]
+      const inRow = (e.target as HTMLElement | null)?.closest('[data-look-row], textarea, [data-look-sheet]')
+      start.current = inRow || !atTop() ? null : { x: t.clientX, y: t.clientY, t: Date.now(), axis: null }
+    }
+    const onMove = (e: TouchEvent) => {
+      const s = start.current
+      if (!s) return
+      const t = e.touches[0]
+      const dx = t.clientX - s.x, dy = t.clientY - s.y
+      if (!s.axis && Math.hypot(dx, dy) > 8) s.axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x'
+      if (s.axis === 'y') { e.preventDefault(); setDrag(dy) }
+    }
+    const onEnd = (e: TouchEvent) => {
+      const s = start.current
+      start.current = null
+      if (!s) return
+      const t = e.changedTouches[0]
+      const dx = t.clientX - s.x, dy = t.clientY - s.y
+      const fast = Math.abs(dy) / Math.max(1, Date.now() - s.t) > 0.5
+      if (s.axis === 'y' && (Math.abs(dy) > 90 || (fast && Math.abs(dy) > 30))) goRef.current(dy < 0 ? 1 : -1)
+      else if (s.axis === 'x' && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) goRef.current(dx < 0 ? 1 : -1)
+      setDrag(0)
+    }
+    el.addEventListener('touchstart', onStart, { passive: true })
+    el.addEventListener('touchmove', onMove, { passive: false })
+    el.addEventListener('touchend', onEnd)
+    return () => { el.removeEventListener('touchstart', onStart); el.removeEventListener('touchmove', onMove); el.removeEventListener('touchend', onEnd) }
+  }, [])
+  // Arrow keys on a desktop: down / up step through her looks.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      if (e.key === 'ArrowDown') { e.preventDefault(); goRef.current(1) }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); goRef.current(-1) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const shift = leaving === 'up' ? 'translateY(-100%)' : leaving === 'down' ? 'translateY(100%)' : leaving === 'left' ? 'translateX(-110%) rotate(-4deg)'
+    : entering === 1 ? 'translateY(100%)' : entering === -1 ? 'translateY(-100%)' : `translateY(${drag * 0.85}px)`
+  const moving = !!leaving || (entering === 0 && drag === 0)
 
   return (
     <div
+      ref={root}
       className="relative w-full overflow-hidden rounded-b-[34px] sm:rounded-[34px] sm:max-w-[620px] sm:mx-auto sm:mt-6 bg-[#DADBDE] h-[calc(100dvh-68px-env(safe-area-inset-bottom)-env(safe-area-inset-top))] sm:h-[min(calc(100dvh-48px),1100px)] min-h-[560px]"
-      onTouchStart={(e) => setTouch({ x: e.touches[0].clientX, y: e.touches[0].clientY })}
-      onTouchEnd={(e) => {
-        if (!touch) return
-        const dx = e.changedTouches[0].clientX - touch.x
-        const dy = e.changedTouches[0].clientY - touch.y
-        setTouch(null)
-        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) onSwipe(dx < 0 ? 1 : -1)
-      }}
     >
+      <div
+        className="absolute inset-0"
+        style={{
+          transform: shift,
+          opacity: leaving === 'left' ? 0 : 1,
+          transition: moving ? 'transform 300ms cubic-bezier(0.2,0.8,0.2,1), opacity 300ms ease' : 'none',
+        }}
+      >
       {imageUrl ? (
         <FallbackImage src={imageUrl} thumbWidth={1100} alt={title} loading="eager" className="absolute inset-0 w-full h-full object-cover" />
       ) : (
@@ -149,20 +235,22 @@ export default function LookHero({
         </div>
       )}
       {/* The foot of the picture fades to the room's pale ground, so the words read on any shoot. */}
-      <div aria-hidden className="absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-[rgba(238,239,241,0.97)] via-[rgba(238,239,241,0.6)] to-transparent pointer-events-none" />
+      <div aria-hidden className="absolute inset-x-0 bottom-0 h-[34%] bg-gradient-to-t from-[rgba(238,239,241,0.97)] via-[rgba(238,239,241,0.6)] to-transparent pointer-events-none" />
+      {/* A soft shade down the right, so the white words there read on a pale shoot too. */}
+      <div aria-hidden className="absolute right-0 top-0 bottom-[110px] w-[130px] bg-gradient-to-l from-black/35 via-black/15 to-transparent pointer-events-none [mask-image:linear-gradient(to_bottom,black_72%,transparent)]" />
 
       {/* Numbered pieces on the picture. */}
       {imageUrl && !sourceOpen && spots.map(({ p, n, x, y }) => (
         <button key={`${p.item_id ?? p.product_name}-${n}`} type="button" onClick={() => onOpenPiece(p)}
           aria-label={`${n}. ${p.brand} ${p.product_name}`}
           style={{ left: `${x}%`, top: `${y}%` }}
-          className="absolute z-10 -translate-x-1/2 -translate-y-1/2 w-[30px] h-[30px] rounded-full bg-white/85 backdrop-blur-sm text-[13px] font-semibold text-[#0B0C0E] shadow-[0_2px_10px_rgba(0,0,0,0.18)] flex items-center justify-center active:scale-95 transition-transform">
+          className="absolute z-10 -translate-x-1/2 -translate-y-1/2 w-[30px] h-[30px] rounded-full bg-white/35 backdrop-blur-md ring-1 ring-white/60 text-[13px] font-semibold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.45)] shadow-[0_2px_10px_rgba(0,0,0,0.12)] flex items-center justify-center active:scale-95 transition-transform">
           {n}
         </button>
       ))}
 
       {sourceOpen && overlay && <div aria-hidden className="absolute inset-0 z-20 bg-[rgba(11,12,14,0.38)] backdrop-blur-[2px]" />}
-      {sourceOpen && overlay && <div className="absolute inset-x-0 top-[72px] bottom-[176px] z-30" onClick={(e) => e.stopPropagation()}>{overlay}</div>}
+      {sourceOpen && overlay && <div data-look-sheet className="absolute inset-x-0 top-[72px] bottom-[176px] z-30" onClick={(e) => e.stopPropagation()}>{overlay}</div>}
 
       {/* Her place among her looks, down the left edge. */}
       {total > 1 && index > 0 && (
@@ -196,8 +284,8 @@ export default function LookHero({
       {!readOnly && onVerdict && (
         <div className="flex flex-col items-center gap-3">
           <SideButton label="Not for me" onClick={() => setAsking((v) => !v)} pressed={verdict === 'no'} disabled={busy}><CloseIcon /></SideButton>
-          <SideButton label={verdict === 'yes' ? 'Loved' : "I'd wear it"} dark onClick={() => { if (verdict !== 'yes') void answer('yes') }} pressed={verdict === 'yes'} disabled={busy}>
-            <HeartIcon filled={verdict === 'yes'} />
+          <SideButton label={verdict === 'yes' ? 'Saved' : "I'd wear it"} onClick={() => { if (verdict !== 'yes') void answer('yes') }} pressed={verdict === 'yes'} disabled={busy}>
+            <HeartIcon filled={verdict === 'yes' || busy} />
           </SideButton>
         </div>
       )}
@@ -208,7 +296,7 @@ export default function LookHero({
         <h2 className="text-[clamp(30px,8.4vw,44px)] leading-[1.02] tracking-[-0.035em] font-extrabold text-[#0B0C0E] pr-20">{title}</h2>
         <p className="mt-1.5 text-[15px] text-[#3A3D42]">{line}</p>
         <div className="mt-3.5 flex items-center gap-3">
-          <div className="app-row flex-1 min-w-0 !gap-2 pb-0.5" data-lenis-prevent>
+          <div className="app-row flex-1 min-w-0 !gap-2 pb-0.5" data-lenis-prevent data-look-row>
             {shown.map((p, i) => (
               <button key={`${p.item_id ?? p.product_name}-${i}`} type="button" onClick={() => onOpenPiece(p)}
                 aria-label={`${i + 1}. ${p.brand} ${p.product_name}`}
@@ -227,7 +315,7 @@ export default function LookHero({
 
       {/* Not for me: why, in as many reasons as apply. */}
       {asking && (
-        <div className="absolute inset-x-0 bottom-0 z-50 app-card !rounded-b-none !bg-white/95 px-5 pt-5 pb-6" onClick={(e) => e.stopPropagation()}>
+        <div data-look-sheet className="absolute inset-x-0 bottom-0 z-50 app-card !rounded-b-none !bg-white/95 px-5 pt-5 pb-6" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center justify-between">
             <p className="text-[18px] font-bold text-[#0B0C0E]">Why not for you?</p>
             <button type="button" onClick={() => setAsking(false)} aria-label="Close" className="app-circle !w-10 !h-10"><CloseIcon /></button>
@@ -251,8 +339,9 @@ export default function LookHero({
         </div>
       )}
 
+      </div>
       {note && (
-        <div role="status" className="absolute left-1/2 -translate-x-1/2 top-20 z-50 app-pill-dark !py-2.5 !text-[15px] pointer-events-none">{note}</div>
+        <div role="status" className="absolute left-1/2 -translate-x-1/2 top-20 z-50 app-pill-dark !py-2.5 !text-[15px] pointer-events-none whitespace-nowrap">{note}</div>
       )}
     </div>
   )

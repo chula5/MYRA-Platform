@@ -6,6 +6,7 @@
 // styled for the night and checked — and she should be told, by email and in
 // the app, the way the overnight note tells her about her styled pieces.
 //
+//   Daily  09:30 UTC   mode=find     pieces new since yesterday for each open task (lib/events/finder.ts), told on her phone
 //   Monday 10:00 UTC   mode=compose  this week's picks for every real member, then the note
 //   (mode=notify is no longer on the calendar — the note is weekly, Monday only,
 //    Chloe 2026-10-15 — but can be opened by hand: picks she has not been told
@@ -28,6 +29,7 @@ import { sendStudioEmail, emailShell, emailButton, siteUrl } from '@/lib/studio/
 import { thumbUrl } from '@/lib/image-utils'
 import { composeEventPicks, eventsWithPicks, markPicksTold, type EventWithPicks, type EventPickView } from '@/lib/events/picks'
 import { notifyMember } from '@/lib/push/notify'
+import { findNewForMember } from '@/lib/events/finder'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -113,7 +115,7 @@ function subjectFor(events: EventWithPicks[]): string {
 export async function GET(req: NextRequest) {
   if (!authorised(req)) return new NextResponse('Unauthorized', { status: 401 })
   const q = req.nextUrl.searchParams
-  const mode = q.get('mode') === 'notify' ? 'notify' : 'compose'
+  const mode = q.get('mode') === 'notify' ? 'notify' : q.get('mode') === 'find' ? 'find' : 'compose'
   const dry = q.get('dry') === '1'
   const hold = q.get('hold') === '1'
   const force = q.get('force') === '1'
@@ -130,6 +132,20 @@ export async function GET(req: NextRequest) {
 
   const report: Record<string, unknown>[] = []
   let sent = 0
+  // FIND (daily): pieces new since yesterday for every open task that asks for
+  // new pieces, kept on the event and told on her phone (Chloe, 2026-12-02).
+  if (mode === 'find') {
+    const since = q.get('since') ?? new Date(Date.now() - 26 * 3_600_000).toISOString()
+    for (const m of (rows ?? []) as { member_id: string; name: string | null }[]) {
+      try {
+        const found = dry ? [] : await findNewForMember(admin, m.member_id, since)
+        report.push({ member: m.name ?? m.member_id, found: found.map((f) => ({ event: f.label, brief: f.brief, added: f.added.length, error: f.error })) })
+      } catch (err) {
+        report.push({ member: m.name ?? m.member_id, error: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    return NextResponse.json({ mode, since, members: (rows ?? []).length, dry, report })
+  }
   for (const m of (rows ?? []) as { member_id: string; name: string | null; auth_user_id: string }[]) {
     const entry: Record<string, unknown> = { member: m.name ?? m.member_id }
     report.push(entry)

@@ -37,6 +37,9 @@ import type { PieceGallery } from '@/lib/piece-gallery'
 import { WAYS, type StyledWayLook, type WayMode } from '@/lib/styled-ways-core'
 import { watchWays, clearWaysReady } from './ways-watch'
 import { journeySignal } from '@/lib/journey'
+import SavePieceHeart from '@/components/me/SavePieceHeart'
+import { BackIcon, SparkleIcon } from '@/components/me/AppIcons'
+import { pieceExtrasFor, type PieceExtras } from '@/app/me/ways/piece-extras'
 
 const T = 'text-[19px] xl:text-[22px] 2xl:text-[26px]'
 const T_SMALL = 'text-[17px] xl:text-[20px] 2xl:text-[23px]'
@@ -106,6 +109,10 @@ export default function WaysToWear({
   // A piece tapped inside one of the outfits: its own sheet opens over this one,
   // what the studio made with it first, MYRA's ways on ask (Chloe, 2026-11-08).
   const [waysFor, setWaysFor] = useState<WaysPiece | null>(null)
+  // Around the picture (redesign 2026-12-02): logo, details, sizes, her own
+  // pieces that go with it, and SIMILAR PIECES — each opens this sheet again.
+  const [extras, setExtras] = useState<PieceExtras | null>(null)
+  const waysRef = useRef<HTMLDivElement>(null)
 
   async function react(l: StyledWayLook, reaction: 'like' | 'dislike') {
     if (reacting) return
@@ -210,6 +217,20 @@ export default function WaysToWear({
     return () => { on = false }
   }, [itemId, testMemberId])
 
+  useEffect(() => {
+    setExtras(null)
+    if (inline) return
+    let on = true
+    pieceExtrasFor(itemId, testMemberId).then((x) => { if (on && live.current) setExtras(x) }).catch(() => { /* the sheet stands without */ })
+    return () => { on = false }
+  }, [itemId, testMemberId, inline])
+
+  /** STYLE IT / WITH MY WARDROBE: build that way, and bring the outfits into view. */
+  function styleWith(m: WayMode) {
+    choose(m)
+    setTimeout(() => waysRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  }
+
   const p = { ...(piece ?? {}), ...(shown ?? {}) } as Partial<WaysPiece>
   const busy = status === 'opening' || status === 'working'
   const slots = Math.max(WAYS, looks.length)
@@ -237,9 +258,154 @@ export default function WaysToWear({
     )
   }
 
+  const owned = extras?.matches_owned ?? 0
+  const pill = (on: boolean) => `${on ? 'app-pill-dark' : 'app-pill'} !px-1.5 !py-3 !text-[14px] sm:!text-[16px] !whitespace-normal leading-tight w-full disabled:opacity-40`
+  // THE PIECE, as her Product mockup draws it: the picture big, the circles on
+  // it, and a white panel under it with everything she can do with the piece.
+  const hero = (
+    <div className="sm:grid sm:grid-cols-2 sm:gap-8 sm:items-start">
+      <div className="relative h-[50vh] sm:h-auto sm:aspect-[4/5] sm:rounded-[28px] overflow-hidden bg-white">
+        {shownPhoto && (
+          <button type="button" onClick={() => setZoom(true)} className="absolute inset-0" aria-label="See the picture full screen">
+            <FallbackImage src={shownPhoto} thumbWidth={1000} alt={p.product_name ?? ''} className="absolute inset-0 w-full h-full object-contain" />
+          </button>
+        )}
+        <div className="absolute inset-x-4 top-[calc(12px+env(safe-area-inset-top,0px))] sm:top-4 flex items-center justify-between pointer-events-none">
+          {onClose
+            ? <button type="button" onClick={onClose} className="app-circle pointer-events-auto" aria-label="Back"><BackIcon /></button>
+            : <span />}
+          <span className="flex items-center gap-2.5 pointer-events-auto">
+            {p.product_name && (
+              <ShareWithFriend
+                variant="icon"
+                className="!w-12 !h-12"
+                testMemberId={testMemberId}
+                attachment={{ kind: 'piece', item_id: p.item_id ?? itemId, brand: p.brand ?? null, product_name: p.product_name, image_url: p.image_url ?? null, url: p.url ?? null, price_gbp: p.price_gbp ?? null }}
+              />
+            )}
+            <SavePieceHeart itemId={itemId} className="!w-12 !h-12" />
+          </span>
+        </div>
+        {owned > 0 && (
+          <span className="absolute left-4 bottom-11 sm:bottom-4 inline-flex items-center gap-1.5 rounded-full bg-white/85 backdrop-blur px-3.5 py-2 text-[14px] font-semibold text-[#0B0C0E] shadow-[0_4px_14px_-8px_rgba(0,0,0,0.35)]">
+            <SparkleIcon className="w-4 h-4" />Matches {owned} {owned === 1 ? 'thing' : 'things'} you own
+          </span>
+        )}
+      </div>
+
+      <div className="relative -mt-7 sm:mt-0 rounded-t-[28px] sm:rounded-[28px] bg-white px-5 sm:px-7 pt-3 sm:pt-6 pb-6 shadow-[0_-8px_30px_-18px_rgba(0,0,0,0.3)]">
+        <div className="mx-auto w-10 h-1.5 rounded-full bg-[#D6D8DC] sm:hidden" aria-hidden />
+        <div className="mt-3 sm:mt-0 flex items-start justify-between gap-4">
+          <h2 className="text-[24px] sm:text-[30px] font-extrabold tracking-[-0.02em] leading-[1.1] text-[#0B0C0E]">{p.product_name ?? ''}</h2>
+          {typeof p.price_gbp === 'number' && <span className="shrink-0 text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em]">£{Math.round(p.price_gbp)}</span>}
+        </div>
+        <p className="mt-1.5 flex items-center gap-2 flex-wrap text-[15px] sm:text-[16px] text-[#5B5F66]">
+          {extras?.brand_logo
+            ? (extras.brand_site
+              ? <a href={extras.brand_site} target="_blank" rel="noopener noreferrer" aria-label={`${p.brand ?? 'The brand'}'s website`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={extras.brand_logo} alt={p.brand ?? ''} className="h-5 w-auto max-w-[140px] object-contain" />
+                </a>
+              // eslint-disable-next-line @next/next/no-img-element
+              : <img src={extras.brand_logo} alt={p.brand ?? ''} className="h-5 w-auto max-w-[140px] object-contain" />)
+            : p.brand && (extras?.brand_site
+              ? <a href={extras.brand_site} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0B0C0E] underline-offset-4 hover:underline">{p.brand}</a>
+              : <span className="font-semibold text-[#0B0C0E]">{p.brand}</span>)}
+          {extras?.details && <span>· {extras.details}</span>}
+        </p>
+
+        {!!extras?.sizes.length && (
+          <div className="mt-4 flex items-center gap-2 flex-wrap">
+            {extras.sizes.map((sz) => {
+              const hers = sz.label === extras.her_size
+              return (
+                <span
+                  key={sz.label}
+                  className={`min-w-[44px] h-[40px] px-3 rounded-full inline-flex items-center justify-center text-[14px] font-semibold ${hers ? 'bg-[#0B0C0E] text-white' : 'bg-[#F1F2F4] text-[#0B0C0E]'} ${sz.in_stock ? '' : 'line-through opacity-40'}`}
+                >
+                  {sz.label}
+                </span>
+              )
+            })}
+            {extras.her_size && <span className="ml-auto text-[14px] text-[#5B5F66]">Your size: {extras.her_size}</span>}
+          </div>
+        )}
+
+        <div className="mt-5 space-y-2.5">
+          <TryOnAvatarButton itemId={itemId} wide label="Try it on my avatar" />
+          <div className="grid grid-cols-3 gap-2">
+            <button type="button" onClick={() => styleWith('blend')} disabled={busy && wayMode === 'wardrobe'} aria-pressed={wayMode !== 'wardrobe' && status !== 'idle'} className={pill(wayMode !== 'wardrobe' && status !== 'idle')}>
+              Style it
+            </button>
+            <button type="button" onClick={() => styleWith('wardrobe')} disabled={busy && wayMode !== 'wardrobe'} aria-pressed={wayMode === 'wardrobe' && status !== 'idle'} className={pill(wayMode === 'wardrobe' && status !== 'idle')}>
+              With my wardrobe
+            </button>
+            {p.url ? (
+              <ShopLink
+                item={{ item_id: itemId, retailer_url: p.url, product_name: p.product_name, brand: p.brand ? { name: p.brand } : null }}
+                className={pill(false)}
+              >
+                Shop ↗
+              </ShopLink>
+            ) : <span className={`${pill(false)} opacity-40`}>Shop ↗</span>}
+          </div>
+        </div>
+
+        {/* Its other pictures, then the studio's outfits with it. */}
+        {(pictures.length > 1 || studio.length > 0) && (
+          <div data-lenis-prevent className="mt-5 flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1">
+            {pictures.map((pic, i) => (
+              <button
+                key={`${pic.url}-${i}`}
+                type="button"
+                onClick={() => setPhoto(pic.url)}
+                className={`relative flex-none w-[64px] sm:w-[76px] aspect-square bg-[#F1F2F4] rounded-[16px] overflow-hidden ${shownPhoto === pic.url ? 'ring-2 ring-[#0B0C0E]' : ''}`}
+                aria-label={pic.label ? 'On a model' : `Picture ${i + 1}`}
+              >
+                <FallbackImage src={pic.url} thumbWidth={240} alt="" className="absolute inset-0 w-full h-full object-cover" />
+              </button>
+            ))}
+            {studio.filter((l) => l.image_url).map((l) => (
+              <button
+                key={l.outfit_id}
+                type="button"
+                onClick={() => waysRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="relative flex-none w-[64px] sm:w-[76px] aspect-square bg-[#F1F2F4] rounded-[16px] overflow-hidden"
+                aria-label="An outfit with it"
+              >
+                <FallbackImage src={l.image_url as string} thumbWidth={240} alt="" className="absolute inset-0 w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
+  // SIMILAR PIECES — the closest of the same kind; a tap opens the same sheet.
+  const similar = !!extras?.similar.length && (
+    <div className="space-y-3">
+      <h3 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em]">Similar pieces</h3>
+      <div data-lenis-prevent className="flex gap-3 overflow-x-auto pb-2 -mx-5 px-5 sm:mx-0 sm:px-0">
+        {extras.similar.map((s) => (
+          <button key={s.item_id} type="button" onClick={() => setWaysFor(s)} className="flex-none w-[148px] sm:w-[180px] text-left">
+            <span className="relative block aspect-[3/4] bg-white rounded-[20px] overflow-hidden">
+              {s.image_url && <FallbackImage src={s.image_url} thumbWidth={360} alt="" className="absolute inset-0 w-full h-full object-contain" />}
+            </span>
+            <span className="block mt-2 text-[14px] font-semibold truncate">{s.brand}</span>
+            <span className="block text-[14px] text-[#5B5F66] truncate">{s.product_name}</span>
+            {typeof s.price_gbp === 'number' && <span className="block text-[14px] font-semibold">£{Math.round(s.price_gbp)}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+
   const body = (
-    <div className={`w-full ${inline ? '' : 'px-6 sm:px-10 pt-[calc(40px+env(safe-area-inset-top,0px))] pb-10 max-w-[1700px] mx-auto'} space-y-8`}>
-      <div className="flex items-start gap-5 flex-wrap">
+    <div className={`w-full ${inline ? '' : 'pb-10 sm:px-10 sm:pt-8 max-w-[1200px] mx-auto'} space-y-8`}>
+      {!inline && hero}
+      <div className={inline ? 'space-y-8' : 'px-5 sm:px-0 space-y-8'}>
+      {inline && <div className="flex items-start gap-5 flex-wrap">
         {/* The piece, large enough to see; a tap shows it full screen. */}
         <button
           type="button"
@@ -275,10 +441,10 @@ export default function WaysToWear({
             )}
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Its other pictures — the shop's, and MYRA's model shot — when there are any. */}
-      {pictures.length > 1 && (
+      {inline && pictures.length > 1 && (
         <div data-lenis-prevent className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1">
           {pictures.map((pic, i) => (
             <button
@@ -295,8 +461,10 @@ export default function WaysToWear({
         </div>
       )}
 
+      {!inline && similar}
+      <div ref={waysRef} className="scroll-mt-4" />
       {/* How to build with it: something new from the shops, or what she owns. */}
-      {chooser && (
+      {inline && chooser && (
         <div className="flex items-center gap-3 flex-wrap">
           {modeChip('blend', status === 'idle' && wayMode !== 'wardrobe' ? (startLabel ?? 'Build outfits with it') : MODE_LABEL.blend)}
           {modeChip('wardrobe', MODE_LABEL.wardrobe)}
@@ -307,7 +475,13 @@ export default function WaysToWear({
           )}
         </div>
       )}
-      {!chooser && status === 'ready' && (
+      {!inline && status !== 'idle' && status !== 'opening' && (looks.length > 0 || busy) && (
+        <div className="flex items-end justify-between gap-4">
+          <h3 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em]">{wayMode === 'wardrobe' ? 'With your wardrobe' : 'Styled for you'}</h3>
+          {status === 'ready' && <button type="button" onClick={() => void open(true)} className="app-pill !py-2.5 !text-[15px]">More ways</button>}
+        </div>
+      )}
+      {inline && !chooser && status === 'ready' && (
         <button type="button" onClick={() => void open(true)} className={PILL_DARK}>
           More ways
         </button>
@@ -424,6 +598,8 @@ export default function WaysToWear({
         })}
       </div>
 
+      </div>
+
       {/* The picture, full screen: a tap anywhere closes it. */}
       {zoom && shownPhoto && (
         <div
@@ -449,7 +625,8 @@ export default function WaysToWear({
   if (inline) return <section className="w-full">{body}</section>
   return (
     // Stops above the phone's tab bar, so every room is still a tap away.
-    <div data-lenis-prevent className="fixed inset-x-0 top-0 bottom-[calc(68px+env(safe-area-inset-bottom))] sm:bottom-0 z-[130] overflow-y-auto myra-pearl" role="dialog" aria-label="In the mirror">
+    // A solid ground: nothing of the page under it may show through (Chloe, 2026-12-02).
+    <div data-lenis-prevent className="fixed inset-x-0 top-0 !mt-0 bottom-[calc(68px+env(safe-area-inset-bottom))] sm:bottom-0 z-[130] overflow-y-auto overscroll-contain bg-[#EEF0F2]" role="dialog" aria-label={p.product_name ?? 'The piece'}>
       {body}
     </div>
   )

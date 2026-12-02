@@ -60,19 +60,23 @@ export default function MeChrome() {
           )
         })}
       </nav>
-      <header className="sticky top-[env(safe-area-inset-top,0px)] z-30 bg-[rgba(239,240,242,0.78)] backdrop-blur-xl">
+      {/* Fixed, not sticky (Chloe, 2026-12-02): on the iPhone a sticky bar
+          rode the page when it bounced. The spacer below holds its place;
+          its heights match the two rows here exactly (66px phone, 80/88 desktop). */}
+      <header className="fixed inset-x-0 top-[env(safe-area-inset-top,0px)] z-30 bg-[rgba(238,239,241,0.94)] backdrop-blur-xl">
         {/* No search in the bar (Chloe, 2026-11-29): Browse and Looks carry their own. */}
-        <div className="hidden sm:flex items-center justify-end gap-6 pl-[290px] pr-10 py-4">
+        <div className="hidden sm:flex items-center justify-end gap-6 pl-[290px] pr-10 h-[80px] lg:h-[88px]">
           <CornerButtons active={active} />
         </div>
         {/* Phone: MYRA and the four, pinned under the clock on every page. */}
-        <div className="sm:hidden flex items-center justify-between px-5 pt-3 pb-2.5">
+        <div className="sm:hidden flex items-center justify-between px-5 h-[66px]">
           <Link href={MEMBER_HOME} aria-label="MYRA — Looks">
             <img src="/myra-logo-black.png" alt="MYRA" className="h-[26px] w-auto" />
           </Link>
           <CornerButtons active={active} />
         </div>
       </header>
+      <div aria-hidden className="h-[66px] sm:h-[80px] lg:h-[88px]" />
       <MobileTabBar active={active} />
       {/* The dress form that says what MYRA is styling: it follows her from room to room. */}
       <StylingBadge />
