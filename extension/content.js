@@ -398,6 +398,12 @@
     }
   }
 
+  // SAFARI LEAVES THE SHOP'S ORDER ALONE (Chloe, 2026-11-19). The page is
+  // still read and ranked — that is what the "Here are our picks for you" bar
+  // at the top is made from — but in Safari the tiles stay exactly where the
+  // shop put them: no re-ordering and no lifted marks. Chrome still re-orders.
+  const REORDER = !String(ext.runtime.getURL('') || '').startsWith('safari-web-extension:')
+
   const LIFT_MIN = 0.6 // named / core-family and above earn the mark
   const WHY = {
     named: 'one of your brands', wardrobe: 'in your wardrobe', shopped: 'you shop them', liked: 'you liked them',
@@ -2144,7 +2150,7 @@
       noteSearch()
       for (const t of tiles) {
         const d = details.get(t.key) || {}
-        const product = { key: t.key, url: d.url || (generic ? t.key : `${location.origin}/products/${t.key}`), title: d.title || t.key, brand: d.brand || null, type: d.type || null, price: d.price ?? null, available: d.available !== false, image: d.image ?? null }
+        const product = { key: t.key, url: d.url || (generic ? t.key : `${location.origin}/products/${t.key}`), title: d.title || t.key, brand: d.brand || null, type: d.type || null, price: d.price ?? null, available: d.available !== false, image: d.image ?? tileImage(t.el) ?? null }
         productOf.set(t.el, product)
         styleButton(t.el, product)
       }
@@ -2154,7 +2160,7 @@
       noteRank(null)
       noteScanned(products, res)
       const scores = new Map(res.products.map((p) => [p.key, p]))
-      lastLifted = grids.reduce((n, g) => n + apply(g, scores), 0)
+      lastLifted = REORDER ? grids.reduce((n, g) => n + apply(g, scores), 0) : 0
       lastTotal = tiles.length
       // The page is ranked and has pieces worth picking from: the top-right
       // badge may appear. 0.4 is the bar the picks themselves are held to.

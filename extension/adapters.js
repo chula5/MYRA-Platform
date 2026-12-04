@@ -475,7 +475,7 @@
 
   // handle → { brand, title, type, price, url, available, sizes } via /products/<handle>.js,
   // cached per session so a second page of the same store costs nothing.
-  const CACHE_KEY = 'myra:mirror:products:v2'
+  const CACHE_KEY = 'myra:mirror:products:v3' // v3: carries the picture
   const load = () => { try { return JSON.parse(sessionStorage.getItem(CACHE_KEY) || '{}') } catch { return {} } }
   const save = (o) => { try { sessionStorage.setItem(CACHE_KEY, JSON.stringify(o)) } catch {} }
 
@@ -498,6 +498,9 @@
             url: `${location.origin}/products/${h}`,
             available: p.available !== false,
             sizes: M.sizesOf(p),
+            // The picture is what the "Here are our picks for you" bar shows;
+            // without it a Shopify shop never had a bar at all (2026-11-19).
+            image: typeof p.featured_image === 'string' ? (p.featured_image.startsWith('//') ? `https:${p.featured_image}` : p.featured_image) : null,
           }
         } catch { cache[h] = { brand: null } }
       }
