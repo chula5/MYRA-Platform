@@ -33,7 +33,7 @@ import type { OutfitWithItems, Item, Brand, ItemType } from '@/types/database'
 const SHOW_BROWSE_BUTTONS = true
 
 // White overlaid action text (matches the editorial feed cards).
-const ACTION_CLS = 'pointer-events-auto text-[12px] sm:text-[13px] tracking-[0.12em] uppercase font-light myra-action'
+const ACTION_CLS = 'pointer-events-auto text-[15px] font-medium myra-action'
 
 type SourceItemData = Item & { brand: Brand }
 
@@ -89,6 +89,8 @@ interface OutfitDetailClientProps {
       onVerdict?: (v: 'yes' | 'no', reasons: string[], words: string) => Promise<{ error?: string }>
       /** Her answer is kept and the look has left the screen: move on. */
       onAnswered?: (v: 'yes' | 'no') => void
+      /** The last look of one of her asks: "5 more looks" for the occasion. */
+      more?: { busy: boolean; onMore: () => void; note: string | null }
       reasons: { id: string; label: string }[]
       share?: React.ReactNode
       readOnly?: boolean
@@ -390,7 +392,7 @@ export default function OutfitDetailClient({
   if (!outfit) {
     return (
       <div className="text-center py-24 px-10">
-        <p className="text-[11px] tracking-[0.113em] text-[#A8A8A4]">OUTFIT NOT FOUND</p>
+        <p className="text-[16px] text-[#5B5F66]">Outfit not found</p>
         <button
           onClick={() => (host ? host.onBack() : router.back())}
           className="mt-6 text-[11px] tracking-[0.09em] underline text-[#6B6B6B]"
@@ -409,7 +411,7 @@ export default function OutfitDetailClient({
     }))
 
   const activeItemLabel = activeItemType
-    ? activeItemType.toUpperCase().replace('_', ' ')
+    ? (activeItemType.charAt(0).toUpperCase() + activeItemType.slice(1)).replace('_', ' ')
     : null
 
   const allImages = outfitImages(outfit)
@@ -504,6 +506,7 @@ export default function OutfitDetailClient({
           verdict={host.look.verdict}
           onVerdict={host.look.onVerdict}
           onAnswered={host.look.onAnswered}
+          more={host.look.more}
           hasPrev={hasPrevLook}
           hasNext={hasNextLook}
           reasons={host.look.reasons}
@@ -518,7 +521,7 @@ export default function OutfitDetailClient({
       <div className={`hidden sm:flex items-center justify-between ${host ? 'mb-3 max-w-[820px] mx-auto' : 'mb-8'}`}>
         <button
           onClick={() => (host ? host.onBack() : router.back())}
-          className={`${host ? 'text-[15px] text-[#2B2B2B]' : 'text-[11px] text-[#6B6B6B]'} tracking-[0.09em] hover:text-[#4A4E57] transition-colors duration-300 flex items-center gap-2`}
+          className={`${host ? 'text-[15px] text-[#0B0C0E]' : 'text-[11px] text-[#6B6B6B]'} tracking-[0.09em] hover:text-[#4A4E57] transition-colors duration-300 flex items-center gap-2`}
         >
           ← BACK
         </button>
@@ -527,7 +530,7 @@ export default function OutfitDetailClient({
             onClick={() => goToSibling(-1)}
             disabled={!hasPrevLook}
             aria-label="Previous look"
-            className={`${host ? 'text-[38px] px-2 text-[#2B2B2B]' : 'text-[20px] text-[#6B6B6B]'} hover:text-[#4A4E57] transition-colors duration-300 leading-none disabled:opacity-25 disabled:cursor-default`}
+            className={`${host ? 'text-[38px] px-2 text-[#0B0C0E]' : 'text-[20px] text-[#6B6B6B]'} hover:text-[#4A4E57] transition-colors duration-300 leading-none disabled:opacity-25 disabled:cursor-default`}
           >
             ‹
           </button>
@@ -535,7 +538,7 @@ export default function OutfitDetailClient({
             onClick={() => goToSibling(1)}
             disabled={!hasNextLook}
             aria-label="Next look"
-            className={`${host ? 'text-[38px] px-2 text-[#2B2B2B]' : 'text-[20px] text-[#6B6B6B]'} hover:text-[#4A4E57] transition-colors duration-300 leading-none disabled:opacity-25 disabled:cursor-default`}
+            className={`${host ? 'text-[38px] px-2 text-[#0B0C0E]' : 'text-[20px] text-[#6B6B6B]'} hover:text-[#4A4E57] transition-colors duration-300 leading-none disabled:opacity-25 disabled:cursor-default`}
           >
             ›
           </button>
@@ -571,7 +574,7 @@ export default function OutfitDetailClient({
         <div className="relative">
             <div
               ref={heroRef}
-              className={`relative z-10 bg-white overflow-hidden group scroll-mt-20 aspect-[3/4] -mx-4 sm:mx-auto sm:w-full sm:max-w-[820px] ${host ? 'sm:rounded-[18px]' : ''}`}
+              className={`relative z-10 bg-[#DADBDE] overflow-hidden group scroll-mt-20 aspect-[3/4] -mx-4 sm:mx-auto sm:w-full sm:max-w-[820px] ${host ? 'sm:rounded-[18px]' : ''}`}
               onTouchStart={onLookTouchStart}
               onTouchEnd={onLookTouchEnd}
             >
@@ -689,7 +692,7 @@ export default function OutfitDetailClient({
 
                   {/* Counter — mobile: plain white text at the very top (no pill),
                       flanked by BACK/arrows. Desktop: subtle pill, top-right. */}
-                  <div className="absolute top-2 left-1/2 -translate-x-1/2 sm:top-3 sm:left-auto sm:translate-x-0 sm:right-3 z-30 text-white text-[11px] sm:text-[10px] tracking-[0.1em] drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)] sm:drop-shadow-none sm:bg-black/60 sm:px-2.5 sm:py-1 sm:rounded-full">
+                  <div className="absolute top-2 left-1/2 -translate-x-1/2 sm:top-3 sm:left-auto sm:translate-x-0 sm:right-3 z-30 text-white text-[14px] font-medium drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)] sm:drop-shadow-none sm:bg-black/60 sm:px-2.5 sm:py-1 sm:rounded-full">
                     {safeIndex + 1} / {allImages.length}
                   </div>
                 </>
@@ -741,7 +744,7 @@ export default function OutfitDetailClient({
                 onClick={() => goToIndex(di)}
                 aria-label={`Go to look ${di + 1}`}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
-                  di === siblingIdx ? 'w-5 bg-[#0A0A0A]' : 'w-1.5 bg-[#D8D6D1] hover:bg-[#A8A8A4]'
+                  di === siblingIdx ? 'w-5 bg-[#0A0A0A]' : 'w-1.5 bg-[#D8D6D1] hover:bg-[#7C838B]'
                 }`}
               />
             ))}
@@ -828,7 +831,7 @@ export default function OutfitDetailClient({
                 image_url: oi?.item?.image_url ?? null,
               })
             }}
-            className={`rounded-full bg-[#2B2B2B] text-white px-6 py-3 ${host ? 'text-[20px]' : 'text-[13px] tracking-[0.12em] uppercase'}`}
+            className={`rounded-full bg-[#0B0C0E] text-white px-6 py-3 ${host ? 'text-[20px]' : 'text-[16px] font-medium'}`}
           >
             See it styled three more ways
           </button>
@@ -843,9 +846,9 @@ export default function OutfitDetailClient({
           {host?.look ? (
             <h2 className="app-h2 mb-5">{activeMode === 'explore' ? 'Explore other ways' : 'Similar looks'}</h2>
           ) : (
-          <p className={`tracking-[0.113em] mb-8 text-center ${host ? 'text-[16px] text-[#2B2B2B]' : 'text-[11px] text-[#6B6B6B]'}`}>
-            {activeMode === 'explore' ? 'EXPLORE STYLES' : 'SIMILAR LOOKS'}
-          </p>
+          <h2 className="app-h2 mb-8 text-center">
+            {activeMode === 'explore' ? 'Explore styles' : 'Similar looks'}
+          </h2>
           )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {relatedOutfits.map((o) => (
@@ -881,20 +884,29 @@ function ImageWithHotspots({
   showHotspots?: boolean
 }) {
   const [imageHovered, setImageHovered] = useState(false)
-  const src = imageUrl || outfit.image_url || '/placeholder-outfit.jpg'
+  const [photoGone, setPhotoGone] = useState(false)
+  const src = imageUrl || outfit.image_url || null
 
   return (
     <div
-      className="relative aspect-[3/4] w-full overflow-hidden bg-white"
+      className="relative aspect-[3/4] w-full overflow-hidden bg-[#DADBDE]"
       onMouseEnter={() => setImageHovered(true)}
       onMouseLeave={() => setImageHovered(false)}
     >
-      <FallbackImage
-        src={src}
-        thumbWidth={1100}
-        alt={outfit.aesthetic_label}
-        className="absolute inset-0 w-full h-full object-contain"
-      />
+      {src && !photoGone && (
+        <FallbackImage
+          src={src}
+          thumbWidth={1100}
+          alt={outfit.aesthetic_label}
+          onGone={() => setPhotoGone(true)}
+          className="absolute inset-0 w-full h-full object-cover object-top"
+        />
+      )}
+      {(!src || photoGone) && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <p className="text-[15px] text-[#5B5F66]">Being photographed</p>
+        </div>
+      )}
 
       {showHotspots && (outfit.outfit_item ?? []).filter((oi) => oi.item != null).map((oi) => {
         const pos = getDetailHotspotPosition(oi.slot)
@@ -971,6 +983,7 @@ function ItemDetailView({
   const prevImg = useRef(nextImg)
   // Other live looks that feature this exact piece ("styled with this piece").
   const [tagged, setTagged] = useState<OutfitWithItems[]>([])
+  const [deadLooks, setDeadLooks] = useState<Set<string>>(new Set())
   const touchX = useRef<number | null>(null)
   useEffect(() => {
     if (prevImg.current && prevImg.current !== nextImg) setBack(prevImg.current)
@@ -1068,12 +1081,12 @@ function ItemDetailView({
         ) : (<>
         <button
           onClick={onBackToOutfit}
-          className={`${soft ? 'text-[14px] text-[#55534E]' : 'text-[10px] text-[#A8A8A4]'} tracking-[0.12em] hover:text-[#4A4E57] transition-colors duration-300`}
+          className="text-[15px] font-medium text-[#5B5F66] hover:text-[#0B0C0E] transition-colors duration-300"
         >
-          ← BACK TO LOOK
+          ← Back to look
         </button>
-        <p className={`mt-6 tracking-[0.16em] uppercase ${soft ? 'text-[14px] text-[#55534E]' : 'text-[10px] text-[#A8A8A4]'}`}>{item.brand?.name ?? 'MYRA'}</p>
-        <h2 className="mt-3 text-[22px] sm:text-[32px] leading-[1.08] tracking-[0.01em] text-[#0A0A0A] font-light uppercase">
+        <p className="mt-6 text-[15px] font-medium text-[#5B5F66]">{item.brand?.name ?? 'MYRA'}</p>
+        <h2 className="mt-2 text-[22px] sm:text-[32px] leading-[1.08] tracking-[-0.01em] text-[#0B0C0E] font-semibold">
           {item.product_name}
         </h2>
         {price && <p className={`mt-4 tracking-[0.04em] text-[#0A0A0A] ${soft ? 'text-[19px]' : 'text-[15px] sm:text-[16px]'}`}>{price}</p>}
@@ -1082,16 +1095,16 @@ function ItemDetailView({
             type="button"
             onClick={onToggleSave}
             aria-pressed={!!saved}
-            className={`mt-5 inline-flex items-center gap-2 rounded-full border px-6 py-3 tracking-[0.14em] ${soft ? 'text-[15px]' : 'text-[12px]'} ${saved ? 'border-[#2B2B2B] bg-[#2B2B2B] text-white' : 'border-[#2B2B2B] text-[#2B2B2B]'}`}
+            className={`mt-5 inline-flex items-center gap-2 rounded-full border px-6 py-3 text-[16px] font-medium ${saved ? 'border-[#0B0C0E] bg-[#0B0C0E] text-white' : 'border-[#0B0C0E] text-[#0B0C0E]'}`}
           >
-            <span className={saved ? 'text-[#F2B8B5]' : ''}>{saved ? '♥' : '♡'}</span> {saved ? 'SAVED' : 'SAVE'}
+            <span className={saved ? 'text-[#F2B8B5]' : ''}>{saved ? '♥' : '♡'}</span> {saved ? 'Saved' : 'Save'}
           </button>
         )}
 
         {descriptors.length > 0 && (
           <div className="mt-6 space-y-1.5 hidden sm:block">
             {descriptors.map((d, i) => (
-              <p key={i} className={`tracking-[0.02em] text-[#4A4E57] ${soft ? 'text-[15px]' : 'text-[12px]'}`}>
+              <p key={i} className="text-[15px] text-[#3A3D42]">
                 — {d.charAt(0).toUpperCase() + d.slice(1)}
               </p>
             ))}
@@ -1102,7 +1115,7 @@ function ItemDetailView({
           <ShopLink
             item={item}
             outfitId={outfitId}
-            className={`mt-8 inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[300px] border border-[#0A0A0A] text-[#0A0A0A] px-8 py-4 ${soft ? 'rounded-full text-[14px]' : 'text-[11px]'} tracking-[0.16em] uppercase hover:bg-[#0A0A0A] hover:text-white transition-colors duration-300`}
+            className={`mt-8 inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[300px] border border-[#0A0A0A] text-[#0A0A0A] px-8 py-4 rounded-full text-[16px] font-medium hover:bg-[#0A0A0A] hover:text-white transition-colors duration-300`}
           >
             Go to retailer website →
           </ShopLink>
@@ -1115,7 +1128,7 @@ function ItemDetailView({
       <div className="order-1 sm:order-2">
         <div className="relative" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
           {/* Hers: the picture fills its frame, no white bands either side (Chloe, 2026-12-02). */}
-          <div className={`relative w-full overflow-hidden ${soft ? 'h-[46vh] sm:h-auto sm:aspect-[3/4] rounded-[24px] bg-[#E9EAED]' : 'bg-[#F7F7F5] aspect-[3/4]'}`}>
+          <div className={`relative w-full overflow-hidden ${soft ? 'h-[46vh] sm:h-auto sm:aspect-[3/4] rounded-[24px] bg-[#E9EAED]' : 'bg-[#DADBDE] aspect-[3/4]'}`}>
             {/* Outgoing product — sits underneath, faded out by the new one. */}
             {back && (
               <FallbackImage
@@ -1124,7 +1137,7 @@ function ItemDetailView({
                 thumbWidth={1000}
                 alt=""
                 aria-hidden
-                className={`absolute inset-0 w-full h-full ${soft ? 'object-cover' : 'object-contain'}`}
+                className="absolute inset-0 w-full h-full object-cover"
               />
             )}
             {/* Incoming product — fades in over the old one and settles in scale. */}
@@ -1134,7 +1147,7 @@ function ItemDetailView({
                 src={front}
                 thumbWidth={1000}
                 alt={item.product_name}
-                className={`absolute inset-0 w-full h-full ${soft ? 'object-cover' : 'object-contain'} will-change-transform`}
+                className="absolute inset-0 w-full h-full object-cover will-change-transform"
                 style={{
                   transition: entered ? 'opacity 620ms ease-out, transform 1200ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
                   opacity: entered ? 1 : 0,
@@ -1150,7 +1163,7 @@ function ItemDetailView({
                 aria-label={saved ? 'Remove from saved' : 'Save this piece'}
                 className={soft ? 'app-circle !absolute top-3 left-3 z-20' : 'absolute top-3 left-3 z-20 w-10 h-10 rounded-full bg-white/90 shadow-[0_2px_8px_rgba(0,0,0,0.15)] flex items-center justify-center'}
               >
-                <span className={`text-[22px] leading-none ${saved ? 'text-[#C8302A]' : 'text-[#2B2B2B]'}`}>{saved ? '♥' : '♡'}</span>
+                <span className={`text-[22px] leading-none ${saved ? 'text-[#C8302A]' : 'text-[#0B0C0E]'}`}>{saved ? '♥' : '♡'}</span>
               </button>
             )}
             {/* The full look, shown small at the top-right for context — tap to
@@ -1199,9 +1212,9 @@ function ItemDetailView({
               opacity: entered ? 1 : 0,
             }}
           >
-            <p className={`tracking-[0.16em] uppercase mb-2.5 ${soft ? 'text-[13px] text-[#55534E]' : 'text-[9px] text-[#A8A8A4]'}`}>Styled with this piece</p>
+            <p className="text-[15px] font-medium text-[#5B5F66] mb-2.5">Styled with this piece</p>
             <div className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1">
-              {tagged.map((o) => (
+              {tagged.map((o) => !o.image_url || deadLooks.has(o.outfit_id) ? null : (
                 <button
                   key={o.outfit_id}
                   type="button"
@@ -1209,23 +1222,16 @@ function ItemDetailView({
                   className={`group flex-shrink-0 ${soft ? 'w-[96px]' : 'w-[66px] sm:w-[80px]'}`}
                   aria-label="Open this look"
                 >
-                  <div className="relative aspect-[3/4] overflow-hidden rounded-md bg-[#F2F2F0]">
-                    {o.image_url ? (
-                      <FallbackImage
-                        src={o.image_url}
-                        thumbWidth={240}
-                        alt={o.aesthetic_label ?? 'Look'}
-                        loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-                      />
-                    ) : (
-                      // Not shot yet: the look's pieces laid out together, so it is still the outfit.
-                      <div className="absolute inset-0 grid grid-cols-2 gap-px bg-white p-1">
-                        {(o.outfit_item ?? []).map((oi) => oi.item?.image_url).filter(Boolean).slice(0, 4).map((src, k) => (
-                          <FallbackImage key={k} src={src as string} thumbWidth={120} alt="" loading="lazy" className="w-full h-full object-contain" />
-                        ))}
-                      </div>
-                    )}
+                  {/* Only looks with their model photo; a look not shot yet is left out (never a grid of pieces). */}
+                  <div className="relative isolate aspect-[3/4] overflow-hidden rounded-md bg-[#DADBDE]">
+                    <FallbackImage
+                      src={o.image_url}
+                      thumbWidth={240}
+                      alt={o.aesthetic_label ?? 'Look'}
+                      loading="lazy"
+                      onGone={() => setDeadLooks((d) => new Set(d).add(o.outfit_id))}
+                      className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.04]"
+                    />
                   </div>
                 </button>
               ))}
@@ -1239,7 +1245,7 @@ function ItemDetailView({
       <section className="mt-8">
         <h3 className="text-[20px] sm:text-[24px] font-extrabold tracking-[-0.02em] text-[#0B0C0E]">Outfits styled with this piece</h3>
         <div data-lenis-prevent className="mt-3 flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
-          {tagged.map((o) => (
+          {tagged.map((o) => !o.image_url || deadLooks.has(o.outfit_id) ? null : (
             <button
               key={o.outfit_id}
               type="button"
@@ -1247,16 +1253,8 @@ function ItemDetailView({
               className="flex-none w-[132px] sm:w-[168px]"
               aria-label="Open this look"
             >
-              <span className="relative block aspect-[3/4] overflow-hidden rounded-[18px] bg-[#E9EAED]">
-                {o.image_url ? (
-                  <FallbackImage src={o.image_url} thumbWidth={360} alt={o.aesthetic_label ?? 'Look'} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
-                ) : (
-                  <span className="absolute inset-0 grid grid-cols-2 gap-px p-1">
-                    {(o.outfit_item ?? []).map((oi) => oi.item?.image_url).filter(Boolean).slice(0, 4).map((src, k) => (
-                      <FallbackImage key={k} src={src as string} thumbWidth={160} alt="" loading="lazy" className="w-full h-full object-cover rounded-[8px]" />
-                    ))}
-                  </span>
-                )}
+              <span className="relative isolate block aspect-[3/4] overflow-hidden rounded-[18px] bg-[#DADBDE]">
+                <FallbackImage src={o.image_url} thumbWidth={360} alt={o.aesthetic_label ?? 'Look'} loading="lazy" onGone={() => setDeadLooks((d) => new Set(d).add(o.outfit_id))} className="absolute inset-0 w-full h-full object-cover object-top" />
               </span>
             </button>
           ))}

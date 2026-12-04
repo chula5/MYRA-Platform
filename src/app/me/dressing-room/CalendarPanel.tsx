@@ -69,33 +69,33 @@ export default function CalendarPanel({ testMemberId }: { testMemberId?: string 
   return (
     <section id="coming-up" className="w-full rounded-[18px] bg-white/85 shadow-[0_2px_14px_rgba(43,43,43,0.08)] px-5 md:px-8 py-7 space-y-6 scroll-mt-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2">
-        <h2 className="text-[clamp(26px,1.6vw,46px)] tracking-[0.06em] text-[#2B2B2B]">COMING UP</h2>
+        <h2 className="text-[clamp(26px,1.6vw,46px)] text-[#3A3D42]">Coming up</h2>
         {connected.map((c) => (
-          <p key={c.connection_id} className={`${SMALL} text-[#6E6B65]`}>
+          <p key={c.connection_id} className={`${SMALL} text-[#5B5F66]`}>
             {c.email}{c.status === 'error' && c.error ? <span className="text-[#B83A3A]"> · {c.error}</span> : null}
-            {' · '}<button disabled={working('sync')} onClick={sync} className="underline underline-offset-4 text-[#2B2B2B] disabled:opacity-40">{working('sync') ? 'Reading…' : 'Refresh'}</button>
+            {' · '}<button disabled={working('sync')} onClick={sync} className="underline underline-offset-4 text-[#3A3D42] disabled:opacity-40">{working('sync') ? 'Reading…' : 'Refresh'}</button>
             {' · '}<button onClick={() => run('dc', async () => { await disconnectMyCalendar(c.connection_id, testMemberId); await refresh() })} className="underline underline-offset-4">Disconnect</button>
           </p>
         ))}
       </div>
 
       {view.error && <p className={`${T} text-[#B83A3A]`}>{view.error}</p>}
-      {msg && <p className={`${T} text-[#2B2B2B]`}>{msg}</p>}
+      {msg && <p className={`${T} text-[#3A3D42]`}>{msg}</p>}
 
       {!connected.length ? (
         <div className="space-y-4">
-          <p className={`${T} text-[#4A4E57]`}>Connect your calendar and MYRA plans outfits for what is coming up.</p>
+          <p className={`${T} text-[#3A3D42]`}>Connect your calendar and MYRA plans outfits for what is coming up.</p>
           <AppleCalendarConnect testMemberId={testMemberId} textClass={SMALL} onDone={async (m) => { setMsg(m); await refresh() }} />
-          <p className={`${SMALL} text-[#6E6B65]`}>Read only. MYRA keeps the title, time and place of events worth dressing for, nothing else.</p>
+          <p className={`${SMALL} text-[#5B5F66]`}>Read only. MYRA keeps the title, time and place of events worth dressing for, nothing else.</p>
         </div>
       ) : (
         <div className="grid lg:grid-cols-[minmax(280px,26%)_minmax(0,1fr)] gap-8 items-start">
           {/* The month */}
           <div className="bg-white rounded-[16px] shadow-[0_1px_8px_rgba(43,43,43,0.06)] px-5 py-5">
             <div className="flex items-center justify-between">
-              <button aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className={`${T} px-3 text-[#2B2B2B]`}>‹</button>
-              <p className={`${T} tracking-[0.08em] text-[#2B2B2B]`}>{month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }).toUpperCase()}</p>
-              <button aria-label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className={`${T} px-3 text-[#2B2B2B]`}>›</button>
+              <button aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className={`${T} px-3 text-[#3A3D42]`}>‹</button>
+              <p className={`${T} text-[#3A3D42]`}>{month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</p>
+              <button aria-label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className={`${T} px-3 text-[#3A3D42]`}>›</button>
             </div>
             <div className={`mt-4 grid grid-cols-7 gap-y-1 text-center ${SMALL}`}>
               {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i} className="text-[#8C8A85] pb-1">{d}</span>)}
@@ -104,42 +104,42 @@ export default function CalendarPanel({ testMemberId }: { testMemberId?: string 
                 const k = dayKey(new Date(month.getFullYear(), month.getMonth(), d))
                 const mark = byDay.get(k)
                 return (
-                  <span key={i} className={`relative py-[0.35em] rounded-full ${k === today ? 'bg-[#EDEBE7]' : ''} ${mark ? 'text-[#2B2B2B]' : 'text-[#8C8A85]'}`}>
+                  <span key={i} className={`relative py-[0.35em] rounded-full ${k === today ? 'bg-[#EDEBE7]' : ''} ${mark ? 'text-[#3A3D42]' : 'text-[#8C8A85]'}`}>
                     {d}
-                    {mark && <span className={`absolute left-1/2 -translate-x-1/2 bottom-0 w-[0.34em] h-[0.34em] rounded-full ${mark === 'planning' ? 'bg-[#2B2B2B]' : 'border border-[#2B2B2B]'}`} />}
+                    {mark && <span className={`absolute left-1/2 -translate-x-1/2 bottom-0 w-[0.34em] h-[0.34em] rounded-full ${mark === 'planning' ? 'bg-[#3A3D42]' : 'border border-[#3A3D42]'}`} />}
                   </span>
                 )
               })}
             </div>
-            <p className={`${SMALL} text-[#6E6B65] mt-4`}>● MYRA is planning · ○ worth dressing for</p>
+            <p className={`${SMALL} text-[#5B5F66] mt-4`}>● MYRA is planning · ○ worth dressing for</p>
           </div>
 
           {/* The list */}
           <div className="space-y-3">
-            {!view.events.length && <p className={`${T} text-[#4A4E57]`}>Nothing to dress for in the next three months.</p>}
+            {!view.events.length && <p className={`${T} text-[#3A3D42]`}>Nothing to dress for in the next three months.</p>}
             {view.events.map((e) => {
               const d = new Date(e.starts_at)
               return (
                 <div key={e.event_id} className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-white rounded-[16px] shadow-[0_1px_8px_rgba(43,43,43,0.06)] px-5 py-4">
                   <div className="text-center shrink-0 w-[4.2em]">
-                    <p className={`${SMALL} tracking-[0.1em] text-[#6E6B65]`}>{d.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase()}</p>
-                    <p className="text-[clamp(30px,1.9vw,56px)] leading-none text-[#2B2B2B]">{d.getDate()}</p>
+                    <p className={`${SMALL} text-[#5B5F66]`}>{d.toLocaleDateString('en-GB', { month: 'short' })}</p>
+                    <p className="text-[clamp(30px,1.9vw,56px)] leading-none text-[#3A3D42]">{d.getDate()}</p>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className={`${T} text-[#2B2B2B] leading-tight`}>{e.title}</p>
-                    <p className={`${SMALL} text-[#6E6B65]`}>
+                    <p className={`${T} text-[#3A3D42] leading-tight`}>{e.title}</p>
+                    <p className={`${SMALL} text-[#5B5F66]`}>
                       {[OCCASION[e.occasion ?? ''] ?? null, e.all_day ? null : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), e.location].filter(Boolean).join(' · ')}
                     </p>
                   </div>
                   {e.status === 'planning' ? (
                     <div className="flex items-center gap-4">
-                      <span className={`${T} text-[#2B2B2B]`}>✓ MYRA is planning this</span>
-                      <button disabled={working(e.event_id)} onClick={() => run(e.event_id, async () => { await setMyEventStatus(e.event_id, 'suggested', testMemberId); await refresh() })} className={`${SMALL} underline underline-offset-4 text-[#6E6B65] disabled:opacity-40`}>Undo</button>
+                      <span className={`${T} text-[#3A3D42]`}>✓ MYRA is planning this</span>
+                      <button disabled={working(e.event_id)} onClick={() => run(e.event_id, async () => { await setMyEventStatus(e.event_id, 'suggested', testMemberId); await refresh() })} className={`${SMALL} underline underline-offset-4 text-[#5B5F66] disabled:opacity-40`}>Undo</button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-4">
-                      <button disabled={working(e.event_id)} onClick={() => run(e.event_id, async () => { const r = await planMyEvent(e.event_id, testMemberId); setMsg(r.error ?? null); await refresh() })} className={`${T} px-[1.1em] py-[0.5em] bg-[#2B2B2B] text-white rounded-full disabled:opacity-40`}>Plan an outfit</button>
-                      <button disabled={working(e.event_id)} onClick={() => run(e.event_id, async () => { await setMyEventStatus(e.event_id, 'ignored', testMemberId); await refresh() })} className={`${SMALL} underline underline-offset-4 text-[#6E6B65] disabled:opacity-40`}>Not this one</button>
+                      <button disabled={working(e.event_id)} onClick={() => run(e.event_id, async () => { const r = await planMyEvent(e.event_id, testMemberId); setMsg(r.error ?? null); await refresh() })} className={`${T} px-[1.1em] py-[0.5em] bg-[#3A3D42] text-white rounded-full disabled:opacity-40`}>Plan an outfit</button>
+                      <button disabled={working(e.event_id)} onClick={() => run(e.event_id, async () => { await setMyEventStatus(e.event_id, 'ignored', testMemberId); await refresh() })} className={`${SMALL} underline underline-offset-4 text-[#5B5F66] disabled:opacity-40`}>Not this one</button>
                     </div>
                   )}
                 </div>

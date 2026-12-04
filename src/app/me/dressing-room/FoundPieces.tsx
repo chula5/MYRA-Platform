@@ -61,7 +61,7 @@ export default function FoundPieces() {
 
   return (
     <section className={`${CARD} px-5 sm:px-8 py-7 space-y-4`} data-tour="found-pieces">
-      <h2 className="text-[26px] xl:text-[29px] 2xl:text-[33px] tracking-[0.06em] text-[#2B2B2B]">FOUND IN YOUR PHOTOS</h2>
+      <h2 className="text-[26px] xl:text-[29px] 2xl:text-[33px] text-[#3A3D42]">Found in your photos</h2>
       {finding && (
         <p className="text-[18px] xl:text-[21px] 2xl:text-[25px] text-[#7C838B]">
           Finding your pieces… {working > 0 ? `${working} to go.` : `${view.queued} photo${view.queued === 1 ? '' : 's'} to go.`}

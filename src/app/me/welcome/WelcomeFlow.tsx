@@ -138,7 +138,7 @@ export default function WelcomeFlow({ firstName, previewMemberId, pictures = [] 
         <div className="app-card p-3 sm:p-6">
           <StyleWorlds testMemberId={previewMemberId} onChange={setBrandCount} />
         </div>
-        <p className="text-center text-[15px] text-[#6B6F76] mt-5">You can change these any time in You.</p>
+        <p className="text-center text-[15px] text-[#5B5F66] mt-5">You can change these any time in You.</p>
       </Stage>
     )
   }
@@ -175,7 +175,7 @@ export default function WelcomeFlow({ firstName, previewMemberId, pictures = [] 
                 <button type="button" onClick={connectMirror} className="app-pill-dark">Connect Myra in Safari</button>
                 <button type="button" onClick={copyConnectLink} className="app-pill">{copied ? 'Copied' : 'Copy the link'}</button>
               </div>
-              <p className="text-[15px] text-[#6B6F76] [overflow-wrap:anywhere]">
+              <p className="text-[15px] text-[#5B5F66] [overflow-wrap:anywhere]">
                 If Safari does not open, go to {connectHref.replace(/^https?:\/\//, '')} in Safari yourself.
               </p>
             </>
@@ -204,7 +204,7 @@ export default function WelcomeFlow({ firstName, previewMemberId, pictures = [] 
                 {MIRROR_STORE_URL && <a href={MIRROR_STORE_URL} target="_blank" rel="noopener noreferrer" className="app-pill-dark">Add Myra to Chrome</a>}
                 <button type="button" onClick={connectMirror} className="app-pill">Connect Myra</button>
               </div>
-              <p className="text-[15px] text-[#6B6F76]">On your iPhone, Myra Mirror comes inside the Myra app — Settings → Apps → Safari → Extensions.</p>
+              <p className="text-[15px] text-[#5B5F66]">On your iPhone, Myra Mirror comes inside the Myra app — Settings → Apps → Safari → Extensions.</p>
             </>
           )}
         </div>
@@ -235,14 +235,14 @@ export default function WelcomeFlow({ firstName, previewMemberId, pictures = [] 
       <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => addPhotos(e.target.files)} />
 
       {(inboxes.length > 0 || cals.length > 0 || igs.length > 0) && (
-        <p className="text-[15px] text-center text-[#4A4E57] mt-5">
+        <p className="text-[15px] text-center text-[#3A3D42] mt-5">
           ✓ {[...igs.map((c) => (c.username ? `@${c.username}` : 'Instagram')), ...inboxes.map((c) => c.email), ...cals.map((c) => (c.provider === 'apple' ? 'Apple Calendar' : `${c.email} calendar`))].join(' · ')}
           {photos > 0 ? ` · ${photos} photo${photos === 1 ? '' : 's'}` : ''}
         </p>
       )}
       {email?.gmailReady && <GoogleReviewNote className="text-center max-w-[44em] mx-auto mt-5" />}
       {igImport && <InstagramImport testMemberId={previewMemberId} onClose={() => setIgImport(false)} onImported={() => { void refresh() }} />}
-      <p className="text-center text-[15px] text-[#6B6F76] mt-5">You can connect these any time in your Dressing room.</p>
+      <p className="text-center text-[15px] text-[#5B5F66] mt-5">You can connect these any time in your Dressing room.</p>
     </Stage>
   )
 }
@@ -296,7 +296,7 @@ function Stage({ pictures, step, preview, title, sub, next, skip, children }: {
         {preview && (
           <p className="text-center text-[15px] bg-[#7C838B] text-white py-2.5 px-4 rounded-full mb-5">Preview · {preview}</p>
         )}
-        <p className="text-[15px] font-semibold text-[#4A4E57]">Step {step} of 3</p>
+        <p className="text-[15px] font-semibold text-[#3A3D42]">Step {step} of 3</p>
         <h1 className="app-h1 mt-2">{title}</h1>
         <p className="app-sub mt-3 max-w-[38em]">{sub}</p>
         <div className="mt-7">{children}</div>

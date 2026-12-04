@@ -3,8 +3,6 @@
 import { useEffect, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 
-const PLACEHOLDER = '/placeholder-outfit.jpg'
-
 /**
  * <img> with a graceful degradation ladder for outfit/product photos:
  *
@@ -15,17 +13,15 @@ const PLACEHOLDER = '/placeholder-outfit.jpg'
  *      server-side optimizer fetch (step 1 comes back as an error → the broken
  *      image icon) while happily serving a real browser — this step covers
  *      exactly that case.
- *   3. The local placeholder, so a dead URL degrades to something intentional
- *      instead of the browser's broken-image glyph.
  *
- * RULE (Chloe, 2026-12-02): a member never sees a broken picture. If every
- * step fails — the placeholder included — the image renders NOTHING, and a
- * card that passes onGone is told, so it can drop the whole tile.
+ * RULE (Chloe, 2026-12-02/04): a member never sees a broken picture or an
+ * empty frame. If both steps fail (or there is no src) the image renders
+ * NOTHING, and a card that passes onGone is told, so it can drop the whole tile.
  */
 export default function FallbackImage({
   src,
   thumbWidth = 600,
-  placeholder = PLACEHOLDER,
+  placeholder: _placeholder,
   onExhausted,
   onGone,
   alt = '',
@@ -34,26 +30,24 @@ export default function FallbackImage({
   src: string | null | undefined
   /** Target display width for the optimized thumbnail (step 1). */
   thumbWidth?: number
+  /** Ignored — kept so existing callers still compile. Dead pictures render nothing. */
   placeholder?: string
-  /** Called once when even the raw source failed (as the placeholder shows). */
+  /** Called once when even the raw source failed. */
   onExhausted?: () => void
-  /** Called once when the picture is dead for good; the image then renders
-   *  nothing (no placeholder) so the parent can remove its tile. */
+  /** Called once when the picture is dead for good (or there is none); the
+   *  image renders nothing so the parent can remove its tile. */
   onGone?: () => void
 } & Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src' | 'placeholder'>) {
-  // 0 = optimized thumb, 1 = raw source, 2 = placeholder, 3 = gone (render nothing)
-  const [stage, setStage] = useState<0 | 1 | 2 | 3>(0)
+  void _placeholder // accepted for old callers, never shown
+  // 0 = optimized thumb, 1 = raw source, 2 = gone (render nothing)
+  const [stage, setStage] = useState<0 | 1 | 2>(0)
   useEffect(() => setStage(0), [src])
-  useEffect(() => { if (!src && onGone) onGone() }, [src]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!src) onGone?.() }, [src]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (stage === 3 || (!src && onGone)) return null
-  if (!src) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img {...imgProps} src={placeholder} alt={alt} onError={() => setStage(3)} />
-  }
+  if (!src || stage === 2) return null
 
   const optimized = thumbUrl(src, thumbWidth)
-  const current = stage === 0 ? optimized : stage === 1 ? src : placeholder
+  const current = stage === 0 ? optimized : src
 
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -66,13 +60,9 @@ export default function FallbackImage({
       referrerPolicy={stage === 1 ? 'no-referrer' : imgProps.referrerPolicy}
       onError={() => {
         if (stage === 0 && optimized !== src) { setStage(1); return }
-        if (stage < 2) {
-          onExhausted?.()
-          if (onGone) { onGone(); setStage(3) } else setStage(2)
-          return
-        }
-        // The placeholder failed too: show nothing rather than the broken glyph.
-        setStage(3)
+        onExhausted?.()
+        onGone?.()
+        setStage(2)
       }}
     />
   )

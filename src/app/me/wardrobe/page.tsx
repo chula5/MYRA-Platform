@@ -11,7 +11,7 @@ export default async function MyWardrobePage() {
     if (data.error === 'Not signed in') redirect('/signin')
     return (
       <div className="space-y-4">
-        <p className="text-[15px] tracking-[0.12em] text-[#A8A8A4]">YOUR WARDROBE</p>
+        <p className="text-[15px] text-[#7C838B]">Your wardrobe</p>
         <p className="text-[17px] text-[#B83A3A] leading-relaxed">{data.error}</p>
       </div>
     )

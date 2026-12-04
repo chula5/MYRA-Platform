@@ -77,9 +77,9 @@ export default function MagazineClient({ testMemberId }: { testMemberId?: string
           {/* The masthead, and one piece chosen for her */}
           <aside className="rounded-[18px] overflow-hidden bg-[#8C8A85] text-white px-7 py-8 flex flex-col gap-7 min-h-[560px]">
             <div>
-              <h1 className="text-[clamp(36px,4vw,62px)] leading-[0.95] tracking-[0.06em]">MYRA</h1>
-              <p className="text-[19px] tracking-[0.14em] text-white/80 mt-2">
-                {view.firstName ? `FOR ${view.firstName.toUpperCase()}` : 'FOR YOU'}
+              <h1 className="text-[clamp(36px,4vw,62px)] leading-[0.95]">MYRA</h1>
+              <p className="text-[19px] text-white/80 mt-2">
+                {view.firstName ? `For ${view.firstName}` : 'For you'}
               </p>
             </div>
 
@@ -92,11 +92,11 @@ export default function MagazineClient({ testMemberId }: { testMemberId?: string
                     )}
                   </div>
                   <p className="text-[26px] leading-tight mt-4">{cleanName(ofTheDay.name)}</p>
-                  <p className="text-[20px] tracking-[0.1em] mt-3">{(ofTheDay.brand ?? '').toUpperCase()}</p>
+                  <p className="text-[20px] mt-3">{ofTheDay.brand ?? ''}</p>
                   {price(ofTheDay) && <p className="text-[19px] text-white/80">{price(ofTheDay)}</p>}
                   {ofTheDay.url && (
                     <a href={ofTheDay.url} target="_blank" rel="noopener noreferrer" className="inline-block mt-4 text-[19px] rounded-full border border-white/70 px-5 py-2.5">
-                      SEE IT
+                      See it
                     </a>
                   )}
                 </>
@@ -109,9 +109,9 @@ export default function MagazineClient({ testMemberId }: { testMemberId?: string
               <button
                 onClick={read}
                 disabled={busy || view.needsInbox}
-                className="w-full text-[20px] tracking-[0.1em] rounded-full bg-white text-[#2B2B2B] px-6 py-3.5 disabled:opacity-50"
+                className="w-full text-[20px] rounded-full bg-white text-[#3A3D42] px-6 py-3.5 disabled:opacity-50"
               >
-                {busy ? 'READING…' : 'READ THIS WEEK'}
+                {busy ? 'Reading…' : 'Read this week'}
               </button>
               {view.needsInbox && (
                 <p className="text-[18px] text-white/75 mt-3">Connect your email in your dressing room first.</p>
@@ -122,15 +122,15 @@ export default function MagazineClient({ testMemberId }: { testMemberId?: string
           {/* What came in: the newest issue */}
           <section className="rounded-[18px] overflow-hidden bg-white/85 shadow-[0_2px_14px_rgba(43,43,43,0.08)] min-h-[560px] flex flex-col">
             <div className="px-8 pt-8">
-              <h2 className="text-[clamp(30px,3.4vw,52px)] leading-[1.05] text-[#2B2B2B]">
+              <h2 className="text-[clamp(30px,3.4vw,52px)] leading-[1.05] text-[#3A3D42]">
                 {lead?.subject ?? (view.needsInbox ? 'Connect your email' : 'Nothing read yet')}
               </h2>
-              <p className="text-[19px] tracking-[0.1em] text-[#6E6B65] mt-4">
+              <p className="text-[19px] text-[#5B5F66] mt-4">
                 {lead
-                  ? `${lead.publication.toUpperCase()}${lead.received_at ? ` · ${new Date(lead.received_at).toLocaleDateString('en-GB', DATE).toUpperCase()}` : ''}`
+                  ? `${lead.publication}${lead.received_at ? ` · ${new Date(lead.received_at).toLocaleDateString('en-GB', DATE)}` : ''}`
                   : 'MYRA reads the newsletters you already get, and keeps what is yours.'}
               </p>
-              {msg && <p className="text-[20px] text-[#2B2B2B] mt-4">{msg}</p>}
+              {msg && <p className="text-[20px] text-[#3A3D42] mt-4">{msg}</p>}
               {view.error && <p className="text-[20px] text-[#B83A3A] mt-4">{view.error}</p>}
             </div>
 
@@ -141,13 +141,13 @@ export default function MagazineClient({ testMemberId }: { testMemberId?: string
                 {lead.picks.slice(0, 3).map((p, i) => {
                   const body = (
                     <>
-                      <div className="relative aspect-[3/4] rounded-[14px] overflow-hidden bg-[#EDEDED]">
+                      <div className="relative aspect-[3/4] rounded-[14px] overflow-hidden bg-[#DADBDE]">
                         {p.image_url && (
                           <FallbackImage src={p.image_url} thumbWidth={800} alt={p.name} className="absolute inset-0 w-full h-full object-cover" />
                         )}
                       </div>
-                      <p className="text-[20px] text-[#2B2B2B] mt-3 leading-tight">{cleanName(p.name)}</p>
-                      <p className="text-[19px] text-[#6E6B65] mt-1">{[p.brand, price(p)].filter(Boolean).join(' · ')}</p>
+                      <p className="text-[20px] text-[#3A3D42] mt-3 leading-tight">{cleanName(p.name)}</p>
+                      <p className="text-[19px] text-[#5B5F66] mt-1">{[p.brand, price(p)].filter(Boolean).join(' · ')}</p>
                     </>
                   )
                   return p.url
@@ -158,20 +158,20 @@ export default function MagazineClient({ testMemberId }: { testMemberId?: string
             )}
 
             {lead?.hero_image && lead.picks.length === 0 && (
-              <div className="relative flex-1 mt-6 mx-8 rounded-[14px] overflow-hidden bg-[#EDEDED] min-h-[260px]">
+              <div className="relative flex-1 mt-6 mx-8 rounded-[14px] overflow-hidden bg-[#DADBDE] min-h-[260px]">
                 <FallbackImage src={lead.hero_image} thumbWidth={1400} alt="" className="absolute inset-0 w-full h-full object-cover" />
               </div>
             )}
 
             {lead && (
               <div className="px-8 pb-8 pt-6 mt-auto flex flex-wrap items-center justify-between gap-4">
-                <p className="text-[19px] tracking-[0.14em] text-[#6E6B65]">{lead.picks.length} KEPT</p>
+                <p className="text-[19px] text-[#5B5F66]">{lead.picks.length} kept</p>
                 <button
                   disabled={busy}
                   onClick={() => mute(lead.publication, true)}
-                  className="text-[19px] rounded-full border border-[#2B2B2B] px-5 py-2.5 text-[#2B2B2B] disabled:opacity-40"
+                  className="text-[19px] rounded-full border border-[#3A3D42] px-5 py-2.5 text-[#3A3D42] disabled:opacity-40"
                 >
-                  MUTE
+                  Mute
                 </button>
               </div>
             )}
@@ -179,26 +179,26 @@ export default function MagazineClient({ testMemberId }: { testMemberId?: string
 
           {/* Everything else that was hers */}
           <aside className="rounded-[18px] bg-white/85 shadow-[0_2px_14px_rgba(43,43,43,0.08)] px-6 py-7 min-h-[560px]">
-            <p className="text-[19px] tracking-[0.16em] text-[#2B2B2B] border-b border-[rgba(43,43,43,0.15)] pb-3">RECOMMENDED</p>
+            <p className="text-[19px] text-[#3A3D42] border-b border-[rgba(43,43,43,0.15)] pb-3">Recommended</p>
 
             {rest.length === 0 ? (
-              <p className="text-[20px] text-[#4A4E57] mt-5">
-                {view.needsInbox ? 'No inbox connected yet.' : 'Press READ THIS WEEK.'}
+              <p className="text-[20px] text-[#3A3D42] mt-5">
+                {view.needsInbox ? 'No inbox connected yet.' : 'Press Read this week.'}
               </p>
             ) : (
               <div className="divide-y divide-[rgba(43,43,43,0.12)]">
                 {rest.map((p, i) => {
                   const body = (
                     <div className="flex gap-4 py-4">
-                      <div className="relative w-[92px] shrink-0 aspect-[3/4] rounded-[12px] overflow-hidden bg-[#EDEDED]">
+                      <div className="relative w-[92px] shrink-0 aspect-[3/4] rounded-[12px] overflow-hidden bg-[#DADBDE]">
                         {p.image_url && (
                           <FallbackImage src={p.image_url} thumbWidth={400} alt={p.name} className="absolute inset-0 w-full h-full object-cover" />
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-[19px] tracking-[0.08em] text-[#6E6B65]">{(p.brand ?? p.publication).toUpperCase()}</p>
-                        <p className="text-[20px] text-[#2B2B2B] leading-tight mt-0.5">{cleanName(p.name)}</p>
-                        {price(p) && <p className="text-[19px] text-[#55534E] mt-0.5">{price(p)}</p>}
+                        <p className="text-[19px] text-[#5B5F66]">{p.brand ?? p.publication}</p>
+                        <p className="text-[20px] text-[#3A3D42] leading-tight mt-0.5">{cleanName(p.name)}</p>
+                        {price(p) && <p className="text-[19px] text-[#5B5F66] mt-0.5">{price(p)}</p>}
                       </div>
                     </div>
                   )
@@ -213,7 +213,7 @@ export default function MagazineClient({ testMemberId }: { testMemberId?: string
 
             {view.publications.length > 0 && (
               <div className="mt-7">
-                <p className="text-[18px] tracking-[0.14em] text-[#6E6B65] mb-3">SUBSCRIPTIONS</p>
+                <p className="text-[18px] text-[#5B5F66] mb-3">Subscriptions</p>
                 <div className="flex flex-wrap gap-2">
                   {view.publications.map((p) => (
                     <button
@@ -221,7 +221,7 @@ export default function MagazineClient({ testMemberId }: { testMemberId?: string
                       disabled={busy}
                       onClick={() => mute(p.publication, !p.muted)}
                       title={p.muted ? 'Start reading this again' : 'Stop reading this'}
-                      className={`text-[18px] rounded-full px-4 py-2 border disabled:opacity-40 ${p.muted ? 'border-[#C3BFB8] text-[#8C8A85] line-through' : 'border-[rgba(43,43,43,0.3)] text-[#2B2B2B]'}`}
+                      className={`text-[18px] rounded-full px-4 py-2 border disabled:opacity-40 ${p.muted ? 'border-[#C3BFB8] text-[#8C8A85] line-through' : 'border-[rgba(43,43,43,0.3)] text-[#3A3D42]'}`}
                     >
                       {p.publication}
                     </button>

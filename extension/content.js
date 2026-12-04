@@ -59,7 +59,7 @@
     if (!scanBadgeEl) {
       scanBadgeEl = document.createElement('div')
       scanBadgeEl.className = 'myra-mirror-scan'
-      scanBadgeEl.style.cssText = 'position:fixed;z-index:2147483646;top:12px;left:12px;background:#141414;color:#F7F6F3;border-radius:999px;padding:10px 16px;font:500 12px/1 -apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;box-shadow:0 10px 24px rgba(0,0,0,.25);'
+      scanBadgeEl.style.cssText = 'position:fixed;z-index:2147483646;top:12px;left:12px;background:#141414;color:#F7F6F3;border-radius:999px;padding:10px 16px;font:600 15px/1 -apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;letter-spacing:0;text-transform:none;box-shadow:0 10px 24px rgba(0,0,0,.25);'
       document.body.appendChild(scanBadgeEl)
     }
     scanBadgeEl.textContent = text
@@ -568,7 +568,7 @@
         <div style="display:flex;gap:12px;align-items:flex-start">
           <img src="${esc(ext.runtime.getURL('icons/mirror.png'))}" alt="" style="width:26px;height:auto;flex:0 0 auto;margin-top:2px">
           <div style="flex:1;min-width:0">
-            <div style="font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;opacity:.5">MYRA <span style="opacity:.55">${esc(loadedVersion ?? '?')}</span></div>
+            <div style="font-size:14px;letter-spacing:0;text-transform:none;opacity:.5">MYRA <span style="opacity:.55">${esc(loadedVersion ?? '?')}</span></div>
             <div style="font-size:19px;font-weight:600;line-height:1.2;margin-top:3px;letter-spacing:.01em">${title}</div>
             <div style="font-size:13px;opacity:.6;margin-top:3px">${sub}</div>
           </div>
@@ -576,8 +576,8 @@
         </div>
         ${extra}
       </div>`
-  const BTN_DARK = `border:0;border-radius:999px;background:#141414;color:#F7F6F3;padding:10px 15px;font:500 12px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;cursor:pointer;white-space:nowrap`
-  const BTN_LIGHT = `border:0;border-radius:999px;background:#fff;color:#2B2B2B;padding:10px 15px;font:500 12px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;cursor:pointer;white-space:nowrap;box-shadow:0 2px 10px rgba(43,43,43,.08)`
+  const BTN_DARK = `border:0;border-radius:999px;background:#141414;color:#F7F6F3;padding:10px 15px;font:600 15px/1 ${FONT};letter-spacing:0;text-transform:none;cursor:pointer;white-space:nowrap`
+  const BTN_LIGHT = `border:0;border-radius:999px;background:#fff;color:#2B2B2B;padding:10px 15px;font:600 15px/1 ${FONT};letter-spacing:0;text-transform:none;cursor:pointer;white-space:nowrap;box-shadow:0 2px 10px rgba(43,43,43,.08)`
 
   const ago = (t) => {
     const m = Math.max(0, Math.round((Date.now() - Number(t || 0)) / 60000))
@@ -605,7 +605,7 @@
   // it exists, resting the cursor on the button shows it. Everything is kept
   // by MYRA, so the second look at anything is instant.
   const PERSON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;pointer-events:none"><circle cx="12" cy="5.2" r="2.7"/><path d="M6.5 21v-7.2c0-2.6 2.2-4.6 5.5-4.6s5.5 2 5.5 4.6V21"/></svg>'
-  const TRY_LABEL = 'Try on the avatar'
+  const TRY_LABEL = 'Try it on'
   const TRY_POLL_MS = 5000
   const TRY_WAIT_MS = 8 * 60_000
   const tryOns = new Map()    // key → { state, image_url, done, total, message }
@@ -641,16 +641,16 @@
 
   function tryText(st) {
     if (!st || st.state === 'idle') return TRY_LABEL
-    if (st.state === 'making') return st.total ? `On your avatar… ${Math.min((st.done || 0) + 1, st.total)} of ${st.total}` : 'On your avatar…'
-    if (st.state === 'ready') return 'See on your avatar'
-    if (st.state === 'no_avatar') return 'Make your avatar in MYRA'
-    return st.message || 'That did not work — try again'
+    if (st.state === 'making') return st.total ? `Putting it on you… ${Math.min((st.done || 0) + 1, st.total)} of ${st.total}` : 'Putting it on you…'
+    if (st.state === 'ready') return 'On you'
+    if (st.state === 'no_avatar') return 'Make my avatar'
+    return st.message || 'Try again'
   }
 
   const tryPicture = (key) => {
     const st = tryOns.get(key)
     return st?.state === 'ready' && st.image_url
-      ? `<div style="position:relative;aspect-ratio:3/4;background:#E4E2DD;overflow:hidden"><img src="${esc(st.image_url)}" alt="On your avatar" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain"></div>`
+      ? `<div style="position:relative;aspect-ratio:3/4;background:#E4E2DD;overflow:hidden"><img data-myra-img src="${esc(st.image_url)}" alt="On you" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top"></div>`
       : ''
   }
 
@@ -694,7 +694,7 @@
       while (st.state === 'making' && Date.now() < until) {
         await new Promise((ok) => setTimeout(ok, TRY_POLL_MS))
         st = await tryCall(ask, false)
-        if (st.state === 'idle') st = { state: 'failed', message: 'That did not work — try again' }
+        if (st.state === 'idle') st = { state: 'failed', message: 'Try again' }
         tryOns.set(key, st); paintTryOns(key)
       }
       if (st.state === 'making') { tryOns.set(key, { state: 'failed', message: 'Still being made — ask again in a minute' }); paintTryOns(key) }
@@ -711,9 +711,18 @@
     const left = r.left - W - 12 > 8 ? r.left - W - 12 : Math.min(innerWidth - W - 8, r.right + 12)
     const top = Math.max(8, Math.min(innerHeight - H - 8, r.top + r.height / 2 - H / 2))
     tryPop.style.cssText = `position:fixed;left:${Math.round(left)}px;top:${Math.round(top)}px;width:${W}px;z-index:2147483647;pointer-events:none;background:#F7F6F3;border-radius:16px;overflow:hidden;box-shadow:0 14px 44px rgba(20,20,20,.28);font:500 12px/1 ${FONT};color:#2B2B2B`
-    tryPop.innerHTML = `<div style="aspect-ratio:3/4;background:#E4E2DD"><img src="${esc(url)}" alt="On your avatar" style="display:block;width:100%;height:100%;object-fit:contain"></div><div style="padding:9px 12px;letter-spacing:.12em;text-transform:uppercase;opacity:.6">On your avatar</div>`
+    tryPop.innerHTML = `<div style="aspect-ratio:3/4;background:#E4E2DD"><img data-myra-img src="${esc(url)}" alt="On you" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top"></div><div style="padding:10px 12px;font-size:15px;font-weight:600;letter-spacing:0;text-transform:none;opacity:.75">On you</div>`
     document.documentElement.appendChild(tryPop)
   }
+
+  // A dead picture takes its tile with it (or just itself where there is no
+  // tile): never a blank box. Error events do not bubble, so listen in capture.
+  document.addEventListener('error', (e) => {
+    const img = e.target
+    if (!img || img.tagName !== 'IMG' || !img.hasAttribute?.('data-myra-img')) return
+    const tile = img.closest('[data-myra-tile]')
+    ;(tile || img).remove()
+  }, true)
 
   const tryButtonAt = (e) => {
     const b = e.target?.closest?.('[data-myra-try]')
@@ -780,10 +789,10 @@
     if (similarData.error) return `<div style="padding:6px 18px 8px;font-size:14px;opacity:.7">${esc(friendly(similarData.error))}</div>`
     const pieces = similarData.pieces || []
     if (!pieces.length) return `<div style="padding:6px 18px 8px;font-size:14px;opacity:.7">Nothing close yet — save or look at a few pieces and MYRA will find more like them.</div>`
-    const tiles = pieces.map((p) => `
-        <a href="${esc(p.url || '#')}" ${p.url ? 'target="_blank" rel="noopener noreferrer"' : ''} style="display:block;min-width:0;text-decoration:none;color:inherit">
-          <span style="display:block;aspect-ratio:3/4;background:#fff;border-radius:10px;overflow:hidden">
-            ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;display:block">` : ''}
+    const tiles = pieces.filter((p) => p.image_url).map((p) => `
+        <a data-myra-tile href="${esc(p.url || '#')}" ${p.url ? 'target="_blank" rel="noopener noreferrer"' : ''} style="display:block;min-width:0;text-decoration:none;color:inherit">
+          <span style="display:block;aspect-ratio:3/4;background:#E4E2DD;border-radius:10px;overflow:hidden">
+            ${p.image_url ? `<img data-myra-img src="${esc(p.image_url)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">` : ''}
           </span>
           <span style="display:block;font-size:12.5px;font-weight:600;margin-top:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.brand || p.product_name)}</span>
           <span style="display:block;font-size:12px;opacity:.6;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.product_name)}</span>
@@ -816,9 +825,9 @@
         ${pageHasPicks ? `<button type="button" data-myra="picks" style="${BTN_LIGHT}">Your top picks here</button>` : ''}
       </div>`
     const here = piece ? `<div style="margin:0 14px 14px;background:rgba(255,255,255,.85);border-radius:18px;padding:12px 14px;box-shadow:0 2px 14px rgba(43,43,43,.08);display:flex;gap:11px;align-items:center">
-        ${piece.image ? `<img src="${esc(piece.image)}" alt="" style="width:46px;height:61px;object-fit:contain;background:#fff;border-radius:6px;flex:0 0 auto">` : ''}
+        ${piece.image ? `<img data-myra-img src="${esc(piece.image)}" alt="" style="width:46px;height:61px;object-fit:cover;background:#E4E2DD;border-radius:6px;flex:0 0 auto">` : ''}
         <div style="flex:1;min-width:0">
-          <div style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.5">On this page</div>
+          <div style="font-size:14px;letter-spacing:0;text-transform:none;opacity:.5">On this page</div>
           <div style="font-size:14px;font-weight:600;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(piece.title)}</div>
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
             <button type="button" data-myra="style-here" style="${BTN_DARK};padding:8px 12px">What do I wear with this?</button>
@@ -841,7 +850,7 @@
       const rows = items.map((it) => `
         <div style="display:flex;gap:11px;align-items:center;margin:0 14px 8px;background:rgba(255,255,255,.85);border-radius:18px;padding:10px 12px;box-shadow:0 2px 14px rgba(43,43,43,.08)">
           <button type="button" data-myra-open="${esc(it.id)}" style="display:flex;flex:1;min-width:0;gap:11px;align-items:center;text-align:left;border:0;background:transparent;padding:0;cursor:pointer;font:inherit;color:inherit">
-            ${it.product?.image ? `<img src="${esc(it.product.image)}" alt="" style="width:46px;height:61px;object-fit:contain;background:#fff;border-radius:6px;flex:0 0 auto">` : `<span style="width:46px;height:61px;border-radius:6px;background:#E4E2DD;flex:0 0 auto"></span>`}
+            ${it.product?.image ? `<img data-myra-img src="${esc(it.product.image)}" alt="" style="width:46px;height:61px;object-fit:cover;background:#E4E2DD;border-radius:6px;flex:0 0 auto">` : `<span style="width:46px;height:61px;border-radius:6px;background:#E4E2DD;flex:0 0 auto"></span>`}
             <span style="flex:1;min-width:0">
               <span style="display:block;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.product?.title || 'A piece')}</span>
               <span style="display:block;font-size:12px;opacity:.6;margin-top:2px">${esc(it.product?.brand || '')}${it.product?.brand ? ' · ' : ''}${esc(modeLabelOf(it.mode))}</span>
@@ -1076,12 +1085,12 @@
     }
     const body = look.image_url
       ? `<div style="position:relative;aspect-ratio:3/4;background:#E4E2DD;overflow:hidden">
-           <img src="${esc(look.image_url)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+           <img data-myra-img src="${esc(look.image_url)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top">
          </div>`
       : `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;background:#E4E2DD">
           ${pieces.map((p, j) => `
-            <a href="${esc(p.url || '#')}" ${p.url ? 'target="_blank" rel="noreferrer"' : ''} style="position:relative;display:block;aspect-ratio:3/4;background:#fff;overflow:hidden;text-decoration:none;color:inherit${heroId && p.item_id === heroId ? ';box-shadow:inset 0 0 0 2px #2B2B2B' : ''}">
-              ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.product_name || '')}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">` : ''}
+            <a href="${esc(p.url || '#')}" ${p.url ? 'target="_blank" rel="noreferrer"' : ''} data-myra-tile style="position:relative;display:block;aspect-ratio:3/4;background:#E4E2DD;overflow:hidden;text-decoration:none;color:inherit${heroId && p.item_id === heroId ? ';box-shadow:inset 0 0 0 2px #2B2B2B' : ''}">
+              ${p.image_url ? `<img data-myra-img src="${esc(p.image_url)}" alt="${esc(p.product_name || '')}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">` : ''}
               ${p.owned
                 ? '<span style="position:absolute;top:5px;left:5px;background:#141414;color:#fff;border-radius:999px;padding:2px 8px;font-size:11px;letter-spacing:.02em">Yours</span>'
                 : `<button type="button" data-myra-keep="${i}:${j}" title="Keep this in MYRA" aria-label="Keep this in MYRA" style="position:absolute;top:5px;right:5px;width:26px;height:26px;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:#2B2B2B;font-size:13px;line-height:26px;padding:0;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.16)">♥</button>`}
@@ -1093,7 +1102,7 @@
       ${lookTry ? `<div data-myra-try="${lookTry}" data-myra-try-kind="img">${tryPicture(lookTry)}</div>` : ''}
       ${body}
       <div style="padding:11px 14px 12px">
-        <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.5">${esc(look.occasion_label || `Look ${i + 1}`)}${own ? ` · ${own} of your own` : ''}</div>
+        <div style="font-size:14px;letter-spacing:0;text-transform:none;opacity:.5">${esc(look.occasion_label || `Look ${i + 1}`)}${own ? ` · ${own} of your own` : ''}</div>
         ${look.why ? `<div style="font-size:13.5px;opacity:.72;margin-top:5px;line-height:1.35">${esc(look.why)}</div>` : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           <button type="button" data-myra-keep-look="${i}" style="${BTN_LIGHT};background:#F4F4F2;box-shadow:none">Save this look to MYRA</button>
@@ -1116,8 +1125,8 @@
 
   const SLOT_NOUN = { outerwear: 'outerwear', top: 'tops', bottom: 'bottoms', dress: 'dresses', shoe: 'shoes', bag: 'bags', jewellery: 'jewellery', accessory: 'accessories' }
   const REASON = {
-    gap: { label: 'FILLS A GAP', bg: '#C4A882', color: '#141414' },
-    taste: { label: 'YOUR TASTE', bg: '#141414', color: '#F7F6F3' },
+    gap: { label: 'Fills a gap', bg: '#DADBDE', color: '#141414' },
+    taste: { label: 'Your taste', bg: '#141414', color: '#F7F6F3' },
   }
 
   function hidePicksBadge() { picksBadge?.remove(); picksBadge = null }
@@ -1177,7 +1186,7 @@
       <div style="position:sticky;top:0;background:rgba(247,247,249,.92);backdrop-filter:blur(8px);padding:18px 18px 12px;display:flex;gap:12px;align-items:flex-start;z-index:2">
         <img src="${esc(ext.runtime.getURL('icons/mirror.png'))}" alt="" style="width:26px;height:auto;flex:0 0 auto;margin-top:2px">
         <div style="flex:1;min-width:0">
-          <div style="font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;opacity:.5">MYRA <span style="opacity:.55">${esc(loadedVersion ?? '?')}</span></div>
+          <div style="font-size:14px;letter-spacing:0;text-transform:none;opacity:.5">MYRA <span style="opacity:.55">${esc(loadedVersion ?? '?')}</span></div>
           <div style="font-size:19px;font-weight:600;line-height:1.2;margin-top:3px;letter-spacing:.01em">Your top picks here</div>
           <div style="font-size:13px;opacity:.6;margin-top:3px">From this page — for your wardrobe and your taste</div>
         </div>
@@ -1217,13 +1226,13 @@
     const r = REASON[pick.reason] || REASON.taste
     return `<div style="background:rgba(255,255,255,.85);border-radius:18px;overflow:hidden;margin-bottom:14px;box-shadow:0 2px 14px rgba(43,43,43,.08)">
       <div style="padding:12px 14px 10px;display:flex;gap:12px;align-items:flex-start">
-        ${pick.image ? `<img src="${esc(pick.image)}" alt="" style="width:54px;height:72px;object-fit:contain;background:#fff;border-radius:6px;flex:0 0 auto">` : ''}
+        ${pick.image ? `<img data-myra-img src="${esc(pick.image)}" alt="" style="width:54px;height:72px;object-fit:cover;background:#E4E2DD;border-radius:6px;flex:0 0 auto">` : ''}
         <a href="${esc(pick.url)}" target="_blank" rel="noreferrer" style="flex:1;min-width:0;text-decoration:none;color:inherit">
-          <span style="display:inline-block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;background:${r.bg};color:${r.color};border-radius:999px;padding:4px 10px">${r.label}</span>
+          <span style="display:inline-block;font-size:14px;letter-spacing:0;text-transform:none;font-weight:600;background:${r.bg};color:${r.color};border-radius:999px;padding:4px 10px">${r.label}</span>
           <span style="display:block;font-size:14.5px;font-weight:600;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(pick.title)}</span>
           <span style="display:block;font-size:12.5px;opacity:.62;margin-top:2px">${esc(pick.brand || '')}${pick.price ? ` · £${Math.round(pick.price)}` : ''}</span>
           ${pick.note ? `<span style="display:block;font-size:12.5px;opacity:.75;margin-top:4px;font-style:italic">${esc(pick.note)}</span>` : ''}
-          <span style="display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.5;margin-top:6px">View the piece →</span>
+          <span style="display:block;font-size:14px;letter-spacing:0;text-transform:none;opacity:.5;margin-top:6px">View the piece →</span>
         </a>
       </div>
       ${pick.look
@@ -1303,9 +1312,9 @@
     topBanner.style.cssText = `position:fixed;z-index:2147483645;top:0;left:0;right:0;background:linear-gradient(160deg,#F7F7F9 0%,#E9E9EC 100%);box-shadow:0 14px 40px rgba(0,0,0,.22);font:400 15px/1.4 ${FONT};color:#2B2B2B;transform:translateY(-110%);opacity:0;transition:transform .34s ease,opacity .34s ease;`
     const tiles = top.map((p) => `
       <a href="${esc(p.url)}" target="_blank" rel="noreferrer" style="flex:0 0 auto;display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit;background:rgba(255,255,255,.85);border-radius:16px;padding:8px 12px 8px 8px;box-shadow:0 2px 14px rgba(43,43,43,.08);max-width:240px">
-        <img src="${esc(p.image)}" alt="" style="width:46px;height:61px;object-fit:contain;background:#fff;border-radius:6px;flex:0 0 auto">
+        <img data-myra-img src="${esc(p.image)}" alt="" style="width:46px;height:61px;object-fit:cover;background:#E4E2DD;border-radius:6px;flex:0 0 auto">
         <span style="min-width:0">
-          <span style="display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.55;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.brand || shop)}</span>
+          <span style="display:block;font-size:14px;letter-spacing:0;text-transform:none;opacity:.55;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.brand || shop)}</span>
           <span style="display:block;font-size:15px;font-weight:600;line-height:1.25;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.title)}</span>
           <span style="display:block;font-size:13px;opacity:.62;margin-top:2px">${typeof p.price === 'number' ? `£${Math.round(p.price)}` : ''}${WHY[p.why] ? `${typeof p.price === 'number' ? ' · ' : ''}${esc(WHY[p.why])}` : ''}</span>
         </span>
@@ -1314,7 +1323,7 @@
       <div style="max-width:1280px;margin:0 auto;padding:14px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
         <img src="${esc(ext.runtime.getURL('icons/mirror.png'))}" alt="" style="width:30px;height:auto;flex:0 0 auto">
         <div style="flex:1 1 240px;min-width:0">
-          <div style="font-size:12px;letter-spacing:.2em;text-transform:uppercase;opacity:.5">MYRA · ${esc(shop)}</div>
+          <div style="font-size:14px;letter-spacing:0;text-transform:none;opacity:.5">MYRA · ${esc(shop)}</div>
           <div style="font-size:19px;font-weight:600;line-height:1.2;margin-top:3px;letter-spacing:.01em">Here are our picks for you</div>
           <div data-myra="sub" style="font-size:15px;opacity:.68;margin-top:3px">The pieces on this page for your wardrobe and your taste — MYRA is styling them now…</div>
         </div>
@@ -1557,12 +1566,12 @@
       <div style="display:flex;gap:11px;align-items:flex-start">
         <img src="${ext.runtime.getURL('icons/mirror.png')}" alt="" style="width:24px;height:auto;margin-top:1px">
         <div style="flex:1;min-width:0">
-          <div style="font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;opacity:.5">MYRA</div>
+          <div style="font-size:14px;letter-spacing:0;text-transform:none;opacity:.5">MYRA</div>
           <div style="font-size:15px;font-weight:600;margin-top:3px">MYRA can’t read this shop yet</div>
           <div style="font-size:13px;opacity:.68;margin-top:4px">Ask for it and she’ll learn ${esc(location.host.replace(/^www\./, ''))} — you’ll hear back when it’s in.</div>
           <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-            <button data-myra="ask" style="border:0;border-radius:999px;background:#141414;color:#F7F6F3;padding:9px 15px;font:500 12.5px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;cursor:pointer">Ask for this shop</button>
-            <button data-myra="not-now" style="border:0;border-radius:999px;background:#fff;color:#55534E;padding:9px 15px;font:500 12.5px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;cursor:pointer">Not now</button>
+            <button data-myra="ask" style="border:0;border-radius:999px;background:#141414;color:#F7F6F3;padding:9px 15px;font:600 15px/1 ${FONT};letter-spacing:0;text-transform:none;cursor:pointer">Ask for this shop</button>
+            <button data-myra="not-now" style="border:0;border-radius:999px;background:#fff;color:#55534E;padding:9px 15px;font:600 15px/1 ${FONT};letter-spacing:0;text-transform:none;cursor:pointer">Not now</button>
           </div>
           <div data-myra="said" style="font-size:13px;margin-top:10px;display:none"></div>
         </div>
@@ -1623,16 +1632,16 @@
     const drawPill = () => {
     pill.innerHTML = `
       <div style="display:flex;gap:11px;align-items:flex-start">
-        ${product.image ? `<img data-myra="hero" src="${esc(product.image)}" alt="" style="width:46px;height:61px;object-fit:contain;background:#fff;border-radius:6px;flex:0 0 auto">` : `<img src="${ext.runtime.getURL('icons/mirror.png')}" alt="" style="width:22px;height:auto;margin-top:2px">`}
+        ${product.image ? `<img data-myra-img data-myra="hero" src="${esc(product.image)}" alt="" style="width:46px;height:61px;object-fit:cover;background:#E4E2DD;border-radius:6px;flex:0 0 auto">` : `<img src="${ext.runtime.getURL('icons/mirror.png')}" alt="" style="width:22px;height:auto;margin-top:2px">`}
         <div style="flex:1;min-width:0">
-          <div style="font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;opacity:.5">MYRA</div>
+          <div style="font-size:14px;letter-spacing:0;text-transform:none;opacity:.5">MYRA</div>
           <div style="font-size:14.5px;font-weight:600;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(product.title)}</div>
           <div style="font-size:12.5px;opacity:.62;margin-top:2px">${esc(product.brand || '')}${product.price ? ` · £${Math.round(product.price)}` : ''}</div>
           <div style="display:flex;gap:8px;margin-top:11px;flex-wrap:wrap">
-            <button data-myra="save" style="border:0;border-radius:999px;background:#141414;color:#F7F6F3;padding:9px 14px;font:500 12px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;cursor:pointer">♥ Save to MYRA</button>
-            <button data-myra="style" style="border:0;border-radius:999px;background:#fff;color:#2B2B2B;padding:9px 14px;font:500 12px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;cursor:pointer">What do I wear with this?</button>
-            ${product.image ? `<button data-myra="model" style="border:0;border-radius:999px;background:#fff;color:#2B2B2B;padding:9px 14px;font:500 12px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;cursor:pointer">See on a model</button>` : ''}
-            ${product.image ? ((key) => `<button data-myra-try="${key}" style="border:0;border-radius:999px;background:#fff;color:#2B2B2B;padding:9px 14px;font:500 12px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;cursor:pointer">${esc(tryText(tryOns.get(key)))}</button>`)(tryKeyFor({ product })) : ''}
+            <button data-myra="save" style="border:0;border-radius:999px;background:#141414;color:#F7F6F3;padding:9px 14px;font:600 15px/1 ${FONT};letter-spacing:0;text-transform:none;cursor:pointer">♥ Save to MYRA</button>
+            <button data-myra="style" style="border:0;border-radius:999px;background:#fff;color:#2B2B2B;padding:9px 14px;font:600 15px/1 ${FONT};letter-spacing:0;text-transform:none;cursor:pointer">What do I wear with this?</button>
+            ${product.image ? `<button data-myra="model" style="border:0;border-radius:999px;background:#fff;color:#2B2B2B;padding:9px 14px;font:600 15px/1 ${FONT};letter-spacing:0;text-transform:none;cursor:pointer">See on a model</button>` : ''}
+            ${product.image ? ((key) => `<button data-myra-try="${key}" style="border:0;border-radius:999px;background:#fff;color:#2B2B2B;padding:9px 14px;font:600 15px/1 ${FONT};letter-spacing:0;text-transform:none;cursor:pointer">${esc(tryText(tryOns.get(key)))}</button>`)(tryKeyFor({ product })) : ''}
           </div>
           <div data-myra="said" style="font-size:12.5px;margin-top:9px;display:none;opacity:.75"></div>
         </div>
@@ -1720,18 +1729,18 @@
     const all = [modelUrl, ...thumbs]
     pill.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between">
-        <div style="font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;opacity:.5">MYRA · On a model</div>
+        <div style="font-size:14px;letter-spacing:0;text-transform:none;opacity:.5">MYRA · On a model</div>
         <button data-myra="close" aria-label="Close" style="border:0;background:transparent;font-size:17px;line-height:1;color:#55534E;cursor:pointer">×</button>
       </div>
-      <img data-myra="big" src="${esc(modelUrl)}" alt="" style="display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:#E4E2DD;border-radius:14px;margin-top:9px">
+      <img data-myra-img data-myra="big" src="${esc(modelUrl)}" alt="" style="display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:#E4E2DD;border-radius:14px;margin-top:9px">
       <div style="font-size:14.5px;font-weight:600;margin-top:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(product.title)}</div>
       <div style="font-size:12.5px;opacity:.62;margin-top:2px">${esc(product.brand || '')}${product.price ? ` · £${Math.round(product.price)}` : ''}</div>
       <div data-myra="thumbs" style="display:flex;gap:6px;margin-top:9px;overflow-x:auto">
-        ${all.map((u, i) => `<img data-myra="thumb" data-i="${i}" src="${esc(u)}" alt="" style="width:48px;height:64px;object-fit:cover;background:#fff;border-radius:6px;flex:0 0 auto;cursor:pointer;outline:${i === 0 ? '2px solid #141414' : '1px solid rgba(0,0,0,.08)'}">`).join('')}
+        ${all.map((u, i) => `<img data-myra-img data-myra="thumb" data-i="${i}" src="${esc(u)}" alt="" style="width:48px;height:64px;object-fit:cover;background:#E4E2DD;border-radius:6px;flex:0 0 auto;cursor:pointer;outline:${i === 0 ? '2px solid #141414' : '1px solid rgba(0,0,0,.08)'}">`).join('')}
       </div>
       <div style="display:flex;gap:8px;margin-top:11px;flex-wrap:wrap">
-        <button data-myra="save" style="border:0;border-radius:999px;background:#141414;color:#F7F6F3;padding:9px 14px;font:500 12px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;cursor:pointer">♥ Save to MYRA</button>
-        <button data-myra="style" style="border:0;border-radius:999px;background:#fff;color:#2B2B2B;padding:9px 14px;font:500 12px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;cursor:pointer">What do I wear with this?</button>
+        <button data-myra="save" style="border:0;border-radius:999px;background:#141414;color:#F7F6F3;padding:9px 14px;font:600 15px/1 ${FONT};letter-spacing:0;text-transform:none;cursor:pointer">♥ Save to MYRA</button>
+        <button data-myra="style" style="border:0;border-radius:999px;background:#fff;color:#2B2B2B;padding:9px 14px;font:600 15px/1 ${FONT};letter-spacing:0;text-transform:none;cursor:pointer">What do I wear with this?</button>
       </div>
       <div data-myra="said" style="font-size:12.5px;margin-top:9px;display:none;opacity:.75"></div>`
     const big = pill.querySelector('[data-myra="big"]')
@@ -1739,7 +1748,7 @@
     const say = (t) => { said.style.display = 'block'; said.textContent = t }
     pill.querySelectorAll('[data-myra="thumb"]').forEach((th) => th.addEventListener('click', () => {
       big.src = th.src
-      big.style.objectFit = th.dataset.i === '0' ? 'cover' : 'contain'
+      big.style.objectFit = 'cover'
       pill.querySelectorAll('[data-myra="thumb"]').forEach((o) => { o.style.outline = o === th ? '2px solid #141414' : '1px solid rgba(0,0,0,.08)' })
     }))
     pill.querySelector('[data-myra="close"]').addEventListener('click', () => { hidePiece(); pillOff = true })

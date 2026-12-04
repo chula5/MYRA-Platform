@@ -8,9 +8,9 @@ export default function OpenWardrobeButton() {
     <button
       type="button"
       onClick={() => { try { window.dispatchEvent(new CustomEvent('myra:open-wardrobe')) } catch { /* ignore */ } }}
-      className="text-[9px] tracking-[0.09em] text-[#4A4E57] hover:text-[#0A0A0A] transition-colors"
+      className="normal-case text-[15px] font-medium text-[#3A3D42] hover:text-[#0B0C0E] transition-colors"
     >
-      MY WARDROBE
+      My wardrobe
     </button>
   )
 }

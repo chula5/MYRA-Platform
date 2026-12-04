@@ -10,8 +10,8 @@ import { CONSENT_TEXT } from './consent'
 import RoomClient from './RoomClient'
 import type { RoomView } from '@/lib/avatar/wardrobe'
 
-const EYEBROW = 'text-[13px] tracking-[0.22em] uppercase text-[#7C838B]'
-const BTN = 'inline-flex items-center justify-center rounded-full border border-[#141414] px-6 py-3 text-[14px] tracking-[0.1em] uppercase disabled:opacity-40'
+const EYEBROW = 'text-[15px] font-medium text-[#5B5F66]'
+const BTN = 'inline-flex items-center justify-center rounded-full border border-[#141414] px-6 py-3 text-[16px] font-medium disabled:opacity-40'
 const BTN_DARK = `${BTN} bg-[#141414] text-[#F7F6F3]`
 
 export default function AvatarClient({ view: initial, room, startItem = null }: { view: MyAvatarView; room: RoomView | null; startItem?: string | null }) {
@@ -38,7 +38,7 @@ export default function AvatarClient({ view: initial, room, startItem = null }: 
     <div className="space-y-6 pb-16">
       <div>
         <p className={EYEBROW}>Dressing room</p>
-        <h1 className="mt-1 text-[clamp(26px,3.2vw,44px)] tracking-[0.14em] text-[#2B2B2B] leading-[1.05]">MY AVATAR</h1>
+        <h1 className="mt-1 text-[clamp(26px,3.2vw,44px)] text-[#3A3D42] leading-[1.05]">My avatar</h1>
       </div>
       {!view.configured && <p className="text-[16px] text-[#B83A3A]">MYRA&apos;s avatar studio isn&apos;t switched on in this environment yet.</p>}
       {error && <p className="text-[16px] text-[#B83A3A]">{error}</p>}
@@ -56,8 +56,8 @@ export default function AvatarClient({ view: initial, room, startItem = null }: 
           <div className="grid grid-cols-2 gap-4 max-w-[640px]">
             {a.portrait_urls.map((u, i) => (
               <button key={u} type="button" disabled={pending} onClick={() => run(() => chooseMyPortrait(i))} className="group text-left">
-                <img src={u} alt={`Portrait ${i + 1}`} className="w-full aspect-square object-cover rounded-[18px] border border-[#DCDAD4] group-hover:border-[#141414]" />
-                <span className="mt-2 block text-[14px] tracking-[0.1em] uppercase">Choose this one</span>
+                <img src={u} alt={`Portrait ${i + 1}`} className="w-full aspect-square object-cover object-top rounded-[18px] bg-[#DADBDE] [@media(hover:hover)]:group-hover:opacity-90" />
+                <span className="mt-2 block text-[15px] font-medium">Choose this one</span>
               </button>
             ))}
           </div>
@@ -112,7 +112,7 @@ function Working({ step, job }: { step: 'portrait' | 'body'; job: { status: stri
       <p className="text-[17px] max-w-[52ch]">
         {step === 'portrait' ? 'About a minute. MYRA is drawing your face from your photos, twice, so you can pick the truer one.' : 'Two to three minutes. Your face goes onto a body built from your photos, then she stands naturally.'}
       </p>
-      <div className="flex items-center gap-3 text-[14px] text-[#7C838B]">
+      <div className="flex items-center gap-3 text-[15px] text-[#5B5F66]">
         <span className="inline-block h-2 w-2 rounded-full bg-[#141414] animate-pulse" />
         <span>{job?.status === 'running' ? 'Working' : job?.status === 'queued' ? 'In the queue' : 'Starting'}{job?.error ? ` · retrying after: ${job.error}` : ''}</span>
       </div>
@@ -213,11 +213,11 @@ function Picker({ label, hint, files, setFiles, max, inputRef }: { label: string
         {files.map((f, i) => (
           <button key={i} type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} className="relative h-24 w-20 overflow-hidden rounded-[12px] border border-[#DCDAD4]" aria-label={`Remove ${f.name}`}>
             <img src={previews[i]} alt="" className="h-full w-full object-cover" />
-            <span className="absolute right-1 top-1 rounded-full bg-[#141414] px-1.5 text-[11px] text-white">×</span>
+            <span className="absolute right-1 top-1 rounded-full bg-[#141414] px-1.5 text-[15px] text-white">×</span>
           </button>
         ))}
         {files.length < max && (
-          <button type="button" onClick={() => inputRef.current?.click()} className="h-24 w-20 rounded-[12px] border border-dashed border-[#7C838B] text-[13px] tracking-[0.1em] uppercase text-[#7C838B]">Add</button>
+          <button type="button" onClick={() => inputRef.current?.click()} className="h-24 w-20 rounded-[12px] border border-dashed border-[#7C838B] text-[15px] text-[#5B5F66]">Add</button>
         )}
       </div>
       <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { const picked = Array.from(e.target.files ?? []); setFiles([...files, ...picked].slice(0, max)); e.target.value = '' }} />

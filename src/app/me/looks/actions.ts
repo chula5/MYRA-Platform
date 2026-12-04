@@ -16,7 +16,7 @@ import { resolveClientMember } from '@/lib/client-member'
 import { waitUntil } from '@vercel/functions'
 import { revalidatePath } from 'next/cache'
 import { recordMemberLookFeedback } from '@/app/admin/private-stylist/actions'
-import { CLIENT_OCCASIONS, OCCASION_LABEL, occasionsForMember } from '@/lib/client-occasions'
+import { CLIENT_OCCASIONS, OCCASION_LABEL, askTitle, occasionsForMember } from '@/lib/client-occasions'
 import { styleExternalPiece } from '@/lib/mirror/style'
 import type { MirrorMember } from '@/lib/mirror/auth'
 import type { StyledLook } from '@/app/admin/private-stylist/actions'
@@ -141,7 +141,10 @@ async function loadLooksFor(memberId: string): Promise<ClientView> {
           position: l.position,
           image_url: l.image_url,
           occasion_id: d?.occasion ?? null,
-          occasion_label: d?.occasion ? (OCCASION_LABEL[d.occasion] ?? d.occasion) : 'For you',
+          // An ask is named in her own words ("40th birthday celebration"),
+          // never the generic kind ("Occasions").
+          occasion_label: d?.trigger === 'request' && askTitle(d?.request_text) ? askTitle(d.request_text)!
+            : d?.occasion ? (OCCASION_LABEL[d.occasion] ?? d.occasion) : 'For you',
           request_text: d?.request_text ?? null,
           response: l.response ?? null,
           published_at: l.published_at,
@@ -292,25 +295,59 @@ export async function requestLooks(
     // with it either. Without waitUntil the function is frozen the moment the
     // response lands, and her delivery sits empty until the stylist composes
     // it by hand.
-    const { composeDeliveryLooks } = await import('@/app/admin/private-stylist/actions')
-    const memberId = me.memberId
-    const work = composeDeliveryLooks(created.delivery_id)
-      .then(async (r) => {
-        if (r.error) { console.error('[requestLooks] compose', r.error); return }
-        if (!ASKS_LAND_AT_ONCE) return
-        const published = await publishRequestedLooks(admin, created.delivery_id, memberId)
-        // On the model first (Chloe, 2026-12-02): each look is shot as soon as
-        // it lands; the grid shows until a faithful picture replaces it.
-        const { kickAskedLooksShoot } = await import('@/lib/look-shoot')
-        kickAskedLooksShoot(published)
-      })
-      .catch((e) => console.error('[requestLooks] compose', e))
-    try { waitUntil(work) } catch { /* local dev: the promise simply runs */ }
+    landAsk(admin, created.delivery_id, me.memberId)
 
     revalidatePath('/me/looks')
     return { ok: true }
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Could not send that' }
+  }
+}
+
+/** Looks per ask, and per "5 more" (Chloe, 2026-12-04: "load 5 looks per
+ *  occasion and then there should be a button to trigger 5 more looks"). */
+const LOOKS_PER_ASK = 5
+
+/** Compose an ask and land it on her page — in the background, so her page
+ *  never waits. Each look shows at once; its shoot on the model follows. */
+function landAsk(admin: any, deliveryId: string, memberId: string): void {
+  const work = import('@/app/admin/private-stylist/actions')
+    .then(({ composeDeliveryLooks }) => composeDeliveryLooks(deliveryId, { count: LOOKS_PER_ASK }))
+    .then(async (r) => {
+      if (r.error) { console.error('[requestLooks] compose', r.error); return }
+      if (!ASKS_LAND_AT_ONCE) return
+      const published = await publishRequestedLooks(admin, deliveryId, memberId)
+      const { kickAskedLooksShoot } = await import('@/lib/look-shoot')
+      kickAskedLooksShoot(published)
+    })
+    .catch((e) => console.error('[requestLooks] compose', e))
+  try { waitUntil(work) } catch { /* local dev: the promise simply runs */ }
+}
+
+/** FIVE MORE for the occasion a look answered: the same ask again, as a fresh
+ *  delivery, composed and landed the same way (the composer steers clear of
+ *  what she has already been shown). */
+export async function moreLooks(lookId: string): Promise<{ ok?: boolean; error?: string }> {
+  const me = await memberForCurrentUser()
+  if (!me) return { error: 'Not signed in' }
+  try {
+    const admin = createAdminClient() as any
+    const { data: look } = await admin.from('pilot_look')
+      .select('delivery:delivery_id!inner(member_id, occasion, climate, request_text, is_synthetic)')
+      .eq('look_id', lookId).maybeSingle()
+    const d: any = look?.delivery
+    if (!d || d.member_id !== me.memberId) return { error: 'That look is not yours' }
+    const row: Record<string, unknown> = {
+      member_id: me.memberId, trigger: 'request', request_text: d.request_text ?? '',
+      occasion: d.occasion, is_synthetic: !!d.is_synthetic,
+    }
+    if (d.climate) row.climate = d.climate
+    const { data: created, error } = await admin.from('pilot_delivery').insert(row).select('delivery_id').single()
+    if (error) return { error: error.message }
+    landAsk(admin, created.delivery_id, me.memberId)
+    return { ok: true }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Could not ask for more' }
   }
 }
 
@@ -336,7 +373,7 @@ export async function myRequests(): Promise<{ body: string; when: string; answer
     when: d.created_at,
     answered: sentIds.has(d.delivery_id),
     occasion: d.occasion ?? null,
-    occasion_label: d.occasion ? (OCCASION_LABEL[d.occasion] ?? d.occasion) : 'For you',
+    occasion_label: askTitle(d.request_text) ?? (d.occasion ? (OCCASION_LABEL[d.occasion] ?? d.occasion) : 'For you'),
   }))
 }
 

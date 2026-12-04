@@ -40,12 +40,12 @@ const FLIP = 'transition-transform duration-[600ms] [transition-timing-function:
 // studio's outfits with it, MYRA's ways, her avatar, VIEW ON SITE — never
 // straight out to the shop (Chloe, 2026-11-11).
 function Piece({ piece, onOpen }: { piece: ShopPiece; onOpen: (p: ShopPiece) => void }) {
+  const [gone, setGone] = useState(false)
+  if (gone || !piece.image_url) return null
   const body = (
     <>
-      <div className="relative aspect-[3/4] bg-white overflow-hidden rounded-[20px]">
-        {piece.image_url && (
-          <FallbackImage src={piece.image_url} thumbWidth={400} alt={piece.product_name} className="absolute inset-0 w-full h-full object-contain" />
-        )}
+      <div className="relative aspect-[3/4] bg-[#DADBDE] overflow-hidden rounded-[20px]">
+        <FallbackImage src={piece.image_url} thumbWidth={400} alt={piece.product_name} onGone={() => setGone(true)} className="absolute inset-0 w-full h-full object-cover" />
       </div>
       <p className="mt-2.5 text-[16px] xl:text-[19px] font-semibold text-[#0B0C0E] leading-[1.2]">{piece.brand ?? piece.product_name}</p>
       <p className="text-[15px] xl:text-[18px] text-[#5B5F66] leading-[1.25] line-clamp-1">{piece.product_name}</p>
@@ -97,10 +97,26 @@ function Tile({ kicker, icon, count, line, note, image, onClick, hero = false, d
           <span className="block mt-1.5 text-[15px] sm:text-[17px] leading-snug text-white/85">{line}</span>
         </span>
         {image && (
-          <span className="relative w-[38%] max-w-[220px] shrink-0 rounded-[18px] overflow-hidden bg-white">
-            <FallbackImage src={image} thumbWidth={400} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
+          <span className="relative w-[38%] max-w-[220px] shrink-0 rounded-[18px] overflow-hidden bg-[#3A3D42]">
+            <FallbackImage src={image} thumbWidth={400} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 [@media(hover:hover)]:group-hover:scale-[1.04]" />
           </span>
         )}
+      </button>
+    )
+  }
+  // A door with a piece: the picture fills the whole tile, no frame, and the
+  // words sit on it (Chloe, 2026-12-04: "no border just full and then the text
+  // on top of them").
+  if (cutout && image) {
+    return (
+      <button type="button" onClick={onClick} className="app-photo relative flex flex-col justify-between text-left min-h-[280px] sm:min-h-[340px] overflow-hidden group !bg-[#DADBDE]">
+        <FallbackImage src={image} thumbWidth={600} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 [@media(hover:hover)]:group-hover:scale-[1.04]" />
+        <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
+        <span className="relative self-start m-3 inline-flex items-center gap-1.5 rounded-full bg-white/85 backdrop-blur px-3 py-1.5 text-[14px] font-semibold text-[#0B0C0E]">{icon}{kicker}</span>
+        <span className="relative px-4 pb-4 text-white">
+          <span className="block text-[clamp(32px,3.2vw,48px)] font-extrabold tracking-[-0.04em] leading-none">{count}</span>
+          <span className="block mt-1.5 text-[15px] sm:text-[16px] leading-snug text-white/90">{line}</span>
+        </span>
       </button>
     )
   }
@@ -108,8 +124,8 @@ function Tile({ kicker, icon, count, line, note, image, onClick, hero = false, d
     <button type="button" onClick={onClick} className={`${dark ? 'app-card-dark' : 'app-card'} relative flex flex-col text-left p-4 sm:p-5 min-h-[250px] overflow-hidden group`}>
       <span className={`flex items-center gap-2 text-[15px] font-semibold ${dark ? 'text-white/85' : 'text-[#3A3D42]'}`}>{icon}{kicker}</span>
       {cutout && image && (
-        <span className="relative flex-1 my-3 min-h-[110px]">
-          <FallbackImage src={image} thumbWidth={400} alt="" className={`absolute inset-0 w-full h-full object-contain transition-transform duration-500 group-hover:scale-[1.04] ${dark ? 'opacity-90' : 'mix-blend-multiply'}`} />
+        <span className="relative flex-1 my-3 min-h-[110px] rounded-[16px] overflow-hidden bg-[#DADBDE]">
+          <FallbackImage src={image} thumbWidth={400} alt="" className={`absolute inset-0 w-full h-full object-cover transition-transform duration-500 [@media(hover:hover)]:group-hover:scale-[1.04] ${dark ? 'opacity-90' : ''}`} />
         </span>
       )}
       <span className={`block text-[clamp(32px,3.2vw,48px)] font-extrabold tracking-[-0.04em] leading-none ${cutout && image ? '' : 'mt-auto'}`}>{count}</span>
@@ -129,24 +145,14 @@ const DOOR_TABS: { id: Door; label: string; short: string }[] = [
   { id: 'styled', label: 'Styled for you', short: 'Styled' },
 ]
 
-// ONE OUTFIT, small — her picture when the look has one, otherwise its
-// pieces two by two on white, the piece it was built around first.
-function LookThumb({ look, heroId }: { look: StyledLook; heroId?: string }) {
-  if (look.image_url) {
-    return (
-      <div className="relative aspect-[3/4] bg-[#E4E2DD] rounded-[10px] overflow-hidden">
-        <FallbackImage src={look.image_url} thumbWidth={360} alt="" className="absolute inset-0 w-full h-full object-cover" />
-      </div>
-    )
-  }
-  const items = [...look.items].sort((a, b) => (a.item_id === heroId ? -1 : b.item_id === heroId ? 1 : 0)).slice(0, 4)
+// ONE OUTFIT, small — only ever as its model photo. A look without one is
+// left out (rule 2026-12-04: no piece grid as a stand-in).
+function LookThumb({ look }: { look: StyledLook; heroId?: string }) {
+  const [gone, setGone] = useState(false)
+  if (!look.image_url || gone) return null
   return (
-    <div className="aspect-[3/4] grid grid-cols-2 grid-rows-2 gap-[3px] p-[3px] bg-[#E4E2DD] rounded-[10px] overflow-hidden">
-      {items.map((it, j) => (
-        <div key={j} className="relative bg-white overflow-hidden">
-          {it.image_url && <FallbackImage src={it.image_url} thumbWidth={200} alt={it.product_name} className="absolute inset-0 w-full h-full object-contain p-[2px]" />}
-        </div>
-      ))}
+    <div className="relative aspect-[3/4] bg-[#DADBDE] rounded-[10px] overflow-hidden">
+      <FallbackImage src={look.image_url} thumbWidth={360} alt="" onGone={() => setGone(true)} className="absolute inset-0 w-full h-full object-cover object-top" />
     </div>
   )
 }
@@ -154,14 +160,15 @@ function LookThumb({ look, heroId }: { look: StyledLook; heroId?: string }) {
 // THREE OUTFITS for one of her pieces, side by side — or quiet placeholders
 // while MYRA is still putting them together.
 function ThreeLooks({ looks, heroId, working, note }: { looks?: StyledLook[]; heroId?: string; working?: boolean; note?: string }) {
-  if (looks?.length) {
+  const shot = looks?.filter((l) => l.image_url)
+  if (shot?.length) {
     return (
       <div className="grid grid-cols-3 gap-2">
-        {looks.slice(0, 3).map((l, i) => <LookThumb key={i} look={l} heroId={heroId} />)}
+        {shot.slice(0, 3).map((l, i) => <LookThumb key={i} look={l} heroId={heroId} />)}
       </div>
     )
   }
-  if (note && !working) return <p className="text-[17px] xl:text-[19px] text-[#55534E] py-2">{note}</p>
+  if (note && !working) return <p className="text-[17px] xl:text-[19px] text-[#5B5F66] py-2">{note}</p>
   return (
     <div className="grid grid-cols-3 gap-2">
       {[0, 1, 2].map((i) => (
@@ -185,8 +192,8 @@ function StyledPiece({ piece, looks, working, note, active, onPick }: {
     >
       {/* No card, no frame: the piece sits on the page the way it does in
           every other grid, and only its own picture holds the eye. */}
-      <div className="relative aspect-[3/4] bg-white rounded-[20px] overflow-hidden [perspective:1000px]">
-        {piece.image_url && <FallbackImage src={piece.image_url} thumbWidth={600} alt={piece.product_name} className="absolute inset-0 w-full h-full object-contain" />}
+      <div className="relative aspect-[3/4] bg-[#DADBDE] rounded-[20px] overflow-hidden [perspective:1000px]">
+        {piece.image_url && <FallbackImage src={piece.image_url} thumbWidth={600} alt={piece.product_name} className="absolute inset-0 w-full h-full object-cover" />}
         <div className={`absolute inset-0 bg-[#F2F2F2] p-3 flex flex-col justify-center origin-bottom [transform:rotateX(-90deg)]
           group-hover:[transform:rotateX(0deg)] group-focus-visible:[transform:rotateX(0deg)] motion-reduce:transition-none ${FLIP}`}>
           <ThreeLooks looks={looks} heroId={piece.item_id} working={working} note={note} />
@@ -479,7 +486,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
   const outfitsPanel = (
     <>
       {current && (
-        <p ref={outfitsRef} className="text-[22px] xl:text-[26px] text-[#2B2B2B] scroll-mt-6">
+        <p ref={outfitsRef} className="text-[22px] xl:text-[26px] text-[#3A3D42] scroll-mt-6">
           {current.brand ?? current.product_name}
           {current.host ? <span className="text-[#7C838B]"> · {current.kind === 'viewed' ? 'you looked at this on ' : ''}{current.host}</span> : null}
         </p>
@@ -498,7 +505,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
             <div key={i} className="h-[260px] rounded-[18px] bg-gradient-to-r from-[#EFEFED] via-[#F7F7F5] to-[#EFEFED]" />
           ))
         ) : (
-          <p className="text-[19px] xl:text-[21px] text-[#55534E]">{(current && failed[current.item_id]) ?? 'Tap a piece to see it styled.'}</p>
+          <p className="text-[19px] xl:text-[21px] text-[#5B5F66]">{(current && failed[current.item_id]) ?? 'Tap a piece to see it styled.'}</p>
         )}
       </div>
     </>
@@ -601,7 +608,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
                 {view.similar[0]?.because && <p className="text-[15px] text-[#7C838B] mt-5">{view.similar[0].because}.</p>}
               </>
             ) : (
-              <p className="text-[19px] text-[#55534E]">Nothing close enough yet — MYRA would rather show you nothing than something near it.</p>
+              <p className="text-[19px] text-[#5B5F66]">Nothing close enough yet — MYRA would rather show you nothing than something near it.</p>
             )
           )}
 
@@ -609,7 +616,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
             view.fromBrands.length ? (
               <div className={PIECE_GRID}>{view.fromBrands.map((p) => <Piece key={p.item_id} piece={p} onOpen={setOpened} />)}</div>
             ) : (
-              <p className="text-[19px] text-[#55534E]">Nothing from {labels.length ? labels.join(' or ') : 'those labels'} or their neighbours yet. MYRA is watching them.</p>
+              <p className="text-[19px] text-[#5B5F66]">Nothing from {labels.length ? labels.join(' or ') : 'those labels'} or their neighbours yet. MYRA is watching them.</p>
             )
           )}
 
@@ -619,7 +626,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
                   it to be there, and big, not gone after the first tap. */}
               <div className="flex justify-center mb-10">
                 <p
-                  className={`${hintGone ? '' : 'animate-bounce'} max-w-full text-center bg-white rounded-full px-6 sm:px-8 xl:px-10 py-3.5 sm:py-4 xl:py-5 text-[17px] sm:text-[21px] xl:text-[26px] tracking-[0.12em] text-[#2B2B2B] shadow-[0_2px_16px_rgba(43,43,43,0.16)]`}
+                  className={`${hintGone ? '' : 'animate-bounce'} max-w-full text-center app-pill !text-[17px] sm:!text-[19px]`}
                   style={{ animationIterationCount: 3 }}
                 >
                   ♥ Tap a piece to style it ↓
@@ -653,7 +660,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
                 <div className="fixed inset-x-0 top-0 bottom-[calc(68px+env(safe-area-inset-bottom))] z-[90]">
                   <div className="absolute inset-0 bg-black/30" onClick={() => setSheet(false)} />
                   <div data-lenis-prevent className="myra-sheet-in-right absolute inset-y-0 right-0 w-full bg-[#F7F7F5] overflow-y-auto overscroll-contain px-5 pt-[calc(24px+env(safe-area-inset-top,0px))] pb-16">
-                    <button type="button" onClick={() => setSheet(false)} className="text-[19px] tracking-[0.12em] text-[#4A4E57] underline underline-offset-4 mb-4">
+                    <button type="button" onClick={() => setSheet(false)} className="text-[19px] text-[#3A3D42] underline underline-offset-4 mb-4">
                       ← Your pieces
                     </button>
                     {outfitsPanel}

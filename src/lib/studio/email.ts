@@ -126,20 +126,41 @@ export async function sendStudioEmail(opts: {
 
 // ── Shared HTML bits (email-client-safe: tables + inline styles) ─────────────
 
-export function emailShell(title: string, bodyHtml: string, footer = 'MYRA STUDIO · AUTOMATED'): string {
+// Sentence case for a label written in capitals (titles, buttons, footers).
+// Mixed-case text is left exactly as written; MYRA and a few proper names keep
+// their own casing; tags and entities are never touched.
+const PROPER: [RegExp, string][] = [
+  [/\bmyra\b/g, 'MYRA'], [/\biphone\b/g, 'iPhone'], [/\bsafari\b/g, 'Safari'], [/\bchrome\b/g, 'Chrome'],
+  [/\btestflight\b/g, 'TestFlight'], [/\bgmail\b/g, 'Gmail'], [/\binstagram\b/g, 'Instagram'],
+  [/\bblack friday\b/g, 'Black Friday'], [/\bmonday\b/g, 'Monday'], [/\bclaude\b/g, 'Claude'], [/\bchatgpt\b/g, 'ChatGPT'], [/\buk\b/g, 'UK'],
+]
+export function sentenceCase(s: string): string {
+  const text = String(s ?? '').replace(/<[^>]*>/g, '').replace(/&[a-z#0-9]+;/gi, '')
+  if (/[a-z]/.test(text) || !/[A-Z]/.test(text)) return s
+  let first = true
+  return s.replace(/(<[^>]*>|&[a-z#0-9]+;)|([^<&]+)/gi, (_m, tag: string | undefined, txt: string | undefined) => {
+    if (tag) return tag
+    let t = (txt ?? '').toLowerCase()
+    for (const [re, w] of PROPER) t = t.replace(re, w)
+    if (first && /[a-z]/i.test(t)) { t = t.replace(/[a-z]/i, (c) => c.toUpperCase()); first = false }
+    return t
+  })
+}
+
+export function emailShell(title: string, bodyHtml: string, footer = 'MYRA studio · automated'): string {
   return `<!doctype html><html><head><meta charset="utf-8" /></head><body style="margin:0;padding:0;background:#f2f2f2;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;padding:24px 0;">
 <tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e2e0db;border-radius:12px;overflow:hidden;">
 <tr><td style="padding:28px 32px 8px 32px;font-family:Helvetica,Arial,sans-serif;">
   <p style="margin:0 0 4px 0;font-size:13px;letter-spacing:0.14em;color:#4a4e57;">MYRA</p>
-  <p style="margin:0;font-size:11px;letter-spacing:0.08em;color:#a8a8a4;text-transform:uppercase;">${title}</p>
+  <p style="margin:0;font-size:15px;font-weight:600;color:#5b5f66;">${sentenceCase(title)}</p>
 </td></tr>
-<tr><td style="padding:16px 32px 32px 32px;font-family:Helvetica,Arial,sans-serif;color:#4a4e57;font-size:13px;line-height:1.6;">
+<tr><td style="padding:16px 32px 32px 32px;font-family:Helvetica,Arial,sans-serif;color:#4a4e57;font-size:15px;line-height:1.6;">
 ${bodyHtml}
 </td></tr>
 </table>
-<p style="font-family:Helvetica,Arial,sans-serif;font-size:10px;color:#a8a8a4;margin-top:14px;letter-spacing:0.05em;">${footer}</p>
+<p style="font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#7c838b;margin-top:14px;">${sentenceCase(footer)}</p>
 </td></tr></table></body></html>`
 }
 
@@ -152,7 +173,7 @@ export const LOGO_URL = 'https://www.myraassistant.co.uk/myra-logo-black.png'
  * rounded card, the logo at the top left with a small tracked subtitle under
  * it, 15px text. Pieces go in thumbnail rows (lib/studio/monday-edit).
  */
-export function memberCardShell(subtitle: string, bodyHtml: string, footer = 'MYRA &middot; YOUR PRIVATE STYLIST'): string {
+export function memberCardShell(subtitle: string, bodyHtml: string, footer = 'MYRA &middot; Your private stylist'): string {
   const font = 'font-family:Helvetica,Arial,sans-serif;'
   return `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /></head><body style="margin:0;padding:0;background:#f2f2f2;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;">
@@ -160,13 +181,13 @@ export function memberCardShell(subtitle: string, bodyHtml: string, footer = 'MY
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #e2e0db;border-radius:12px;">
 <tr><td style="padding:28px 32px 8px 32px;${font}">
   <a href="https://www.myraassistant.co.uk/me" style="text-decoration:none;"><img src="${LOGO_URL}" width="112" alt="MYRA" style="display:block;width:112px;height:auto;border:0;" /></a>
-  <p style="margin:10px 0 0 0;font-size:11px;letter-spacing:0.14em;color:#a8a8a4;text-transform:uppercase;">${subtitle}</p>
+  <p style="margin:10px 0 0 0;font-size:15px;font-weight:600;color:#5b5f66;">${sentenceCase(subtitle)}</p>
 </td></tr>
 <tr><td style="padding:14px 32px 32px 32px;${font}color:#2b2b2b;font-size:15px;line-height:1.6;">
 ${bodyHtml}
 </td></tr>
 </table>
-<p style="${font}font-size:10px;color:#a8a8a4;margin:14px 0 0 0;letter-spacing:0.08em;">${footer}</p>
+<p style="${font}font-size:13px;color:#7c838b;margin:14px 0 0 0;">${sentenceCase(footer)}</p>
 </td></tr></table></body></html>`
 }
 
@@ -175,7 +196,7 @@ ${bodyHtml}
  * white, no card, MYRA at 26px, 16px text, tracked uppercase headings, signed
  * off "MYRA · YOUR PRIVATE STYLIST". The studio shell above is for her own reports.
  */
-export function memberEmailShell(bodyHtml: string, footer = 'MYRA &middot; YOUR PRIVATE STYLIST'): string {
+export function memberEmailShell(bodyHtml: string, footer = 'MYRA &middot; Your private stylist'): string {
   const font = 'font-family:Helvetica,Arial,sans-serif;'
   return `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /></head><body style="margin:0;padding:0;background:#ffffff;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;">
@@ -185,18 +206,18 @@ export function memberEmailShell(bodyHtml: string, footer = 'MYRA &middot; YOUR 
 <tr><td>
 ${bodyHtml}
 </td></tr>
-<tr><td style="padding:28px 0 0 0;${font}font-size:11px;letter-spacing:0.08em;color:#a8a8a4;">${footer}</td></tr>
+<tr><td style="padding:28px 0 0 0;${font}font-size:13px;color:#7c838b;">${sentenceCase(footer)}</td></tr>
 </table>
 </td></tr></table></body></html>`
 }
 
 export function emailButton(href: string, label: string): string {
-  return `<a href="${href}" style="display:inline-block;background:#0a0a0a;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:10px;font-size:11px;letter-spacing:0.1em;text-transform:uppercase;">${label}</a>`
+  return `<a href="${href}" style="display:inline-block;background:#0a0a0a;color:#ffffff;text-decoration:none;padding:13px 28px;border-radius:10px;font-size:15px;font-weight:600;">${sentenceCase(label)}</a>`
 }
 
 export function thumbCell(src: string | null, size = 96): string {
   const img = src
-    ? `<img src="${src}" width="${size}" style="display:block;width:${size}px;height:auto;border-radius:6px;border:1px solid #e2e0db;" />`
-    : `<div style="width:${size}px;height:${Math.round(size * 1.33)}px;background:#ededed;border-radius:6px;"></div>`
+    ? `<img src="${src}" width="${size}" style="display:block;width:${size}px;height:auto;border-radius:6px;border:0;" />`
+    : ''
   return `<td style="padding:4px;">${img}</td>`
 }

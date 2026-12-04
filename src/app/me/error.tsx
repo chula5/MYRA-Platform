@@ -23,10 +23,10 @@ export default function MeError({ error, reset }: { error: Error & { digest?: st
     <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-6 gap-6">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/myra-mirror-transparent.png" alt="" className="h-24 w-auto" />
-      <p className="text-[24px] xl:text-[28px] text-[#2B2B2B] leading-snug max-w-md">Something went wrong in this room.</p>
+      <p className="text-[24px] xl:text-[28px] text-[#3A3D42] leading-snug max-w-md">Something went wrong in this room.</p>
       <div className="flex flex-wrap items-center justify-center gap-4">
-        <button type="button" onClick={reset} className="text-[19px] xl:text-[22px] px-6 py-3 rounded-full bg-[#2B2B2B] text-white">Try again</button>
-        <button type="button" onClick={() => window.location.reload()} className="text-[19px] xl:text-[22px] underline underline-offset-4 text-[#55534E]">Reload the page</button>
+        <button type="button" onClick={reset} className="text-[19px] xl:text-[22px] px-6 py-3 rounded-full bg-[#3A3D42] text-white">Try again</button>
+        <button type="button" onClick={() => window.location.reload()} className="text-[19px] xl:text-[22px] underline underline-offset-4 text-[#5B5F66]">Reload the page</button>
       </div>
       <p className="text-[15px] text-[#7C838B] break-words max-w-md leading-snug">
         {String(error?.message ?? 'Unknown error').slice(0, 300)}{error?.digest ? ` · ${error.digest}` : ''}

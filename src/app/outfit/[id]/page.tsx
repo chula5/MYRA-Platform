@@ -24,7 +24,7 @@ export default async function OutfitDetailPage({ params, searchParams }: PagePro
       <Navigation />
       <main className="pt-16 min-h-screen bg-white">
         {!outfit ? (
-          <p className="text-[11px] tracking-[0.113em] text-[#A8A8A4] py-24 text-center">OUTFIT NOT FOUND</p>
+          <p className="text-[16px] text-[#5B5F66] py-24 text-center">Outfit not found</p>
         ) : (
           <OutfitDetailClient
             outfitId={id}

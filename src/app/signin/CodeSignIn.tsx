@@ -8,12 +8,12 @@ import { useRouter } from 'next/navigation'
 import { requestSignInCode, verifySignInCode, setFirstPassword } from './code-actions'
 
 const INPUT =
-  'w-full border border-[#E2E0DB] bg-white rounded-[14px] px-4 py-3.5 text-[17px] tracking-[0.03em] text-[#2B2B2B] placeholder:text-[#A8A8A4] focus:outline-none focus:border-[#0A0A0A] transition-colors'
+  'w-full border border-[#E2E0DB] bg-white rounded-[14px] px-4 py-3.5 text-[17px] normal-case text-[#0B0C0E] placeholder:text-[#7C838B] placeholder:normal-case focus:outline-none focus:border-[#0A0A0A] transition-colors'
 const BUTTON =
-  'mt-2 bg-[#0A0A0A] text-white rounded-[14px] py-3.5 text-[15px] tracking-[0.12em] hover:bg-[#333] transition-colors duration-300 disabled:opacity-60'
-const LINK = 'mt-1 text-center text-[15px] tracking-[0.1em] text-[#7C838B] hover:text-[#4A4E57]'
-const NOTE = 'text-[15px] leading-relaxed text-[#4A4E57]'
-const ERR = 'text-[15px] leading-relaxed text-[#B83A3A]'
+  'mt-2 bg-[#0B0C0E] text-white rounded-[14px] py-3.5 text-[16px] font-semibold normal-case hover:bg-[#3A3D42] transition-colors duration-300 disabled:opacity-60'
+const LINK = 'mt-1 text-center text-[15px] font-medium normal-case text-[#5B5F66] hover:text-[#0B0C0E]'
+const NOTE = 'text-[15px] leading-relaxed normal-case text-[#3A3D42]'
+const ERR = 'text-[15px] leading-relaxed normal-case text-[#B83A3A]'
 
 type Step = 'email' | 'code' | 'password'
 
@@ -75,10 +75,10 @@ export default function CodeSignIn({ next, onPassword }: { next?: string | null;
       <form onSubmit={savePassword} className="flex flex-col gap-3">
         <p className={`${NOTE} text-center mb-1`}>You&rsquo;re in. Choose a password for next time — or sign in with a code again whenever you like.</p>
         <input type="email" value={email} readOnly autoComplete="username" className="sr-only" tabIndex={-1} aria-hidden />
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="PASSWORD (8+ CHARACTERS)" className={INPUT} />
-        <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="TYPE IT ONCE MORE" className={INPUT} />
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="Password (8+ characters)" className={INPUT} />
+        <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="Type it once more" className={INPUT} />
         {msg && <p className={ERR}>{msg}</p>}
-        <button type="submit" disabled={busy} className={BUTTON}>{busy ? 'SAVING…' : 'SAVE AND COME IN'}</button>
+        <button type="submit" disabled={busy} className={BUTTON}>{busy ? 'Saving…' : 'Save and come in'}</button>
       </form>
     )
   }
@@ -87,7 +87,7 @@ export default function CodeSignIn({ next, onPassword }: { next?: string | null;
     return (
       <form onSubmit={verify} className="flex flex-col gap-3">
         <p className={`${NOTE} text-center mb-1`}>
-          We&rsquo;ve sent a code to <span className="text-[#0A0A0A]">{email}</span>. Type it here.
+          We&rsquo;ve sent a code to <span className="normal-case text-[#0B0C0E]">{email}</span>. Type it here.
         </p>
         <input
           type="text"
@@ -98,22 +98,22 @@ export default function CodeSignIn({ next, onPassword }: { next?: string | null;
           onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
           required
           autoFocus
-          placeholder="CODE"
-          className={`${INPUT} text-center tracking-[0.3em]`}
+          placeholder="Code"
+          className={`${INPUT} text-center tracking-[0.08em]`}
         />
         {msg && <p className={ERR}>{msg}</p>}
         {note && <p className={NOTE}>{note}</p>}
-        <button type="submit" disabled={busy || code.length < 6} className={BUTTON}>{busy ? 'CHECKING…' : 'ENTER'}</button>
+        <button type="submit" disabled={busy || code.length < 6} className={BUTTON}>{busy ? 'Checking…' : 'Enter'}</button>
         <button
           type="button"
           disabled={busy}
           onClick={async () => { await sendCode(); setNote('A new code is on its way.') }}
           className={LINK}
         >
-          SEND A NEW CODE
+          Send a new code
         </button>
         <button type="button" onClick={() => { setStep('email'); setMsg(null); setNote(null) }} className={LINK}>
-          ← DIFFERENT EMAIL
+          ← Different email
         </button>
       </form>
     )
@@ -129,14 +129,14 @@ export default function CodeSignIn({ next, onPassword }: { next?: string | null;
         required
         autoComplete="email"
         autoCapitalize="none"
-        placeholder="EMAIL"
+        placeholder="Email"
         className={INPUT}
       />
       {msg && <p className={ERR}>{msg}</p>}
-      <button type="submit" disabled={busy} className={BUTTON}>{busy ? 'SENDING…' : 'SEND ME A CODE'}</button>
+      <button type="submit" disabled={busy} className={BUTTON}>{busy ? 'Sending…' : 'Send me a code'}</button>
       {onPassword && (
         <button type="button" onClick={onPassword} className={LINK}>
-          SIGN IN WITH PASSWORD
+          Sign in with password
         </button>
       )}
     </form>

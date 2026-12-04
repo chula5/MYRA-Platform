@@ -36,7 +36,7 @@ export default function MobileTabBar({ active }: { active: RoomId }) {
     <nav
       aria-label="Your rooms"
       data-tour="rooms"
-      className="fixed inset-x-0 bottom-0 z-40 sm:hidden px-3 pointer-events-none"
+      className="fixed inset-x-0 bottom-0 z-40 sm:hidden px-3 pointer-events-none [-webkit-touch-callout:none]"
       style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 8px)' }}
     >
       {/* A solid band from the middle of the pill to the bottom of the screen,
@@ -59,7 +59,7 @@ export default function MobileTabBar({ active }: { active: RoomId }) {
               }}
               aria-label={r.label}
               aria-current={on ? 'page' : undefined}
-              className={`flex-1 h-[50px] rounded-full flex flex-col items-center justify-center gap-[3px] touch-manipulation select-none transition-[background-color,color] ${on ? 'app-tab-on text-[#0B0C0E]' : 'text-[#7C8087]'}`}
+              className={`flex-1 h-[50px] rounded-full flex flex-col items-center justify-center gap-[3px] touch-manipulation select-none [-webkit-touch-callout:none] transition-[background-color,color] ${on ? 'app-tab-on text-[#0B0C0E]' : 'text-[#7C8087]'}`}
             >
               <span className="block w-[30px] h-[30px]"><TabIcon id={r.id} /></span>
               <span className={`text-[11.5px] leading-none ${on ? 'font-semibold' : ''}`}>{r.short}</span>

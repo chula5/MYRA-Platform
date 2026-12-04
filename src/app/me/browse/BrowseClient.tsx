@@ -105,7 +105,7 @@ export default function BrowseClient() {
 
   const [picked, setPicked] = useState<string | null>(null)
   // The piece she tapped: opened in the mirror — its pictures, what the studio
-  // has made with it, MYRA's ways on ask, her avatar, VIEW ON SITE — before
+  // has made with it, MYRA's ways on ask, her avatar, View on site — before
   // she ever leaves MYRA (Chloe, 2026-11-08 and again 2026-11-11).
   const [opened, setOpened] = useState<BrowsePiece | null>(null)
   const [styling, setStyling] = useState<'wardrobe' | 'new' | null>(null)
@@ -370,9 +370,9 @@ export default function BrowseClient() {
     return () => window.clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styling, picked])
-  const progress = landed > 0 && landed < WAYS ? `${landed} OF ${WAYS}` : 'STYLING…'
+  const progress = landed > 0 && landed < WAYS ? `${landed} of ${WAYS}` : 'Styling…'
   const styleLabel = (mode: 'wardrobe' | 'new', idle: string) =>
-    styling !== mode ? idle : phase === 'working' ? progress : phase === 'ready' ? 'DONE' : idle
+    styling !== mode ? idle : phase === 'working' ? progress : phase === 'ready' ? 'Done' : idle
 
   async function save(piece: BrowsePiece) {
     if (saved.has(piece.item_id) || savingId) return
@@ -411,23 +411,23 @@ export default function BrowseClient() {
   const stylePanel = chosen && styling ? (
     <div ref={waysRef} className="col-span-full rounded-[22px] bg-white/85 shadow-[0_2px_14px_rgba(43,43,43,0.08)] px-5 sm:px-8 py-7 scroll-mt-6">
       <div className="flex flex-wrap items-center gap-3 mb-5">
-        <p className="text-[16px] sm:text-[18px] tracking-[0.14em] text-[#2B2B2B] mr-auto">
-          {(chosen.brand ? `${chosen.brand} · ` : '') + chosen.product_name.toUpperCase()}
+        <p className="text-[16px] sm:text-[18px] text-[#3A3D42] mr-auto">
+          {(chosen.brand ? `${chosen.brand} · ` : '') + cardName(chosen.product_name)}
         </p>
         <button
           type="button"
           onClick={() => void save(chosen)}
           disabled={savingId === chosen.item_id || saved.has(chosen.item_id)}
-          className="text-[16px] tracking-[0.06em] rounded-full border border-[#2B2B2B] text-[#2B2B2B] px-6 py-3 disabled:opacity-40"
+          className="text-[16px] rounded-full border border-[#3A3D42] text-[#3A3D42] px-6 py-3 disabled:opacity-40"
         >
-          {saved.has(chosen.item_id) ? 'SAVED' : savingId === chosen.item_id ? 'SAVING…' : 'SAVE'}
+          {saved.has(chosen.item_id) ? 'Saved' : savingId === chosen.item_id ? 'Saving…' : 'Save'}
         </button>
         {chosen.url && (
           <ShopLink
             item={shopItem(chosen)}
-            className="text-[16px] tracking-[0.06em] rounded-full bg-[#2B2B2B] text-white px-6 py-3"
+            className="text-[16px] rounded-full bg-[#3A3D42] text-white px-6 py-3"
           >
-            VIEW ON SITE
+            View on site
           </ShopLink>
         )}
       </div>
@@ -555,10 +555,10 @@ export default function BrowseClient() {
                     const pic = s.pieces.find((p) => p.image_url)?.image_url
                     return (
                       <button key={s.id} type="button" onClick={() => void openSearch(s.id)} className="shrink-0 w-[120px] sm:w-[170px] text-left">
-                        <span className="relative block app-photo aspect-[4/5] bg-[#F4F4F5]">
+                        <span className="relative block app-photo aspect-[4/5] bg-[#DADBDE]">
                           {pic
                             // eslint-disable-next-line @next/next/no-img-element
-                            ? <img src={pic} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-contain p-2" />
+                            ? <img src={pic} alt="" loading="lazy" onError={(e) => { const tile = e.currentTarget.closest('button'); if (tile) tile.style.display = 'none' }} className="absolute inset-0 w-full h-full object-cover" />
                             : <span className="absolute inset-0 flex items-center justify-center text-[#7C838B]"><SearchIcon className="w-7 h-7" /></span>}
                           {s.fresh > 0 && <span className="app-badge !top-2 !right-2">{s.fresh}</span>}
                         </span>
@@ -623,7 +623,7 @@ export default function BrowseClient() {
           {filtersOpen && (
             <div className="app-card px-5 sm:px-7 py-6 mb-7">
               {facets.brands.length === 0 && facets.colours.length === 0 && facets.types.length === 0 && (
-                <p className="myra-guide-text normal-case text-[16px] text-[#6E6B65] pb-2">Nothing to narrow by for this search yet — sizes are below.</p>
+                <p className="myra-guide-text normal-case text-[16px] text-[#5B5F66] pb-2">Nothing to narrow by for this search yet — sizes are below.</p>
               )}
               {facets.brands.length > 0 && (
                 <FilterRow label="Brand">
@@ -684,7 +684,7 @@ export default function BrowseClient() {
           )}
 
           {pieces.length === 0 && similar.length === 0 && (
-            <p className="myra-guide-text normal-case text-[19px] text-[#4A4E57]">Nothing for that yet. Try it another way.</p>
+            <p className="myra-guide-text normal-case text-[19px] text-[#3A3D42]">Nothing for that yet. Try it another way.</p>
           )}
           {fresh.length > 0 && (
             <div className="mb-12">
@@ -734,10 +734,10 @@ export default function BrowseClient() {
       {/* The dress form that says STYLING / READY is the member chrome's
           (components/me/StylingBadge): it follows her out of this room and
           brings her back to the piece. */}
-      {note && !styling && <p className="myra-guide-text normal-case text-[18px] text-[#4A4E57] mt-6">{note}</p>}
+      {note && !styling && <p className="myra-guide-text normal-case text-[18px] text-[#3A3D42] mt-6">{note}</p>}
 
       {/* The piece she tapped, in the mirror: its pictures, studio outfits with
-          it, MYRA's own ways when she asks, her avatar, VIEW ON SITE to buy. */}
+          it, MYRA's own ways when she asks, her avatar, View on site to buy. */}
       {opened && (
         <WaysToWear
           itemId={opened.item_id}
@@ -753,7 +753,7 @@ export default function BrowseClient() {
 
 // ONE PIECE. The picture and the name open the piece in the mirror (the sheet:
 // its pictures, the studio's outfits with it, MYRA's ways, her avatar, and
-// VIEW ON SITE as the last step) — never straight out to the shop. STYLE
+// View on site as the last step) — never straight out to the shop. STYLE
 // chooses the piece here without leaving the page.
 function PieceCard({ piece, picked, styling, working = false, saved, saving, ready = false, cardRef, onPick, onOpen, onStyle, onSave, find }: {
   piece: BrowsePiece
@@ -791,7 +791,7 @@ function PieceCard({ piece, picked, styling, working = false, saved, saving, rea
   }
   const body = (
     <>
-      <div className="relative aspect-[3/4] bg-[#F3F2F0] overflow-hidden rounded-[22px]">
+      <div className="relative aspect-[3/4] bg-[#DADBDE] overflow-hidden rounded-[22px]">
         {piece.image_url && <FallbackImage src={piece.image_url} thumbWidth={600} alt={piece.product_name} onExhausted={() => setNoPicture(true)} className="absolute inset-0 w-full h-full object-cover" />}
       </div>
       <div className="px-1 pt-2.5 pb-1">
@@ -805,7 +805,7 @@ function PieceCard({ piece, picked, styling, working = false, saved, saving, rea
   )
   if (noPicture) return null
   return (
-    <div ref={cardRef} className={`relative text-left rounded-[22px] transition-shadow ${picked ? 'ring-2 ring-[#0B0C0E] ring-offset-2 ring-offset-transparent' : ''}`}>
+    <div ref={cardRef} className="relative text-left rounded-[22px]">
       <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`Open ${piece.product_name}`}>{body}</button>
       {find && (
         <div className="flex gap-2 px-1 pt-2 pb-1">
@@ -829,7 +829,7 @@ function PieceCard({ piece, picked, styling, working = false, saved, saving, rea
       {find && !picked && (find.piece.fresh || find.piece.fromShop) && (
         <span className="absolute top-[52px] left-2.5 flex flex-col items-start gap-1.5 pointer-events-none">
           {find.piece.fresh && <span className="rounded-full bg-[#7C838B] text-white px-3 py-1 text-[13px] sm:text-[14px] ">New</span>}
-          {find.piece.fromShop && <span className="rounded-full bg-white/95 text-[#2B2B2B] px-3 py-1 text-[13px] sm:text-[14px] shadow-sm">From the shops</span>}
+          {find.piece.fromShop && <span className="rounded-full bg-white/95 text-[#3A3D42] px-3 py-1 text-[13px] sm:text-[14px] shadow-sm">From the shops</span>}
         </span>
       )}
       <button
@@ -837,7 +837,7 @@ function PieceCard({ piece, picked, styling, working = false, saved, saving, rea
         onClick={onSave}
         disabled={saving}
         aria-label={saved ? 'Saved' : 'Save'}
-        className="absolute top-2.5 right-2.5 w-9 h-9 rounded-full bg-white/90 shadow-[0_1px_6px_rgba(43,43,43,0.14)] grid place-items-center text-[#2B2B2B] disabled:opacity-50"
+        className="absolute top-2.5 right-2.5 w-9 h-9 rounded-full bg-white/90 shadow-[0_1px_6px_rgba(43,43,43,0.14)] grid place-items-center text-[#3A3D42] disabled:opacity-50"
       >
         <HeartIcon filled={saved} />
       </button>

@@ -23,9 +23,9 @@ const BATCH = 40
 
 const T = 'text-[clamp(22px,1.45vw,34px)] leading-snug'
 const T_SMALL = 'text-[clamp(20px,1.25vw,30px)] leading-snug'
-const BTN = 'text-[clamp(22px,1.4vw,32px)] px-9 py-4 rounded-full bg-[#2B2B2B] text-white hover:opacity-85 transition-opacity disabled:opacity-40'
+const BTN = 'text-[clamp(22px,1.4vw,32px)] px-9 py-4 rounded-full bg-[#3A3D42] text-white hover:opacity-85 transition-opacity disabled:opacity-40'
 // The quiet choice is a plain text button on the left, as on the card this is modelled on.
-const BTN_QUIET = 'text-[clamp(21px,1.3vw,30px)] py-3 text-[#55534E] underline-offset-4 hover:underline hover:text-[#2B2B2B] disabled:opacity-40'
+const BTN_QUIET = 'text-[clamp(21px,1.3vw,30px)] py-3 text-[#5B5F66] underline-offset-4 hover:underline hover:text-[#3A3D42] disabled:opacity-40'
 
 type Step = 1 | 2 | 3
 
@@ -210,11 +210,11 @@ export default function InstagramImport({ testMemberId, onClose, onImported }: {
       </span>
     <div
       data-lenis-prevent
-      className="myra-guide w-full max-h-[calc(100vh-9rem)] overflow-y-auto rounded-2xl bg-white [box-shadow:rgba(60,64,67,0.3)_0_1px_2px_0,rgba(60,64,67,0.15)_0_2px_6px_2px] px-7 md:px-12 pb-9 pt-[clamp(56px,3.6vw,84px)] space-y-7"
+      className="myra-guide w-full max-h-[calc(100vh-9rem)] supports-[height:100dvh]:max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-2xl bg-white [box-shadow:rgba(60,64,67,0.3)_0_1px_2px_0,rgba(60,64,67,0.15)_0_2px_6px_2px] px-7 md:px-12 pb-9 pt-[clamp(56px,3.6vw,84px)] space-y-7"
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h4 className="text-[clamp(19px,1.2vw,28px)] tracking-[0.16em] text-[#6E6B65]">IMPORT FROM INSTAGRAM · STEP {step} OF 3</h4>
-        <button onClick={onClose} aria-label="Close" className="p-2 -mr-2 text-[#55534E] hover:text-[#2B2B2B]">
+        <h4 className="text-[clamp(19px,1.2vw,28px)] text-[#5B5F66]">Import from Instagram · step {step} of 3</h4>
+        <button onClick={onClose} aria-label="Close" className="p-2 -mr-2 text-[#5B5F66] hover:text-[#3A3D42]">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="w-[clamp(26px,1.6vw,38px)] h-[clamp(26px,1.6vw,38px)]" aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" d="M6 18L18 6M6 6l12 12" />
           </svg>
@@ -223,25 +223,25 @@ export default function InstagramImport({ testMemberId, onClose, onImported }: {
 
       {/* Where she is */}
       <div className="flex gap-2" aria-hidden>
-        {[1, 2, 3].map((n) => <span key={n} className={`h-1.5 flex-1 rounded-full ${n <= step ? 'bg-[#2B2B2B]' : 'bg-[rgba(43,43,43,0.15)]'}`} />)}
+        {[1, 2, 3].map((n) => <span key={n} className={`h-1.5 flex-1 rounded-full ${n <= step ? 'bg-[#3A3D42]' : 'bg-[rgba(43,43,43,0.15)]'}`} />)}
       </div>
 
       {step === 1 && (
         <div className="space-y-6">
-          <h3 className="text-[clamp(30px,2.1vw,50px)] text-[#2B2B2B] leading-tight">Ask Instagram for your photos</h3>
-          <p className={`${T} text-[#4A4E57] max-w-4xl`}>
+          <h3 className="text-[clamp(30px,2.1vw,50px)] text-[#3A3D42] leading-tight">Ask Instagram for your photos</h3>
+          <p className={`${T} text-[#3A3D42] max-w-4xl`}>
             Instagram will gather your photos into one file and email you when it&rsquo;s ready. Asking takes about two minutes.
             Press the button and Instagram opens in a new tab &mdash; then tap these, in order:
           </p>
-          <ol className={`${T} text-[#2B2B2B] space-y-3 max-w-4xl list-decimal pl-8`}>
+          <ol className={`${T} text-[#3A3D42] space-y-3 max-w-4xl list-decimal pl-8`}>
             <li>Tap <b>Create export</b>.</li>
             <li>Choose your <b>Instagram</b> account.</li>
             <li>Tap <b>Export to device</b>.</li>
-            <li>Tap <b>Customise information</b>, untick everything, and tick only <b>Posts</b>. <span className="text-[#6E6B65]">(This keeps the file small. If you can&rsquo;t find it, skip this &mdash; it still works.)</span></li>
+            <li>Tap <b>Customise information</b>, untick everything, and tick only <b>Posts</b>. <span className="text-[#5B5F66]">(This keeps the file small. If you can&rsquo;t find it, skip this &mdash; it still works.)</span></li>
             <li>Set <b>Date range</b> to <b>All time</b>.</li>
             <li>Tap <b>Start export</b>. Instagram may ask for your password &mdash; that&rsquo;s Instagram checking it&rsquo;s you.</li>
           </ol>
-          <p className={`${T_SMALL} text-[#6E6B65] max-w-4xl`}>Then come back to this tab. MYRA will be on the next step, waiting for you.</p>
+          <p className={`${T_SMALL} text-[#5B5F66] max-w-4xl`}>Then come back to this tab. MYRA will be on the next step, waiting for you.</p>
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
             <button onClick={() => setStep(2)} className={BTN_QUIET}>I&rsquo;ve already asked</button>
             <button onClick={openInstagram} className={BTN}>Open Instagram →</button>
@@ -251,12 +251,12 @@ export default function InstagramImport({ testMemberId, onClose, onImported }: {
 
       {step === 2 && (
         <div className="space-y-6">
-          <h3 className="text-[clamp(30px,2.1vw,50px)] text-[#2B2B2B] leading-tight">
+          <h3 className="text-[clamp(30px,2.1vw,50px)] text-[#3A3D42] leading-tight">
             {mail?.ready ? 'Your photos are ready' : 'Now Instagram gets your photos ready'}
           </h3>
           {mail?.ready ? (
             <>
-              <p className={`${T} text-[#4A4E57] max-w-4xl`}>
+              <p className={`${T} text-[#3A3D42] max-w-4xl`}>
                 Instagram&rsquo;s email has arrived. Press the button, then tap <b>Download</b> on Instagram&rsquo;s page. The file saves to your computer, usually in your <b>Downloads</b> folder. Then come back here.
               </p>
               <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
@@ -266,10 +266,10 @@ export default function InstagramImport({ testMemberId, onClose, onImported }: {
             </>
           ) : (
             <>
-              <p className={`${T} text-[#4A4E57] max-w-4xl`}>
+              <p className={`${T} text-[#3A3D42] max-w-4xl`}>
                 Instagram emails you when the file is ready &mdash; often within the hour, sometimes by tomorrow. You can close this and carry on; MYRA remembers where you got to.
               </p>
-              <p className={`${T} text-[#2B2B2B] max-w-4xl`}>
+              <p className={`${T} text-[#3A3D42] max-w-4xl`}>
                 {mail === null || checking
                   ? 'Checking your email…'
                   : mail.inbox
@@ -287,23 +287,23 @@ export default function InstagramImport({ testMemberId, onClose, onImported }: {
 
       {step === 3 && (
         <div className="space-y-6">
-          <h3 className="text-[clamp(30px,2.1vw,50px)] text-[#2B2B2B] leading-tight">Give the file to MYRA</h3>
+          <h3 className="text-[clamp(30px,2.1vw,50px)] text-[#3A3D42] leading-tight">Give the file to MYRA</h3>
           {!work && (
             <>
-              <p className={`${T} text-[#4A4E57] max-w-4xl`}>
+              <p className={`${T} text-[#3A3D42] max-w-4xl`}>
                 It&rsquo;s in your <b>Downloads</b> folder, with a name like <b>instagram-yourname&hellip;.zip</b>. Press the button and choose it &mdash; you don&rsquo;t need to open it first.
               </p>
               <div
                 onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
                 onDragLeave={() => setDragging(false)}
                 onDrop={(e) => { e.preventDefault(); setDragging(false); void takeFiles(e.dataTransfer.files) }}
-                className={`rounded-[18px] border-2 border-dashed px-6 py-12 text-center transition-colors ${dragging ? 'border-[#2B2B2B] bg-white' : 'border-[#8C8A85]'}`}
+                className={`rounded-[18px] border-2 border-dashed px-6 py-12 text-center transition-colors ${dragging ? 'border-[#3A3D42] bg-white' : 'border-[#8C8A85]'}`}
               >
                 <button onClick={() => fileRef.current?.click()} className={BTN}>Choose the file</button>
-                <p className={`${T_SMALL} text-[#6E6B65] mt-4`}>or drag it onto this box</p>
+                <p className={`${T_SMALL} text-[#5B5F66] mt-4`}>or drag it onto this box</p>
                 <input ref={fileRef} type="file" accept=".zip,application/zip" multiple hidden onChange={(e) => takeFiles(e.target.files)} />
               </div>
-              <p className={`${T_SMALL} text-[#6E6B65] max-w-4xl`}>
+              <p className={`${T_SMALL} text-[#5B5F66] max-w-4xl`}>
                 The file is opened here on your computer. Only your post photos go to MYRA &mdash; your messages and everything else in it stay with you.
               </p>
               <button onClick={() => setStep(2)} className={BTN_QUIET}>Back</button>
@@ -312,7 +312,7 @@ export default function InstagramImport({ testMemberId, onClose, onImported }: {
 
           {work && (
             <div className="space-y-5">
-              <p className={`${T} text-[#2B2B2B]`}>
+              <p className={`${T} text-[#3A3D42]`}>
                 {!finished
                   ? `Found ${work.found} photo${work.found === 1 ? '' : 's'}. Bringing in photo ${Math.min(work.done + 1, work.total)} of ${work.total}…`
                   : work.added
@@ -322,7 +322,7 @@ export default function InstagramImport({ testMemberId, onClose, onImported }: {
                       : `The photos could not be brought in${work.why ? ` — ${work.why}` : ''}. Nothing was lost; try again in a moment.`}
               </p>
               <div className="h-3 rounded-full bg-[rgba(43,43,43,0.12)] overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={work.total} aria-valuenow={work.done}>
-                <div className="h-full bg-[#2B2B2B] transition-[width] duration-300" style={{ width: `${work.total ? (work.done / work.total) * 100 : 0}%` }} />
+                <div className="h-full bg-[#3A3D42] transition-[width] duration-300" style={{ width: `${work.total ? (work.done / work.total) * 100 : 0}%` }} />
               </div>
               {finished && (
                 <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
@@ -330,7 +330,7 @@ export default function InstagramImport({ testMemberId, onClose, onImported }: {
                   <button onClick={onClose} className={BTN}>See my photos</button>
                 </div>
               )}
-              {!finished && <p className={`${T_SMALL} text-[#6E6B65]`}>Keep this tab open until it finishes.</p>}
+              {!finished && <p className={`${T_SMALL} text-[#5B5F66]`}>Keep this tab open until it finishes.</p>}
             </div>
           )}
         </div>

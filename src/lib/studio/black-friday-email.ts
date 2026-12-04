@@ -12,7 +12,7 @@ export const BLACK_FRIDAY_SUBJECT = 'Black Friday, sorted — and your own avata
 
 const FONT = 'font-family:Helvetica,Arial,sans-serif;'
 const p = (t: string) => `<p style="margin:0 0 16px 0;${FONT}font-size:16px;line-height:1.6;color:#2b2b2b;">${t}</p>`
-const h = (t: string) => `<p style="margin:30px 0 10px 0;${FONT}font-size:15px;letter-spacing:0.12em;line-height:1.4;color:#2b2b2b;text-transform:uppercase;">${t}</p>`
+const h = (t: string) => `<p style="margin:30px 0 10px 0;${FONT}font-size:18px;font-weight:700;line-height:1.4;color:#0a0a0a;">${t}</p>`
 const b = (t: string) => `<strong style="color:#0a0a0a;">${t}</strong>`
 
 export function blackFridayEmailHtml(name: string): string {
@@ -30,21 +30,21 @@ ${p(`We put the pieces your wardrobe is missing first. If you&rsquo;re short of 
 ${p('When one of your brands goes on sale, MYRA tells you once, with how many pieces are in your size and how much is off.')}
 
 ${h('2. Save it and wait for the sale')}
-${p(`Love something but not the price? Save it, then tap ${b('WAIT FOR SALE')} under it in your Dressing Room. MYRA watches the price around the clock and tells you the moment it drops.`)}
+${p(`Love something but not the price? Save it, then tap ${b('Wait for sale')} under it in your Dressing Room. MYRA watches the price around the clock and tells you the moment it drops.`)}
 ${p(`MYRA will also tell you if something you&rsquo;ve saved is ${b('running low in your size')}, so you never miss it.`)}
 
 ${h('3. Save a search and let MYRA keep looking')}
-${p(`Looking for something specific, a blouse for NYE? Search for it in ${b('Browse')} and tap ${b('SAVE')}, right beside the microphone.`)}
-${p(`MYRA keeps looking for you. Come back later and your finds are waiting, marked ${b('NEW')}, each with a note on why it matched. Tap ${b('YES')} to keep a piece or ${b('NOT THIS')} and MYRA learns what you don&rsquo;t want. If it finds something really good, it tells you straight away.`)}
-${p(`You&rsquo;ll find all your searches in your ${b('Dressing Room')}, under ${b('YOUR SEARCHES')}.`)}
+${p(`Looking for something specific, a blouse for NYE? Search for it in ${b('Browse')} and tap ${b('Save')}, right beside the microphone.`)}
+${p(`MYRA keeps looking for you. Come back later and your finds are waiting, marked ${b('New')}, each with a note on why it matched. Tap ${b('Yes')} to keep a piece or ${b('Not this')} and MYRA learns what you don&rsquo;t want. If it finds something really good, it tells you straight away.`)}
+${p(`You&rsquo;ll find all your searches in your ${b('Dressing Room')}, under ${b('Your searches')}.`)}
 
 ${h('4. See it, screenshot it, save it')}
-${p(`Spotted something you love while you&rsquo;re shopping in Safari? Take a screenshot and tap ${b('SAVE A SCREENSHOT')} on your ${b('For You')} page or your ${b('Saved')} shelf in the Dressing Room.`)}
+${p(`Spotted something you love while you&rsquo;re shopping in Safari? Take a screenshot and tap ${b('Save a screenshot')} on your ${b('For You')} page or your ${b('Saved')} shelf in the Dressing Room.`)}
 ${p('MYRA reads the picture, works out the brand and the piece, and finds the real link for you, at any brand. It&rsquo;s then saved like anything else in MYRA: styled for you, and watched for stock and price. No extension to install. If MYRA can&rsquo;t find the exact piece, your screenshot is still kept.')}
 
 ${h('5. New: your own avatar')}
-${p(`MYRA can now build an avatar of you, with your face and in your real shape. Tap ${b('MY AVATAR')} in your Dressing Room and add three or four photos of yourself. Within a few minutes MYRA draws two portraits; pick the one that looks most like you.`)}
-${p(`Then dress it in the pieces from your wardrobe: tuck a top, cinch a jacket, swap the shoes, and see the whole outfit before you get dressed. Any piece marked ${b('SEE ON MY AVATAR')} goes straight on.`)}
+${p(`MYRA can now build an avatar of you, with your face and in your real shape. Tap ${b('Make my avatar')} in your Dressing Room and add three or four photos of yourself. Within a few minutes MYRA draws two portraits; pick the one that looks most like you.`)}
+${p(`Then dress it in the pieces from your wardrobe: tuck a top, cinch a jacket, swap the shoes, and see the whole outfit before you get dressed. Tap ${b('Try it on')} on any piece and it goes straight on.`)}
 ${p('Your photos are used only to make your avatar and are deleted once you approve it.')}
 <img src="${avatar}" width="496" alt="A MYRA avatar dressed in a check wool blazer, wide trousers and heels" style="display:block;width:100%;max-width:496px;height:auto;border-radius:12px;margin:8px 0 0 0;border:0;" />`
 
@@ -56,7 +56,7 @@ ${p('Your photos are used only to make your avatar and are deleted once you appr
 <tr><td>
 ${body}
 </td></tr>
-<tr><td style="padding:28px 0 0 0;${FONT}font-size:11px;letter-spacing:0.08em;color:#a8a8a4;">MYRA &middot; YOUR PRIVATE STYLIST</td></tr>
+<tr><td style="padding:28px 0 0 0;${FONT}font-size:13px;color:#7c838b;">MYRA &middot; Your private stylist</td></tr>
 </table>
 </td></tr></table></body></html>`
 }
@@ -153,6 +153,6 @@ export function sendReportHtml(result: { sent?: number; rows: SendRow[]; error?:
   return `<div style="${FONT}color:#2b2b2b;">
 <p style="font-size:15px;">${esc(mode)}: Black Friday email. ${result.error ? 'Error: ' + esc(result.error) : `${result.sent ?? 0} sent.`}</p>
 <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;${FONT}">
-<tr>${['Who', 'Greeting', 'Address', 'Result'].map((h) => `<th align="left" style="padding:6px 8px;font-size:11px;letter-spacing:0.08em;color:#a8a8a4;">${h.toUpperCase()}</th>`).join('')}</tr>
+<tr>${['Who', 'Greeting', 'Address', 'Result'].map((h) => `<th align="left" style="padding:6px 8px;font-size:14px;font-weight:600;color:#5b5f66;">${h}</th>`).join('')}</tr>
 ${trs}</table></div>`
 }

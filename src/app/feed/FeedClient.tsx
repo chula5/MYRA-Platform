@@ -27,19 +27,24 @@ import { occasionLabel, BASE_OCCASIONS, CANDIDATE_OCCASIONS, occasionMatchTags }
 
 // The reference box holds a 3-across, 2-deep contact grid of occasions.
 const OCCASION_GRID_COUNT = 6
+
+// Sentence case for words kept in capitals as data (filter keys, tags).
+const sc = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s)
+// The page sits inside .myra-app for its sentence-case type, on its own ground.
+const OWN_GROUND = { background: 'none' } as const
 import type { BrandRow } from '@/lib/taste-profile'
 import type { OutfitWithItems, ItemType, ColourFamily } from '@/types/database'
 
 // Example occasions that "type" themselves into the search bar as a prompt.
 const SEARCH_EXAMPLES = [
-  'A GIRLS HOLIDAY IN MYKONOS',
-  'A SUMMER WEDDING IN ITALY',
-  'DINNER ON A ROOFTOP',
-  'SUMMER OFFICE ATTIRE',
-  'BRUNCH WITH THE GIRLS',
-  'A FIRST DATE',
-  'A WEEKEND IN THE COUNTRYSIDE',
-  'A BLACK LACE DRESS FOR A PARTY',
+  'A girls holiday in Mykonos',
+  'A summer wedding in Italy',
+  'Dinner on a rooftop',
+  'Summer office attire',
+  'Brunch with the girls',
+  'A first date',
+  'A weekend in the countryside',
+  'A black lace dress for a party',
 ]
 
 // ── Preset occasions ──────────────────────────────────────────
@@ -54,22 +59,22 @@ const PRESET_OCCASIONS = [
 
 // ── Colour filter options ────────────────────────────────────
 const COLOUR_OPTIONS: { label: string; value: ColourFamily; swatch: string }[] = [
-  { label: 'WHITE',     value: 'white',      swatch: '#F8F8F6' },
-  { label: 'CREAM',     value: 'cream',      swatch: '#F0EAD6' },
-  { label: 'BLACK',     value: 'black',      swatch: '#0A0A0A' },
-  { label: 'GREY',      value: 'grey',       swatch: '#9B9B9B' },
-  { label: 'NAVY',      value: 'navy',       swatch: '#1B2A4A' },
-  { label: 'BROWN',     value: 'brown',      swatch: '#7B4F2E' },
-  { label: 'CAMEL',     value: 'camel',      swatch: '#C4A882' },
-  { label: 'GREEN',     value: 'green',      swatch: '#3D6B4F' },
-  { label: 'BURGUNDY',  value: 'burgundy',   swatch: '#6B1C2A' },
-  { label: 'RED',       value: 'red',        swatch: '#C8302A' },
-  { label: 'BLUE',      value: 'blue',       swatch: '#4A6FA5' },
-  { label: 'PINK',      value: 'pink',       swatch: '#E8A0B4' },
-  { label: 'YELLOW',    value: 'yellow',     swatch: '#D4A843' },
-  { label: 'ORANGE',    value: 'orange',     swatch: '#D4703A' },
-  { label: 'PURPLE',    value: 'purple',     swatch: '#7B4FA0' },
-  { label: 'MULTI',     value: 'multicolour',swatch: 'linear-gradient(135deg,#E8A0B4 0%,#4A6FA5 50%,#3D6B4F 100%)' },
+  { label: 'White',     value: 'white',      swatch: '#F8F8F6' },
+  { label: 'Cream',     value: 'cream',      swatch: '#F0EAD6' },
+  { label: 'Black',     value: 'black',      swatch: '#0A0A0A' },
+  { label: 'Grey',      value: 'grey',       swatch: '#9B9B9B' },
+  { label: 'Navy',      value: 'navy',       swatch: '#1B2A4A' },
+  { label: 'Brown',     value: 'brown',      swatch: '#7B4F2E' },
+  { label: 'Camel',     value: 'camel',      swatch: '#C4A882' },
+  { label: 'Green',     value: 'green',      swatch: '#3D6B4F' },
+  { label: 'Burgundy',  value: 'burgundy',   swatch: '#6B1C2A' },
+  { label: 'Red',       value: 'red',        swatch: '#C8302A' },
+  { label: 'Blue',      value: 'blue',       swatch: '#4A6FA5' },
+  { label: 'Pink',      value: 'pink',       swatch: '#E8A0B4' },
+  { label: 'Yellow',    value: 'yellow',     swatch: '#D4A843' },
+  { label: 'Orange',    value: 'orange',     swatch: '#D4703A' },
+  { label: 'Purple',    value: 'purple',     swatch: '#7B4FA0' },
+  { label: 'Multi',     value: 'multicolour',swatch: 'linear-gradient(135deg,#E8A0B4 0%,#4A6FA5 50%,#3D6B4F 100%)' },
 ]
 
 // ── Filter-bar box ───────────────────────────────────────────
@@ -90,11 +95,11 @@ function FilterBox({
 }) {
   return (
     <div className="flex items-center gap-3 min-w-0">
-      <span className="myra-field shrink-0 text-[#55524C]">{label}</span>
+      <span className="myra-field shrink-0 text-[#5B5F66]">{label}</span>
       <button
         type="button"
         onClick={onClick}
-        className="myra-field flex-1 md:flex-none flex items-center justify-between gap-4 border border-[#2B2B2B] bg-transparent px-4 py-2.5 min-w-0 md:min-w-[180px] text-left hover:bg-[rgba(255,255,255,0.25)] transition-colors"
+        className="myra-field flex-1 md:flex-none flex items-center justify-between gap-4 border border-[#3A3D42] bg-transparent px-4 py-2.5 min-w-0 md:min-w-[180px] text-left hover:bg-[rgba(255,255,255,0.25)] transition-colors"
       >
         <span className={`truncate ${value ? '' : 'opacity-45'}`}>{value ?? placeholder}</span>
         <span className="shrink-0">{open ? '▲' : '▾'}</span>
@@ -782,25 +787,25 @@ export default function FeedClient({
   // ── Active filter label ────────────────────────────────────
   function activeFilterLabel(): string {
     const parts: string[] = []
-    if (filterColour) parts.push(COLOUR_OPTIONS.find(c => c.value === filterColour)?.label ?? filterColour.toUpperCase())
-    if (filterItemGroup) parts.push(filterItemGroup)
-    if (filterBrand.trim()) parts.push(filterBrand.toUpperCase())
-    if (searchQuery.trim()) parts.push(searchQuery.toUpperCase())
-    return parts.join(' · ') || 'SEARCH RESULTS'
+    if (filterColour) parts.push(COLOUR_OPTIONS.find(c => c.value === filterColour)?.label ?? filterColour)
+    if (filterItemGroup) parts.push(sc(filterItemGroup))
+    if (filterBrand.trim()) parts.push(filterBrand.trim())
+    if (searchQuery.trim()) parts.push(searchQuery.trim())
+    return parts.join(' · ') || 'Search results'
   }
 
   // ── View tabs (signed-in only): THE ARCHIVE / OUR RECOMMENDATIONS ─────────
   const viewTabs = canSave && !hideViewTabs ? (
     <div className="flex items-center justify-center gap-8 md:gap-12">
       {([
-        { label: 'THE ARCHIVE', active: !recsView, go: () => setRecsView(false) },
-        { label: 'OUR RECOMMENDATIONS', active: recsView, go: () => setRecsView(true) },
+        { label: 'The archive', active: !recsView, go: () => setRecsView(false) },
+        { label: 'Our recommendations', active: recsView, go: () => setRecsView(true) },
       ] as const).map((t) => (
         <button
           key={t.label}
           onClick={() => { t.go(); scrollTo(0, { immediate: true }) }}
-          className={`pb-2 text-[13px] md:text-[15px] tracking-[0.14em] border-b-2 transition-colors ${
-            t.active ? 'border-[#111111] text-[#4A4E57]' : 'border-transparent text-[#55524C] hover:text-[#4A4E57]'
+          className={`pb-2 text-[16px] md:text-[17px] font-semibold border-b-2 transition-colors ${
+            t.active ? 'border-[#111111] text-[#4A4E57]' : 'border-transparent text-[#5B5F66] hover:text-[#4A4E57]'
           }`}
         >
           {t.label}
@@ -811,18 +816,18 @@ export default function FeedClient({
 
   // ── OUR RECOMMENDATIONS VIEW ──────────────────────────────
   if (recsView && !occasion && !searchMode && !brandView) {
-    const recs = recommendedOutfits.filter(fitsSize).slice(0, 9)
+    const recs = recommendedOutfits.filter((o) => fitsSize(o) && !!o.image_url).slice(0, 9)
     return (
-      <div className="w-full px-6 sm:px-10 py-14">
+      <div className="myra-app w-full px-6 sm:px-10 py-14" style={OWN_GROUND}>
         <div className="mb-12">{viewTabs}</div>
 
         <div className="max-w-[1100px] mx-auto">
           <div className="flex items-baseline justify-between mb-4">
-            <p className="myra-section-label inline-flex items-center gap-2">
+            <p className="app-h2 inline-flex items-center gap-2">
               <span className="text-[#C8302A]" aria-hidden>♥</span>
-              OUR RECOMMENDATIONS
+              Our recommendations
             </p>
-            <p className="myra-section-note">LEARNED FROM WHAT YOU LIKE</p>
+            <p className="app-sub">Learned from what you like</p>
           </div>
 
           {/* The picks as a 3×3 contact grid — same flat treatment as the
@@ -837,17 +842,18 @@ export default function FeedClient({
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={o.image_url ? thumbUrl(o.image_url, 700) : '/placeholder-outfit.jpg'}
+                  src={thumbUrl(o.image_url ?? '', 700)}
                   alt=""
                   loading="lazy"
+                  onError={(e) => { const tile = e.currentTarget.closest('button'); if (tile) tile.style.display = 'none' }}
                   className="absolute inset-0 w-full h-full object-cover transition-opacity duration-500 group-hover:opacity-85"
                 />
               </button>
             ))}
           </div>
           {recs.length === 0 && (
-            <p className="myra-field py-16 text-center opacity-60">
-              LIKE A FEW LOOKS AND YOUR RECOMMENDATIONS WILL APPEAR HERE
+            <p className="app-sub py-16 text-center">
+              Like a few looks and your recommendations will appear here
             </p>
           )}
 
@@ -855,8 +861,8 @@ export default function FeedClient({
           {brandRows.length > 0 && (
             <div className="mt-16">
               <div className="flex items-baseline justify-between mb-4">
-                <p className="myra-section-label">BRANDS YOU LIKE</p>
-                <p className="myra-section-note">HOUSES YOU LOVE</p>
+                <p className="app-h2">Brands you like</p>
+                <p className="app-sub">Houses you love</p>
               </div>
               <div data-lenis-prevent className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
                 {brandRows.map((row) => (
@@ -866,7 +872,7 @@ export default function FeedClient({
                     className="group shrink-0 w-[15vw] min-w-[170px] text-left"
                   >
                     <BrandLogoTile brand={row.brand} logoUrl={row.logo_url ?? brandLogo(row.brand)} />
-                    <p className="text-[8px] tracking-[0.09em] text-[#4A4E57] mt-2">{row.outfits.length} LOOKS →</p>
+                    <p className="text-[15px] font-medium text-[#5B5F66] mt-2">{row.outfits.length} looks →</p>
                   </button>
                 ))}
               </div>
@@ -880,7 +886,7 @@ export default function FeedClient({
   // ── LANDING VIEW ──────────────────────────────────────────
   if (!occasion && !searchMode && !brandView) {
     return (
-      <div className="w-full px-6 sm:px-10 py-16 flex flex-col">
+      <div className="myra-app w-full px-6 sm:px-10 py-16 flex flex-col" style={OWN_GROUND}>
         {viewTabs && <div className="order-0 mb-10">{viewTabs}</div>}
         <div className="order-1 text-center mb-10">
           {/* Stylist lens — a free, instant filter over the shared catalogue.
@@ -889,21 +895,21 @@ export default function FeedClient({
             <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
               <button
                 onClick={() => setStylistFilter(null)}
-                className={`px-4 py-1.5 text-[9px] tracking-[0.12em] rounded-full border transition-colors ${
+                className={`px-4 py-2 text-[15px] font-medium rounded-full border transition-colors ${
                   stylistFilter === null ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]' : 'text-[#4A4E57] border-[#E2E0DB] hover:border-[#0A0A0A]'
                 }`}
               >
-                ALL STYLISTS
+                All stylists
               </button>
               {stylists.map((s) => (
                 <button
                   key={s.stylist_id}
                   onClick={() => setStylistFilter(stylistFilter === s.stylist_id ? null : s.stylist_id)}
-                  className={`px-4 py-1.5 text-[9px] tracking-[0.12em] rounded-full border transition-colors ${
+                  className={`px-4 py-2 text-[15px] font-medium rounded-full border transition-colors ${
                     stylistFilter === s.stylist_id ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]' : 'text-[#4A4E57] border-[#E2E0DB] hover:border-[#0A0A0A]'
                   }`}
                 >
-                  STYLED BY {s.name.toUpperCase()}
+                  Styled by {s.name}
                 </button>
               ))}
             </div>
@@ -943,9 +949,9 @@ export default function FeedClient({
           <div className="order-5 mx-auto mb-6 text-center">
             <button
               onClick={() => setOccasion('all')}
-              className="py-2 text-[11px] tracking-[0.12em] text-[#4A4E57] underline underline-offset-[6px] decoration-[#D8D6D1] hover:decoration-[#0A0A0A] transition-colors"
+              className="py-2 text-[15px] font-medium text-[#3A3D42] underline underline-offset-[6px] decoration-[#D8D6D1] hover:decoration-[#0A0A0A] transition-colors"
             >
-              ↓ VIEW EVERYTHING LIVE
+              View everything live ↓
             </button>
           </div>
         )}
@@ -959,8 +965,8 @@ export default function FeedClient({
           <ArchiveCard
             className="mb-6 w-full"
             heading={
-              <h1 className="text-center text-[clamp(30px,5vw,86px)] tracking-[0.045em] text-[#4A4E57] leading-[1.05]">
-                WHAT ARE YOU DRESSING FOR?
+              <h1 className="text-center text-[clamp(30px,5vw,86px)] font-extrabold tracking-[-0.03em] text-[#0B0C0E] leading-[1.05]">
+                What are you dressing for?
               </h1>
             }
           >
@@ -968,22 +974,22 @@ export default function FeedClient({
                 than the card, with its printed label on the left the same way
                 the filter boxes carry theirs. */}
             <div className="mx-auto w-full max-w-[760px] flex items-center justify-center gap-3 mb-5 md:mb-7">
-              <span className="myra-field shrink-0 text-[#55524C]">SEARCH A LOOK</span>
+              <span className="myra-field shrink-0 text-[#5B5F66]">Search a look</span>
               <form
                 onSubmit={(e) => { e.preventDefault(); executeSearch() }}
-                className="flex-1 min-w-0 max-w-[620px] border border-[#2B2B2B] flex items-center"
+                className="flex-1 min-w-0 max-w-[620px] border border-[#3A3D42] flex items-center"
               >
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={typedHint ? `${typedHint}▌` : 'A SUMMER WEDDING IN ITALY'}
-                  className="myra-field flex-1 min-w-0 bg-transparent border-0 px-4 md:px-6 py-3.5 md:py-4 placeholder:text-[#6E6B65] focus:outline-none"
+                  placeholder={typedHint ? `${typedHint}▌` : 'A summer wedding in Italy'}
+                  className="myra-field flex-1 min-w-0 bg-transparent border-0 px-4 md:px-6 py-3.5 md:py-4 placeholder:text-[#7C838B] focus:outline-none"
                 />
                 <button
                   type="submit"
                   aria-label="Search"
-                  className="shrink-0 px-3 md:px-5 self-stretch border-l border-[#2B2B2B] hover:bg-[rgba(255,255,255,0.25)] transition-colors"
+                  className="shrink-0 px-3 md:px-5 self-stretch border-l border-[#3A3D42] hover:bg-[rgba(255,255,255,0.25)] transition-colors"
                 >
                   <svg viewBox="0 0 40 40" className="w-[16px] md:w-[20px]" aria-hidden>
                     <circle cx="17" cy="16" r="10" fill="none" stroke="#4A4E57" strokeWidth="3.2" />
@@ -997,28 +1003,28 @@ export default function FeedClient({
                 in one row (wrapping to a 2-col grid on mobile). */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:flex md:flex-wrap md:items-center md:justify-center gap-x-8 gap-y-3 mb-5 md:mb-7">
               <FilterBox
-                label="BRAND"
-                placeholder="ALL BRANDS"
+                label="Brand"
+                placeholder="All brands"
                 open={filterPanel === 'brand'}
-                value={filterBrand.trim() ? filterBrand.toUpperCase() : null}
+                value={filterBrand.trim() ? filterBrand.trim() : null}
                 onClick={() => setFilterPanel(filterPanel === 'brand' ? null : 'brand')}
               />
               <FilterBox
-                label="COLOUR"
-                placeholder="ALL COLOURS"
+                label="Colour"
+                placeholder="All colours"
                 open={filterPanel === 'colour'}
                 value={filterColour ? (COLOUR_OPTIONS.find((c) => c.value === filterColour)?.label ?? null) : null}
                 onClick={() => setFilterPanel(filterPanel === 'colour' ? null : 'colour')}
               />
               <FilterBox
-                label="ITEM TYPE"
-                placeholder="ALL TYPES"
+                label="Item type"
+                placeholder="All types"
                 open={filterPanel === 'item'}
-                value={filterItemGroup}
+                value={filterItemGroup ? sc(filterItemGroup) : null}
                 onClick={() => setFilterPanel(filterPanel === 'item' ? null : 'item')}
               />
               <div className="flex items-center gap-3 min-w-0">
-                <span className="myra-field shrink-0 text-[#55524C]">SIZE</span>
+                <span className="myra-field shrink-0 text-[#5B5F66]">Size</span>
                 <div className="flex-1 md:flex-none md:w-[180px] min-w-0">
                   <SizeFilter value={sizeUk} onChange={setSizeUk} box />
                 </div>
@@ -1028,7 +1034,7 @@ export default function FeedClient({
             {/* The panels stay part of the same document as the card: square
                 corners, the same hairline rule, no pills and no float. */}
             {filterPanel === 'colour' && (
-              <div className="border border-[#2B2B2B] bg-[#C5C0B8] px-4 md:px-6 py-5 mb-5 md:mb-7">
+              <div className="border border-[#3A3D42] bg-[#C5C0B8] px-4 md:px-6 py-5 mb-5 md:mb-7">
                 {/* Small fixed-size chips rather than a fluid grid — the panel
                     should read as a row of paint samples, not a colour chart. */}
                 <div className="flex flex-wrap justify-center gap-x-5 gap-y-4">
@@ -1043,7 +1049,7 @@ export default function FeedClient({
                         {/* The colour does the talking; the name sits under it. */}
                         <span
                           className={`block w-[38px] h-[38px] md:w-[46px] md:h-[46px] border transition-all ${
-                            on ? 'border-[#2B2B2B] ring-1 ring-[#2B2B2B] ring-offset-2 ring-offset-[#C5C0B8]' : 'border-[#D8D6D1] group-hover:border-[#2B2B2B]'
+                            on ? 'border-[#3A3D42] ring-1 ring-[#3A3D42] ring-offset-2 ring-offset-[#C5C0B8]' : 'border-[#D8D6D1] group-hover:border-[#3A3D42]'
                           }`}
                           style={{ background: c.swatch }}
                         />
@@ -1058,7 +1064,7 @@ export default function FeedClient({
             )}
 
             {filterPanel === 'item' && (
-              <div className="border border-[#2B2B2B] bg-[#C5C0B8] mb-5 md:mb-7 overflow-hidden">
+              <div className="border border-[#3A3D42] bg-[#C5C0B8] mb-5 md:mb-7 overflow-hidden">
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 -mr-px -mb-px">
                   {ITEM_GROUPS.map((g) => {
                     const on = filterItemGroup === g.label
@@ -1066,11 +1072,11 @@ export default function FeedClient({
                       <button
                         key={g.label}
                         onClick={() => { setFilterItemGroup(on ? null : g.label); setFilterPanel(null) }}
-                        className={`myra-field px-4 py-5 border-r border-b border-[#2B2B2B] transition-colors ${
-                          on ? 'bg-[#2B2B2B] text-white' : 'text-[#4A4E57] hover:bg-[#F1F0EC]'
+                        className={`myra-field px-4 py-5 border-r border-b border-[#3A3D42] transition-colors ${
+                          on ? 'bg-[#3A3D42] text-white' : 'text-[#4A4E57] hover:bg-[#F1F0EC]'
                         }`}
                       >
-                        {g.label}
+                        {sc(g.label)}
                       </button>
                     )
                   })}
@@ -1079,22 +1085,22 @@ export default function FeedClient({
             )}
 
             {filterPanel === 'brand' && (
-              <div className="border border-[#2B2B2B] bg-[#C5C0B8] px-4 md:px-6 py-6 mb-5 md:mb-7">
+              <div className="border border-[#3A3D42] bg-[#C5C0B8] px-4 md:px-6 py-6 mb-5 md:mb-7">
                 <div className="flex items-center gap-4">
                   <input
                     type="text"
                     value={filterBrand}
                     onChange={(e) => setFilterBrand(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setFilterPanel(null) } }}
-                    placeholder="E.G. STAUD, TOTEME, JACQUEMUS…"
+                    placeholder="e.g. Staud, Toteme, Jacquemus…"
                     autoFocus
-                    className="myra-field flex-1 min-w-0 border border-[#2B2B2B] bg-transparent px-4 py-3 placeholder:text-[#B4B4AE] focus:outline-none"
+                    className="myra-field flex-1 min-w-0 border border-[#3A3D42] bg-transparent px-4 py-3 placeholder:text-[#7C838B] focus:outline-none"
                   />
                   <button
                     onClick={() => setFilterPanel(null)}
-                    className="shrink-0 border border-[#2B2B2B] px-6 py-3 text-[10px] md:text-[12px] tracking-[0.16em] text-[#4A4E57] hover:bg-[#2B2B2B] hover:text-white transition-colors"
+                    className="shrink-0 border border-[#3A3D42] px-6 py-3 text-[15px] font-semibold text-[#0B0C0E] hover:bg-[#3A3D42] hover:text-white transition-colors"
                   >
-                    DONE
+                    Done
                   </button>
                 </div>
               </div>
@@ -1121,13 +1127,14 @@ export default function FeedClient({
                           src={thumbUrl(look.image_url, 700)}
                           alt=""
                           loading="lazy"
+                          onError={(e) => { e.currentTarget.style.display = 'none' }}
                           className="absolute inset-0 w-full h-full object-cover transition-opacity duration-500 group-hover:opacity-85"
                         />
                       ) : null}
                       {/* Soft scrim so the white label holds on pale looks. */}
                       <span className="absolute inset-0 bg-[rgba(0,0,0,0.18)]" aria-hidden />
-                      <span className="absolute inset-0 flex items-center justify-center px-3 md:px-6 text-center text-white text-[19px] md:text-[34px] tracking-[0.14em] leading-[1.2] drop-shadow-[0_1px_8px_rgba(0,0,0,0.5)]">
-                        {occasionLabel(tag)}
+                      <span className="absolute inset-0 flex items-center justify-center px-3 md:px-6 text-center text-white text-[19px] md:text-[34px] font-bold tracking-[-0.01em] leading-[1.2] drop-shadow-[0_1px_8px_rgba(0,0,0,0.5)]">
+                        {sc(occasionLabel(tag))}
                       </span>
                     </button>
                   )
@@ -1143,17 +1150,17 @@ export default function FeedClient({
   // ── BRAND DISCOVERY VIEW ──────────────────────────────────
   if (brandView) {
     return (
-      <div className="max-w-[1440px] mx-auto px-6 sm:px-10 py-10">
+      <div className="myra-app max-w-[1440px] mx-auto px-6 sm:px-10 py-10" style={OWN_GROUND}>
         <div className="flex items-center justify-between mb-8">
           <div>
-            <p className="text-[11px] tracking-[0.113em] text-[#4A4E57] mb-1">DISCOVER</p>
-            <h2 className="text-[22px] tracking-[0.045em] text-[#4A4E57]">{brandView.label}</h2>
+            <p className="text-[15px] font-medium text-[#5B5F66] mb-1">Discover</p>
+            <h2 className="text-[24px] font-extrabold tracking-[-0.02em] text-[#0B0C0E]">{brandView.label}</h2>
           </div>
           <button
             onClick={() => setBrandView(null)}
-            className="text-[11px] tracking-[0.09em] text-[#4A4E57] border border-[#E2E0DB] px-5 py-2.5 rounded-[12px] hover:border-[#0A0A0A] hover:text-[#4A4E57] transition-all duration-300"
+            className="text-[15px] font-semibold text-[#0B0C0E] border border-[#DADBDE] px-5 py-2.5 rounded-[12px] hover:border-[#0A0A0A] hover:text-[#4A4E57] transition-all duration-300"
           >
-            CLOSE
+            Close
           </button>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-0 -mx-6 sm:-mx-10">
@@ -1179,19 +1186,19 @@ export default function FeedClient({
   // ── SEARCH RESULTS VIEW ───────────────────────────────────
   if (searchMode) {
     return (
-      <div className="max-w-[1440px] mx-auto px-6 sm:px-10 py-10">
+      <div className="myra-app max-w-[1440px] mx-auto px-6 sm:px-10 py-10" style={OWN_GROUND}>
         <div className="flex items-center justify-between mb-8">
           <div>
-            <p className="text-[11px] tracking-[0.113em] text-[#4A4E57] mb-1">SEARCH</p>
-            <h2 className="text-[22px] tracking-[0.045em] text-[#4A4E57]">{activeFilterLabel()}</h2>
+            <p className="text-[15px] font-medium text-[#5B5F66] mb-1">Search</p>
+            <h2 className="text-[24px] font-extrabold tracking-[-0.02em] text-[#0B0C0E]">{activeFilterLabel()}</h2>
           </div>
           <div className="flex items-center gap-2">
             <SizeFilter value={sizeUk} onChange={setSizeUk} compact />
             <button
               onClick={clearSearch}
-              className="text-[11px] tracking-[0.09em] text-[#4A4E57] border border-[#E2E0DB] px-5 py-2.5 rounded-full hover:border-[#0A0A0A] hover:text-[#4A4E57] transition-all duration-300"
+              className="text-[15px] font-semibold text-[#0B0C0E] border border-[#DADBDE] px-5 py-2.5 rounded-full hover:border-[#0A0A0A] hover:text-[#4A4E57] transition-all duration-300"
             >
-              CLEAR
+              Clear
             </button>
           </div>
         </div>
@@ -1202,22 +1209,22 @@ export default function FeedClient({
         <div className="myra-search-dock">
           <form
             onSubmit={(e) => { e.preventDefault(); executeSearch() }}
-            className="flex items-stretch border border-[#2B2B2B] bg-[#C5C0B8] shadow-[0_10px_34px_rgba(0,0,0,0.16)]"
+            className="flex items-stretch border border-[#3A3D42] bg-[#C5C0B8] shadow-[0_10px_34px_rgba(0,0,0,0.16)]"
           >
-            <div className="shrink-0 border-r border-[#2B2B2B] flex items-end px-3 md:px-5 pb-2 pt-4">
-              <span className="myra-field whitespace-nowrap">LOOKING FOR</span>
+            <div className="shrink-0 border-r border-[#3A3D42] flex items-end px-3 md:px-5 pb-2 pt-4">
+              <span className="myra-field whitespace-nowrap">Looking for</span>
             </div>
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="A SUMMER WEDDING IN ITALY"
+              placeholder="A summer wedding in Italy"
               className="flex-1 min-w-0 bg-transparent border-0 px-4 md:px-6 py-4 md:py-5 myra-field placeholder:opacity-45 focus:outline-none"
             />
             <button
               type="submit"
               aria-label="Search"
-              className="shrink-0 px-5 md:px-7 border-l border-[#2B2B2B] hover:bg-[#F4F3F0] transition-colors"
+              className="shrink-0 px-5 md:px-7 border-l border-[#3A3D42] hover:bg-[#F4F3F0] transition-colors"
             >
               <svg viewBox="0 0 40 40" className="w-[20px] md:w-[24px]" aria-hidden>
                 <circle cx="17" cy="16" r="10" fill="none" stroke="#4A4E57" strokeWidth="3.2" />
@@ -1229,18 +1236,18 @@ export default function FeedClient({
 
         {!searchLoading && !preparing && searchResults.length === 0 && (
           <div className="text-center py-24">
-            <p className="text-[11px] tracking-[0.113em] text-[#4A4E57] mb-6">NO OUTFITS FOUND</p>
+            <p className="text-[16px] font-medium text-[#3A3D42] mb-6">No outfits found</p>
             <button
               onClick={clearSearch}
-              className="border border-[#0A0A0A] text-[#4A4E57] px-8 py-3 rounded-[12px] text-[11px] tracking-[0.09em] hover:bg-[#0A0A0A] hover:text-white transition-all duration-400"
+              className="border border-[#0A0A0A] text-[#4A4E57] px-8 py-3 rounded-[12px] text-[15px] font-semibold hover:bg-[#0A0A0A] hover:text-white transition-all duration-400"
             >
-              TRY ANOTHER SEARCH
+              Try another search
             </button>
           </div>
         )}
 
         {!searchLoading && !preparing && searchRelaxed && searchResults.length > 0 && (
-          <p className="text-[11px] tracking-[0.06em] text-[#4A4E57] mb-6 -mt-2">
+          <p className="text-[15px] font-medium text-[#5B5F66] mb-6 -mt-2">
             Here are the closest looks.
           </p>
         )}
@@ -1275,27 +1282,27 @@ export default function FeedClient({
 
   // ── OCCASION FEED VIEW ────────────────────────────────────
   return (
-    <div className="max-w-[1440px] mx-auto px-6 sm:px-10 py-10">
+    <div className="myra-app max-w-[1440px] mx-auto px-6 sm:px-10 py-10" style={OWN_GROUND}>
       <div className="flex items-center justify-between mb-8">
         <div>
-          <p className="text-[11px] tracking-[0.113em] text-[#4A4E57] mb-1">
-            {occasion === NEW_TAG ? 'LATEST' : 'YOUR OCCASION'}
+          <p className="text-[15px] font-medium text-[#5B5F66] mb-1">
+            {occasion === NEW_TAG ? 'Latest' : 'Your occasion'}
           </p>
-          <h2 className="text-[22px] tracking-[0.045em] text-[#4A4E57]">
+          <h2 className="text-[24px] font-extrabold tracking-[-0.02em] text-[#0B0C0E]">
             {occasion === 'all'
-              ? 'EVERYTHING LIVE'
+              ? 'Everything live'
               : occasion === NEW_TAG
-                ? 'NEW OUTFITS'
-                : occasion!.toUpperCase()}
+                ? 'New outfits'
+                : sc(occasion!)}
           </h2>
         </div>
         <div className="flex items-center gap-2">
           <SizeFilter value={sizeUk} onChange={setSizeUk} compact />
           <button
             onClick={() => setOccasion(null)}
-            className="text-[11px] tracking-[0.09em] text-[#4A4E57] border border-[#E2E0DB] px-5 py-2.5 rounded-full hover:border-[#0A0A0A] hover:text-[#4A4E57] transition-all duration-300"
+            className="text-[15px] font-semibold text-[#0B0C0E] border border-[#DADBDE] px-5 py-2.5 rounded-full hover:border-[#0A0A0A] hover:text-[#4A4E57] transition-all duration-300"
           >
-            CHANGE
+            Change
           </button>
         </div>
       </div>
@@ -1306,22 +1313,22 @@ export default function FeedClient({
       <div className="myra-search-dock">
         <form
           onSubmit={(e) => { e.preventDefault(); executeSearch() }}
-          className="flex items-stretch border border-[#2B2B2B] bg-[#C5C0B8] shadow-[0_10px_34px_rgba(0,0,0,0.16)]"
+          className="flex items-stretch border border-[#3A3D42] bg-[#C5C0B8] shadow-[0_10px_34px_rgba(0,0,0,0.16)]"
         >
-          <div className="shrink-0 border-r border-[#2B2B2B] flex items-end px-3 md:px-5 pb-2 pt-4">
-            <span className="myra-field whitespace-nowrap">LOOKING FOR</span>
+          <div className="shrink-0 border-r border-[#3A3D42] flex items-end px-3 md:px-5 pb-2 pt-4">
+            <span className="myra-field whitespace-nowrap">Looking for</span>
           </div>
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="A SUMMER WEDDING IN ITALY"
+            placeholder="A summer wedding in Italy"
             className="flex-1 min-w-0 bg-transparent border-0 px-4 md:px-6 py-4 md:py-5 myra-field placeholder:opacity-45 focus:outline-none"
           />
           <button
             type="submit"
             aria-label="Search"
-            className="shrink-0 px-5 md:px-7 border-l border-[#2B2B2B] hover:bg-[#F4F3F0] transition-colors"
+            className="shrink-0 px-5 md:px-7 border-l border-[#3A3D42] hover:bg-[#F4F3F0] transition-colors"
           >
             <svg viewBox="0 0 40 40" className="w-[20px] md:w-[24px]" aria-hidden>
               <circle cx="17" cy="16" r="10" fill="none" stroke="#4A4E57" strokeWidth="3.2" />
@@ -1333,12 +1340,12 @@ export default function FeedClient({
 
       {!loading && !preparing && outfits.length === 0 && (
         <div className="text-center py-24">
-          <p className="text-[11px] tracking-[0.113em] text-[#4A4E57] mb-6">NO OUTFITS YET FOR THIS OCCASION</p>
+          <p className="text-[16px] font-medium text-[#3A3D42] mb-6">No outfits yet for this occasion</p>
           <button
             onClick={() => setOccasion(null)}
-            className="border border-[#0A0A0A] text-[#4A4E57] px-8 py-3 rounded-[12px] text-[11px] tracking-[0.09em] hover:bg-[#0A0A0A] hover:text-white transition-all duration-400"
+            className="border border-[#0A0A0A] text-[#4A4E57] px-8 py-3 rounded-[12px] text-[15px] font-semibold hover:bg-[#0A0A0A] hover:text-white transition-all duration-400"
           >
-            TRY ANOTHER OCCASION
+            Try another occasion
           </button>
         </div>
       )}
@@ -1371,13 +1378,13 @@ export default function FeedClient({
           <div ref={loadMoreRef} className="py-8 flex justify-center">
             {loadingMore && (
               <div className="flex gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#A8A8A4] animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-1.5 h-1.5 rounded-full bg-[#A8A8A4] animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-1.5 h-1.5 rounded-full bg-[#A8A8A4] animate-bounce" style={{ animationDelay: '300ms' }} />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#7C838B] animate-bounce" style={{ animationDelay: '0ms' }} />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#7C838B] animate-bounce" style={{ animationDelay: '150ms' }} />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#7C838B] animate-bounce" style={{ animationDelay: '300ms' }} />
               </div>
             )}
             {!hasMore && !loadingMore && outfits.length > 0 && (
-              <p className="text-[10px] tracking-[0.113em] text-[#4A4E57]">END OF EDIT</p>
+              <p className="text-[15px] font-medium text-[#5B5F66]">End of the edit</p>
             )}
           </div>
         </>

@@ -70,8 +70,8 @@ export default function InspirationBoard({ view: initial, testMemberId }: { view
           intro="settle"
           heading={
             <div className="text-center">
-              <h1 className="text-[clamp(30px,5vw,72px)] tracking-[0.045em] text-[#4A4E57] leading-[1.05]">INSPIRATION</h1>
-              <p className="myra-section-note mt-4">OUTFITS YOU LOVE — THEY SHAPE EVERY LOOK WE MAKE YOU</p>
+              <h1 className="text-[clamp(30px,5vw,72px)] text-[#3A3D42] leading-[1.05]">Inspiration</h1>
+              <p className="app-sub mt-4">Outfits you love. They shape every look we make you.</p>
             </div>
           }
         >
@@ -79,12 +79,12 @@ export default function InspirationBoard({ view: initial, testMemberId }: { view
             onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); void add(imagesFrom(e.dataTransfer.files)) }}
-            className={`max-w-[900px] mx-auto border-2 border-dashed px-6 py-8 mb-8 text-center transition-colors ${dragging ? 'border-[#2B2B2B] bg-[rgba(255,255,255,0.35)]' : 'border-[#6E6B65] bg-[rgba(255,255,255,0.18)]'}`}
+            className={`max-w-[900px] mx-auto border-2 border-dashed px-6 py-8 mb-8 text-center transition-colors ${dragging ? 'border-[#3A3D42] bg-[rgba(255,255,255,0.35)]' : 'border-[#5B5F66] bg-[rgba(255,255,255,0.18)]'}`}
           >
-            <p className="text-[22px] text-[#2B2B2B]">Add an outfit you love</p>
-            <p className="text-[20px] text-[#55534E] mt-2">A screenshot, a photo, a whole Pinterest board — paste it, drop it, or choose it.</p>
+            <p className="text-[22px] text-[#3A3D42]">Add an outfit you love</p>
+            <p className="text-[20px] text-[#5B5F66] mt-2">A screenshot, a photo, a whole Pinterest board — paste it, drop it, or choose it.</p>
             <div className="flex flex-wrap items-center justify-center gap-3 mt-5">
-              <label className={`text-[22px] px-7 py-3.5 bg-[#2B2B2B] text-white cursor-pointer ${busy ? 'opacity-50 pointer-events-none' : ''} rounded-full`}>
+              <label className={`text-[22px] px-7 py-3.5 bg-[#3A3D42] text-white cursor-pointer ${busy ? 'opacity-50 pointer-events-none' : ''} rounded-full`}>
                 Choose pictures
                 <input
                   type="file"
@@ -98,26 +98,26 @@ export default function InspirationBoard({ view: initial, testMemberId }: { view
                 value={links}
                 onChange={(e) => setLinks(e.target.value)}
                 placeholder="Or paste a picture link"
-                className="text-[20px] bg-white border border-[#6E6B65] px-4 py-3 min-w-0 w-full sm:w-[320px] placeholder:text-[#8C8A85] focus:outline-none focus:border-[#2B2B2B] rounded-full"
+                className="text-[20px] bg-white border border-[#5B5F66] px-4 py-3 min-w-0 w-full sm:w-[320px] placeholder:text-[#8C8A85] focus:outline-none focus:border-[#3A3D42] rounded-full"
               />
               <button
                 disabled={busy || !links.trim()}
                 onClick={() => add([], links)}
-                className="text-[22px] px-6 py-3.5 border border-[#2B2B2B] text-[#2B2B2B] disabled:opacity-40 rounded-full"
+                className="text-[22px] px-6 py-3.5 border border-[#3A3D42] text-[#3A3D42] disabled:opacity-40 rounded-full"
               >
                 Add
               </button>
             </div>
-            {msg && <p className="text-[20px] text-[#2B2B2B] mt-5">{msg}</p>}
+            {msg && <p className="text-[20px] text-[#3A3D42] mt-5">{msg}</p>}
           </div>
 
           {view.error && <p className="text-[20px] text-[#B83A3A] text-center mb-6">{view.error}</p>}
           {view.pictures.length === 0 ? (
-            <p className="text-[22px] text-[#4A4E57] text-center py-6">Nothing here yet — add the first outfit you love.</p>
+            <p className="text-[22px] text-[#3A3D42] text-center py-6">Nothing here yet — add the first outfit you love.</p>
           ) : (
             <>
-              <p className="myra-section-note text-center mb-4">
-                {view.pictures.length} OUTFIT{view.pictures.length === 1 ? '' : 'S'} YOU LOVE
+              <p className="app-sub text-center mb-4">
+                {view.pictures.length} outfit{view.pictures.length === 1 ? '' : 's'} you love
               </p>
               <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8 gap-4 w-full">
                 {view.pictures.map((p) => (
@@ -125,7 +125,7 @@ export default function InspirationBoard({ view: initial, testMemberId }: { view
                     aria-label="Find pieces like this"
                     className="group relative aspect-[3/4] bg-[#E4E2DD] overflow-hidden rounded-[14px] text-left">
                     <FallbackImage src={p.image_url} thumbWidth={500} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                    <span className="absolute inset-x-0 bottom-0 bg-[rgba(255,255,255,0.92)] text-[#2B2B2B] text-[clamp(17px,0.95vw,22px)] py-2 text-center opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity">
+                    <span className="absolute inset-x-0 bottom-0 bg-[rgba(255,255,255,0.92)] text-[#3A3D42] text-[clamp(17px,0.95vw,22px)] py-2 text-center opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity">
                       Find pieces like this
                     </span>
                   </button>

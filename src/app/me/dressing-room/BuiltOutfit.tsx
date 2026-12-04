@@ -16,7 +16,7 @@ import { swapInMyOutfit } from './actions'
 
 const T = 'text-[19px] xl:text-[22px] 2xl:text-[26px]'
 const chip = (on: boolean) =>
-  `rounded-full px-4 py-2 ${T} transition-colors ${on ? 'bg-[#2B2B2B] text-white' : 'bg-white text-[#55534E] shadow-[0_6px_14px_-10px_rgba(43,43,43,0.6)]'}`
+  `rounded-full px-4 py-2 ${T} transition-colors ${on ? 'bg-[#3A3D42] text-white' : 'bg-white text-[#5B5F66] shadow-[0_6px_14px_-10px_rgba(43,43,43,0.6)]'}`
 
 export default function BuiltOutfit({
   items: initial, heroId, why, testMemberId, onChange, onPiece,
@@ -77,23 +77,23 @@ export default function BuiltOutfit({
           const isHero = it.item_id === heroId
           const canOpen = !!onPiece && !isHero && !!it.item_id && !it.owned
           return (
-            <div key={`${it.item_id ?? it.product_name}-${i}`} className={`bg-white flex flex-col ${swapAt === i ? 'ring-2 ring-inset ring-[#2B2B2B]' : ''}`}>
-              <div className="relative aspect-[3/4] overflow-hidden">
-                {it.image_url && <FallbackImage src={it.image_url} thumbWidth={400} alt={it.product_name} className="absolute inset-0 w-full h-full object-contain" />}
+            <div key={`${it.item_id ?? it.product_name}-${i}`} className={`flex flex-col ${swapAt === i ? 'bg-[#DADBDE]' : 'bg-white'}`}>
+              <div className={`relative aspect-[3/4] overflow-hidden bg-[#DADBDE] ${swapAt === i ? 'opacity-70' : ''}`}>
+                {it.image_url && <FallbackImage src={it.image_url} thumbWidth={400} alt={it.product_name} className="absolute inset-0 w-full h-full object-cover" />}
                 {canOpen && (
                   <button type="button" onClick={() => onPiece?.(it)} className="absolute inset-0 w-full h-full" aria-label={`Open ${it.brand} ${it.product_name}`} />
                 )}
                 {!it.owned && it.item_id && <SavePieceHeart itemId={it.item_id} className="absolute top-2 right-2" />}
               </div>
               <div className="px-3 py-2.5 space-y-1">
-                <p className={`${T} text-[#6E6B65] leading-tight truncate`}>{it.owned ? 'Yours' : it.brand}</p>
+                <p className={`${T} text-[#5B5F66] leading-tight truncate`}>{it.owned ? 'Yours' : it.brand}</p>
                 {canOpen ? (
-                  <button type="button" onClick={() => onPiece?.(it)} className={`${T} text-[#2B2B2B] leading-tight line-clamp-2 text-left`}>{it.product_name}</button>
+                  <button type="button" onClick={() => onPiece?.(it)} className={`${T} text-[#3A3D42] leading-tight line-clamp-2 text-left`}>{it.product_name}</button>
                 ) : (
-                  <p className={`${T} text-[#2B2B2B] leading-tight line-clamp-2`}>{it.product_name}</p>
+                  <p className={`${T} text-[#3A3D42] leading-tight line-clamp-2`}>{it.product_name}</p>
                 )}
                 {!isHero && (
-                  <button type="button" onClick={() => open(i)} className={`${T} underline underline-offset-4 text-[#2B2B2B]`}>
+                  <button type="button" onClick={() => open(i)} className={`${T} underline underline-offset-4 text-[#3A3D42]`}>
                     {swapAt === i ? 'Close' : '⇄ Swap'}
                   </button>
                 )}
@@ -104,8 +104,8 @@ export default function BuiltOutfit({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        {why && <p className={`${T} text-[#4A4E57] leading-snug flex-1 min-w-[240px]`}>{why}</p>}
-        {undo.length > 0 && <button type="button" onClick={back} className={`${T} underline underline-offset-4 text-[#2B2B2B]`}>↶ Undo</button>}
+        {why && <p className={`${T} text-[#3A3D42] leading-snug flex-1 min-w-[240px]`}>{why}</p>}
+        {undo.length > 0 && <button type="button" onClick={back} className={`${T} underline underline-offset-4 text-[#3A3D42]`}>↶ Undo</button>}
       </div>
 
       {swapAt != null && (
@@ -114,11 +114,11 @@ export default function BuiltOutfit({
             value={q}
             onChange={(e) => { setQ(e.target.value); refilter({ q: e.target.value }) }}
             placeholder="Search pieces, brands, colours"
-            className={`w-full rounded-full bg-white px-5 py-3 ${T} text-[#2B2B2B] outline-none shadow-[0_6px_14px_-10px_rgba(43,43,43,0.6)]`}
+            className={`w-full rounded-full bg-white px-5 py-3 ${T} text-[#3A3D42] outline-none shadow-[0_6px_14px_-10px_rgba(43,43,43,0.6)]`}
           />
           <div className="flex flex-wrap gap-2">
             <select value={brand} onChange={(e) => { setBrand(e.target.value); refilter({ brand: e.target.value }) }}
-              className={`rounded-full bg-white px-4 py-2 ${T} text-[#2B2B2B] shadow-[0_6px_14px_-10px_rgba(43,43,43,0.6)]`}>
+              className={`rounded-full bg-white px-4 py-2 ${T} text-[#3A3D42] shadow-[0_6px_14px_-10px_rgba(43,43,43,0.6)]`}>
               <option value="">Any brand</option>
               {brands.map((b) => <option key={b.name} value={b.name}>{b.name} ({b.count})</option>)}
             </select>
@@ -132,26 +132,26 @@ export default function BuiltOutfit({
             {PICKER_COLOURS.map((c) => (
               <button key={c.value} type="button" aria-label={c.label} title={c.label}
                 onClick={() => { const v = colour === c.value ? '' : c.value; setColour(v); refilter({ colour: v }) }}
-                className={`w-9 h-9 rounded-full border ${colour === c.value ? 'ring-2 ring-offset-2 ring-[#2B2B2B]' : ''}`}
+                className={`w-9 h-9 rounded-full border ${colour === c.value ? 'ring-2 ring-offset-2 ring-[#3A3D42]' : ''}`}
                 style={{ background: c.swatch, borderColor: '#D8D6D1' }} />
             ))}
           </div>
           {err && <p className={`${T} text-[#9B3A3A]`}>{err}</p>}
           {loading ? (
-            <p className={`${T} text-[#6E6B65]`}>Finding pieces that go…</p>
+            <p className={`${T} text-[#5B5F66]`}>Finding pieces that go…</p>
           ) : !options.length ? (
-            <p className={`${T} text-[#6E6B65]`}>Nothing matches. Clear a filter.</p>
+            <p className={`${T} text-[#5B5F66]`}>Nothing matches. Clear a filter.</p>
           ) : (
             <div className="grid grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-3 max-h-[70vh] overflow-y-auto" data-lenis-prevent>
               {options.map((o) => (
-                <button key={o.item_id} type="button" onClick={() => use(o)} className="text-left bg-white rounded-[12px] overflow-hidden hover:ring-2 hover:ring-[#2B2B2B]">
-                  <div className="relative aspect-[3/4]">
-                    {o.image_url && <FallbackImage src={o.image_url} thumbWidth={300} alt={o.product_name} className="absolute inset-0 w-full h-full object-contain" />}
+                <button key={o.item_id} type="button" onClick={() => use(o)} className="text-left bg-white rounded-[12px] overflow-hidden [@media(hover:hover)]:hover:opacity-85">
+                  <div className="relative aspect-[3/4] bg-[#DADBDE]">
+                    {o.image_url && <FallbackImage src={o.image_url} thumbWidth={300} alt={o.product_name} className="absolute inset-0 w-full h-full object-cover" />}
                   </div>
                   <div className="px-2 py-2">
-                    <p className="text-[16px] xl:text-[18px] text-[#6E6B65] truncate">{o.brand_name}</p>
-                    <p className="text-[16px] xl:text-[18px] text-[#2B2B2B] line-clamp-2 leading-tight">{o.product_name}</p>
-                    {o.price_gbp != null && <p className="text-[16px] xl:text-[18px] text-[#2B2B2B]">£{Math.round(o.price_gbp)}</p>}
+                    <p className="text-[16px] xl:text-[18px] text-[#5B5F66] truncate">{o.brand_name}</p>
+                    <p className="text-[16px] xl:text-[18px] text-[#3A3D42] line-clamp-2 leading-tight">{o.product_name}</p>
+                    {o.price_gbp != null && <p className="text-[16px] xl:text-[18px] text-[#3A3D42]">£{Math.round(o.price_gbp)}</p>}
                   </div>
                 </button>
               ))}

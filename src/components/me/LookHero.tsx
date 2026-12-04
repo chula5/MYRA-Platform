@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import FallbackImage from '@/components/FallbackImage'
 import TryOnAvatarButton from '@/components/me/TryOnAvatarButton'
+import SavePieceHeart from '@/components/me/SavePieceHeart'
 import { BackIcon, CloseIcon, HeartIcon } from '@/components/me/AppIcons'
 import { tryOnMyOutfit } from '@/app/me/dressing-room/styled-actions'
 import { loadMyAvatar } from '@/app/me/avatar/actions'
@@ -52,8 +53,10 @@ export default function LookHero({
   imageUrl, title, pieces, index, total, positionOf,
   onBack, onSwipe, onSource, sourceOpen, overlay, onSimilar, onExplore, onStyle, onStyleItem, onOpenPiece,
   verdict: initialVerdict, onVerdict, onAnswered, reasons, share, readOnly = false, activeMode,
-  hasPrev = false, hasNext = false,
+  hasPrev = false, hasNext = false, more,
 }: {
+  /** The last look of one of her asks: five more for the same occasion. */
+  more?: { busy: boolean; onMore: () => void; note: string | null }
   imageUrl: string | null
   title: string
   pieces: LookHeroPiece[]
@@ -142,18 +145,18 @@ export default function LookHero({
     return { p, n: i + 1, x: Math.min(88, base.x + n * 9), y: base.y + n * 3 }
   })
 
-  async function answer(v: 'yes' | 'no') {
-    if (!onVerdict || busy) return
+  async function answer(v: 'yes' | 'no', swiped = false) {
+    if (!onVerdict || busy) { setDragX(0); return }
     setBusy(true)
     const r = await onVerdict(v, v === 'no' ? picked : [], v === 'no' ? words : '')
     setBusy(false)
-    if (r.error) { setNote(r.error); return }
+    if (r.error) { setNote(r.error); setDragX(0); return }
     setVerdict(v)
     setAsking(false)
     // The look leaves — up and away for a yes (kept), off to the side for a no — and the next comes in.
     if (onAnswered) {
-      setNote(v === 'yes' ? 'Saved to your looks' : 'Gone — MYRA has noted why')
-      setLeaving(v === 'yes' ? 'up' : 'left')
+      setNote(v === 'yes' ? 'Liked — saved to your looks' : 'Skipped — MYRA has noted it')
+      setLeaving(swiped ? (v === 'yes' ? 'right' : 'left') : v === 'yes' ? 'up' : 'left')
       enterFrom = 1
       setTimeout(() => onAnswered(v), 420)
       return
@@ -166,7 +169,15 @@ export default function LookHero({
   const root = useRef<HTMLDivElement>(null)
   const start = useRef<{ x: number; y: number; t: number; axis: 'x' | 'y' | null } | null>(null)
   const [drag, setDrag] = useState(0)
-  const [leaving, setLeaving] = useState<'up' | 'down' | 'left' | null>(null)
+  // SWIPE RIGHT to like, LEFT to skip (Chloe, 2026-12-04): the look follows
+  // her finger sideways and leaves to that side; up / down still move between looks.
+  const [dragX, setDragX] = useState(0)
+  const canAnswer = !!onVerdict && !readOnly && !sourceOpen
+  const answerRef = useRef(answer)
+  answerRef.current = answer
+  const canAnswerRef = useRef(canAnswer)
+  canAnswerRef.current = canAnswer
+  const [leaving, setLeaving] = useState<'up' | 'down' | 'left' | 'right' | null>(null)
   const [entering, setEntering] = useState<-1 | 0 | 1>(() => { const e = enterFrom; enterFrom = 0; return e })
   useEffect(() => {
     if (!entering) return
@@ -200,7 +211,11 @@ export default function LookHero({
       const t = e.touches[0]
       const dx = t.clientX - s.x, dy = t.clientY - s.y
       if (!s.axis && Math.hypot(dx, dy) > 8) s.axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x'
-      if (s.axis === 'y') { e.preventDefault(); setDrag(dy) }
+      // Safari: until the axis is decided, hold the page still so iOS never
+      // starts its own scroll under the drag; a sideways swipe is let go.
+      if (!s.axis) { if (e.cancelable) e.preventDefault(); return }
+      if (s.axis === 'y') { if (e.cancelable) e.preventDefault(); setDrag(dy) }
+      else if (s.axis === 'x' && canAnswerRef.current) { if (e.cancelable) e.preventDefault(); setDragX(dx) }
     }
     const onEnd = (e: TouchEvent) => {
       const s = start.current
@@ -210,13 +225,19 @@ export default function LookHero({
       const dx = t.clientX - s.x, dy = t.clientY - s.y
       const fast = Math.abs(dy) / Math.max(1, Date.now() - s.t) > 0.5
       if (s.axis === 'y' && (Math.abs(dy) > 90 || (fast && Math.abs(dy) > 30))) goRef.current(dy < 0 ? 1 : -1)
-      else if (s.axis === 'x' && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) goRef.current(dx < 0 ? 1 : -1)
+      else if (s.axis === 'x' && canAnswerRef.current) {
+        const fastX = Math.abs(dx) / Math.max(1, Date.now() - s.t) > 0.5
+        if (Math.abs(dx) > 100 || (fastX && Math.abs(dx) > 40)) { void answerRef.current(dx > 0 ? 'yes' : 'no', true) }
+        else setDragX(0)
+      }
       setDrag(0)
     }
+    const onCancel = () => { start.current = null; setDrag(0); setDragX(0) }
     el.addEventListener('touchstart', onStart, { passive: true })
     el.addEventListener('touchmove', onMove, { passive: false })
     el.addEventListener('touchend', onEnd)
-    return () => { el.removeEventListener('touchstart', onStart); el.removeEventListener('touchmove', onMove); el.removeEventListener('touchend', onEnd) }
+    el.addEventListener('touchcancel', onCancel)
+    return () => { el.removeEventListener('touchstart', onStart); el.removeEventListener('touchmove', onMove); el.removeEventListener('touchend', onEnd); el.removeEventListener('touchcancel', onCancel) }
   }, [])
   // Arrow keys on a desktop: down / up step through her looks.
   useEffect(() => {
@@ -225,40 +246,41 @@ export default function LookHero({
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
       if (e.key === 'ArrowDown') { e.preventDefault(); goRef.current(1) }
       else if (e.key === 'ArrowUp') { e.preventDefault(); goRef.current(-1) }
+      else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && canAnswerRef.current) { e.preventDefault(); void answerRef.current(e.key === 'ArrowRight' ? 'yes' : 'no', true) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const shift = leaving === 'up' ? 'translateY(-100%)' : leaving === 'down' ? 'translateY(100%)' : leaving === 'left' ? 'translateX(-110%) rotate(-4deg)'
-    : entering === 1 ? 'translateY(100%)' : entering === -1 ? 'translateY(-100%)' : `translateY(${drag * 0.85}px)`
-  const moving = !!leaving || (entering === 0 && drag === 0)
+  const shift = leaving === 'up' ? 'translateY(-100%)' : leaving === 'down' ? 'translateY(100%)' : leaving === 'left' ? 'translateX(-115%) rotate(-6deg)'
+    : leaving === 'right' ? 'translateX(115%) rotate(6deg)'
+    : entering === 1 ? 'translateY(100%)' : entering === -1 ? 'translateY(-100%)'
+    : dragX ? `translateX(${dragX}px) rotate(${dragX / 28}deg)` : `translateY(${drag * 0.85}px)`
+  const moving = !!leaving || (entering === 0 && drag === 0 && dragX === 0)
+  // How far into a like (>0) or a skip (<0) her finger is, 0–1.
+  const lean = Math.max(-1, Math.min(1, dragX / 100))
 
   return (
     <div
       ref={root}
-      className="relative w-full overflow-hidden rounded-b-[34px] sm:rounded-[34px] sm:max-w-[620px] sm:mx-auto sm:mt-6 bg-[#DADBDE] h-[calc(100dvh-68px-env(safe-area-inset-bottom)-env(safe-area-inset-top))] sm:h-[min(calc(100dvh-48px),1100px)] min-h-[560px]"
+      className="relative isolate select-none [-webkit-touch-callout:none] w-full overflow-hidden rounded-b-[34px] sm:rounded-[34px] sm:max-w-[620px] sm:mx-auto sm:mt-6 bg-[#DADBDE] h-[calc(100vh-68px-env(safe-area-inset-bottom)-env(safe-area-inset-top))] supports-[height:100dvh]:h-[calc(100dvh-68px-env(safe-area-inset-bottom)-env(safe-area-inset-top))] sm:h-[min(calc(100vh-48px),1100px)] sm:supports-[height:100dvh]:h-[min(calc(100dvh-48px),1100px)] min-h-[560px]"
     >
       <div
         className="absolute inset-0"
         style={{
           transform: shift,
-          opacity: leaving === 'left' ? 0 : 1,
+          opacity: leaving === 'left' || leaving === 'right' ? 0 : 1,
           transition: moving ? 'transform 300ms cubic-bezier(0.2,0.8,0.2,1), opacity 300ms ease' : 'none',
         }}
       >
       {youImage ? (
-        <FallbackImage key="you" src={youImage} thumbWidth={1100} alt={`${title}, on you`} loading="eager" className="absolute inset-0 w-full h-full object-cover object-top" />
+        <FallbackImage key="you" src={youImage} thumbWidth={1100} alt={`${title}, on you`} loading="eager" draggable={false} className="absolute inset-0 w-full h-full object-cover object-top" />
       ) : imageUrl ? (
-        <FallbackImage src={imageUrl} thumbWidth={1100} alt={title} loading="eager" className="absolute inset-0 w-full h-full object-cover object-top" />
+        <FallbackImage src={imageUrl} thumbWidth={1100} alt={title} loading="eager" draggable={false} className="absolute inset-0 w-full h-full object-cover object-top" />
       ) : (
-        // Not shot yet: the pieces laid out together, so it is still the outfit.
-        <div className={`absolute inset-0 grid ${shown.length > 4 ? 'grid-cols-3' : 'grid-cols-2'} auto-rows-fr gap-1.5 p-2 pr-[124px] pt-[76px] pb-[244px]`}>
-          {shown.slice(0, 6).map((p, i) => (
-            <div key={i} className="relative bg-white rounded-[14px] overflow-hidden">
-              <FallbackImage src={p.image_url as string} thumbWidth={360} alt={p.product_name} className="absolute inset-0 w-full h-full object-cover" />
-            </div>
-          ))}
+        // Not shot yet: a calm frame, never a grid of pieces standing in for the outfit.
+        <div className="absolute inset-0 bg-[#DADBDE] flex items-center justify-center pb-[200px]">
+          <p className="text-[15px] text-[#5B5F66]">Being photographed</p>
         </div>
       )}
       {/* The foot of the picture fades to the room's pale ground, so the words read on any shoot. */}
@@ -309,13 +331,23 @@ export default function LookHero({
 
       {/* The foot: the occasion, what it takes, the pieces, Style it. */}
       <div className="absolute inset-x-0 bottom-0 z-30 px-4 pb-5">
+        {more && (
+          <div className="mb-3 flex items-center gap-3">
+            <button type="button" onClick={more.onMore} disabled={more.busy}
+              className="app-pill-dark !py-2.5 !text-[15px] disabled:opacity-80">
+              {more.busy ? <span className="animate-pulse">Styling 5 more…</span> : '5 more looks'}
+            </button>
+            {more.note && <span className="text-[14px] text-[#3A3D42]">{more.note}</span>}
+          </div>
+        )}
         <h2 className="text-[clamp(28px,7.6vw,40px)] leading-[1.04] tracking-[-0.03em] font-bold text-[#0B0C0E]">{title}</h2>
         <p className="mt-1 text-[15px] text-[#3A3D42]">{line}</p>
         <div className="mt-3 flex items-end gap-3">
           <div className="app-row flex-1 min-w-0 !gap-2 pb-0.5" data-lenis-prevent data-look-row>
             {shown.map((p, i) => (
               <StripTile key={`${p.item_id ?? p.product_name}-${i}`} onClick={() => onOpenPiece(p)}
-                label={`${p.brand} ${p.product_name}`} src={p.image_url as string}>{null}</StripTile>
+                label={`${p.brand} ${p.product_name}`} src={p.image_url as string}
+                heart={!readOnly && !p.owned && p.item_id && !p.item_id.startsWith('unlinked-') ? p.item_id : null}>{null}</StripTile>
             ))}
           </div>
           {onStyle && (
@@ -328,6 +360,15 @@ export default function LookHero({
       </div>
 
       </div>
+      {canAnswer && !leaving && (
+        // The quietest hint: a word and an arrow on each side, stronger as she leans.
+        <>
+          <span aria-hidden className="pointer-events-none absolute left-2 top-[44%] z-[35] flex items-center gap-0.5 rounded-full bg-white/55 backdrop-blur-sm px-2 py-1 text-[13px] font-semibold text-[#0B0C0E] transition-opacity"
+            style={{ opacity: lean < 0 ? 0.55 + 0.45 * -lean : 0.55 - 0.4 * lean }}>‹ Skip</span>
+          <span aria-hidden className="pointer-events-none absolute right-2 top-[44%] z-[35] flex items-center gap-0.5 rounded-full bg-white/55 backdrop-blur-sm px-2 py-1 text-[13px] font-semibold text-[#0B0C0E] transition-opacity"
+            style={{ opacity: lean > 0 ? 0.55 + 0.45 * lean : 0.55 + 0.4 * lean }}>Like ›</span>
+        </>
+      )}
       {note && (
         <div role="status" className="absolute left-1/2 -translate-x-1/2 top-20 z-50 app-pill-dark !py-2.5 !text-[15px] pointer-events-none whitespace-nowrap">{note}</div>
       )}
@@ -336,14 +377,18 @@ export default function LookHero({
 }
 
 /** A piece in the strip. A dead picture takes its whole tile with it — never a "?" box. */
-function StripTile({ src, label, onClick, children }: { src: string; label: string; onClick: () => void; children: ReactNode }) {
+function StripTile({ src, label, onClick, heart = null, children }: { src: string; label: string; onClick: () => void; heart?: string | null; children: ReactNode }) {
   const [gone, setGone] = useState(false)
   if (gone) return null
   return (
-    <button type="button" onClick={onClick} aria-label={label}
-      className="relative shrink-0 w-[60px] h-[60px] rounded-[12px] bg-white overflow-hidden ring-[1.5px] ring-white shadow-[0_4px_12px_-6px_rgba(0,0,0,0.3)]">
-      <FallbackImage src={src} thumbWidth={160} alt="" onGone={() => setGone(true)} className="absolute inset-0 w-full h-full object-cover" />
-      {children}
-    </button>
+    <div className="relative shrink-0 w-[60px] h-[60px]">
+      <button type="button" onClick={onClick} aria-label={label}
+        className="absolute inset-0 rounded-[12px] bg-white overflow-hidden ring-[1.5px] ring-white shadow-[0_4px_12px_-6px_rgba(0,0,0,0.3)]">
+        <FallbackImage src={src} thumbWidth={160} alt="" onGone={() => setGone(true)} className="absolute inset-0 w-full h-full object-cover" />
+        {children}
+      </button>
+      {/* A mini heart: like the piece on its own (Chloe, 2026-12-04). */}
+      {heart && <SavePieceHeart itemId={heart} mini className="absolute top-1 right-1" />}
+    </div>
   )
 }

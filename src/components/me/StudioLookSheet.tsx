@@ -17,6 +17,7 @@ import FallbackImage from '@/components/FallbackImage'
 import SaveOutfit from '@/components/me/SaveOutfit'
 import SavePieceHeart from '@/components/me/SavePieceHeart'
 import WaysToWear from '@/components/me/WaysToWear'
+import { BackIcon } from '@/components/me/AppIcons'
 import type { LookItem } from '@/lib/pilot-stylist'
 import type { WaysPiece } from '@/app/me/ways/actions'
 
@@ -40,7 +41,12 @@ export default function StudioLookSheet({ look, heroId, testMemberId, onClose }:
 }) {
   // The piece she tapped: its own WAYS TO WEAR IT sheet opens over this one.
   const [waysFor, setWaysFor] = useState<WaysPiece | null>(null)
-  const pieces = look.items.filter((it) => it.item_id)
+  // A dead picture drops its piece tile; the piece it was reached from leads.
+  const [gone, setGone] = useState<Set<string>>(() => new Set())
+  const [lookGone, setLookGone] = useState(false)
+  const pieces = look.items
+    .filter((it) => it.item_id && it.image_url && !gone.has(it.item_id))
+    .sort((a, b) => Number(b.item_id === heroId) - Number(a.item_id === heroId))
 
   return (
     // Stops above the phone's tab bar, so every room is still a tap away.
@@ -48,40 +54,44 @@ export default function StudioLookSheet({ look, heroId, testMemberId, onClose }:
       <div className="w-full px-6 sm:px-10 pt-[calc(40px+env(safe-area-inset-top,0px))] pb-10 max-w-[1700px] mx-auto space-y-8">
         <div className="flex items-start justify-between gap-5">
           <div>
-            <p className={`${T_SMALL} tracking-[0.12em] text-[#6E6B65]`}>FROM THE STUDIO</p>
-            {look.occasion_label && <p className={`${T} text-[#2B2B2B] leading-tight`}>{look.occasion_label}</p>}
+            <p className="text-[15px] font-medium text-[#5B5F66]">From the studio</p>
+            {look.occasion_label && <p className={`${T} text-[#0B0C0E] leading-tight`}>{look.occasion_label}</p>}
           </div>
-          <button type="button" onClick={onClose} className={`${T_SMALL} text-[#6E6B65] underline underline-offset-4 flex-none`}>← Back</button>
+          <button type="button" onClick={onClose} className="text-[16px] text-[#3A3D42] inline-flex items-center gap-1 flex-none"><BackIcon className="w-5 h-5" />Back</button>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,520px)_1fr] gap-8 xl:gap-12 items-start">
-          {look.image_url && (
+          {look.image_url && !lookGone ? (
             <div className="relative aspect-[3/4] bg-[#E4E2DD] rounded-[14px] overflow-hidden">
-              <FallbackImage src={look.image_url} thumbWidth={1100} alt="" className="absolute inset-0 w-full h-full object-cover" />
+              <FallbackImage src={look.image_url} thumbWidth={1100} alt="" onGone={() => setLookGone(true)} className="absolute inset-0 w-full h-full object-cover object-top" />
+            </div>
+          ) : (
+            <div className="aspect-[3/4] bg-[#DADBDE] rounded-[14px] flex items-center justify-center">
+              <p className="text-[15px] text-[#5B5F66]">Being photographed</p>
             </div>
           )}
 
           <div className="space-y-5">
-            <p className={`${T_SMALL} tracking-[0.12em] text-[#6E6B65]`}>THE PIECES · {pieces.length}</p>
+            <p className="text-[15px] font-medium text-[#5B5F66]">The pieces · {pieces.length}</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
               {pieces.map((it) => {
                 const id = it.item_id as string
                 return (
-                  <div key={id} className={`relative bg-white rounded-[14px] overflow-hidden shadow-[0_1px_8px_rgba(43,43,43,0.06)] ${id === heroId ? 'ring-2 ring-[#2B2B2B]' : ''}`}>
+                  <div key={id} className="relative">
                     <button
                       type="button"
                       onClick={() => setWaysFor({ item_id: id, product_name: it.product_name, brand: it.brand ?? null, image_url: it.image_url ?? null, url: it.url ?? null, price_gbp: it.price_gbp ?? null })}
                       className="block w-full text-left"
                       aria-label={`${it.brand} ${it.product_name} — see it in other outfits`}
                     >
-                      <div className="relative aspect-[3/4] bg-white">
-                        {it.image_url && <FallbackImage src={it.image_url} thumbWidth={500} alt={it.product_name} className="absolute inset-0 w-full h-full object-contain" />}
+                      <div className="relative aspect-[3/4] bg-[#EEEFF1] rounded-[14px] overflow-hidden">
+                        <FallbackImage src={it.image_url} thumbWidth={500} alt={it.product_name} onGone={() => setGone((g) => new Set(g).add(id))} className="absolute inset-0 w-full h-full object-cover" />
                       </div>
-                      <div className="px-3 pt-3 pb-4">
-                        <p className="text-[15px] xl:text-[17px] tracking-[0.1em] text-[#6E6B65] uppercase line-clamp-1">{it.brand}</p>
-                        <p className={`${T_SMALL} text-[#2B2B2B] leading-tight line-clamp-2`}>{it.product_name}</p>
-                        {typeof it.price_gbp === 'number' && !it.owned && <p className="text-[15px] xl:text-[17px] text-[#6E6B65] mt-1">£{Math.round(it.price_gbp)}</p>}
-                        <p className="text-[15px] xl:text-[17px] tracking-[0.1em] text-[#6E6B65] mt-2">MORE WAYS TO WEAR IT →</p>
+                      <div className="pt-2.5 pb-2">
+                        <p className="text-[15px] xl:text-[17px] font-medium text-[#5B5F66] line-clamp-1">{it.brand}</p>
+                        <p className={`${T_SMALL} text-[#0B0C0E] leading-tight line-clamp-2`}>{it.product_name}</p>
+                        {typeof it.price_gbp === 'number' && !it.owned && <p className="text-[15px] xl:text-[17px] text-[#5B5F66] mt-1">£{Math.round(it.price_gbp)}</p>}
+                        <p className="text-[15px] xl:text-[17px] text-[#3A3D42] underline underline-offset-4 mt-2">More ways to wear it</p>
                       </div>
                     </button>
                     {!it.owned && <SavePieceHeart itemId={id} className="absolute top-2 right-2" />}

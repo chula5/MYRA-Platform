@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import FallbackImage from '@/components/FallbackImage'
 import type { ScreenshotSaveResult } from '@/lib/screenshot-save'
+import { CloseIcon } from '@/components/me/AppIcons'
 
 /** Fired on window after a save, with the result's item — the shelf and FOR YOU refresh on it. */
 export const PIECE_SAVED_EVENT = 'myra:piece-saved'
@@ -77,13 +78,13 @@ export default function SaveScreenshot({
     return () => window.removeEventListener('keydown', key)
   }, [openSheet, busy])
 
-  const label = children ?? 'SAVE A SCREENSHOT'
+  const label = children ?? 'Save a screenshot'
   const button = variant === 'quiet' ? (
-    <button type="button" onClick={() => fileRef.current?.click()} className={`${T_SMALL} tracking-[0.08em] text-[#2B2B2B] underline underline-offset-4 ${className}`}>
+    <button type="button" onClick={() => fileRef.current?.click()} className={`${T_SMALL} text-[#0B0C0E] underline underline-offset-4 ${className}`}>
       {label}
     </button>
   ) : (
-    <button type="button" onClick={() => fileRef.current?.click()} className={`myra-silver-button !w-auto !inline-flex items-center gap-3 px-7 !py-3.5 text-[15px] sm:text-[19px] xl:text-[22px] tracking-[0.08em] uppercase ${className}`}>
+    <button type="button" onClick={() => fileRef.current?.click()} className={`myra-silver-button !w-auto !inline-flex items-center gap-3 px-7 !py-3.5 text-[16px] sm:text-[19px] xl:text-[22px] font-medium normal-case tracking-normal ${className}`}>
       <CameraIcon />
       <span>{label}</span>
     </button>
@@ -100,19 +101,19 @@ export default function SaveScreenshot({
               className="w-full sm:max-w-[760px] bg-white rounded-t-[28px] sm:rounded-[28px] shadow-[0_30px_60px_-30px_rgba(43,43,43,0.55)] px-6 sm:px-10 pt-7 pb-[calc(28px+env(safe-area-inset-bottom))] sm:pb-9 space-y-6">
               <div className="flex items-start justify-between gap-5">
                 <div>
-                  <h2 className="text-[clamp(26px,2vw,42px)] leading-none text-[#1a1a1a]">{busy ? 'MYRA is reading it' : result?.saved ? 'Kept' : 'Not kept'}</h2>
-                  <p className={`${T_SMALL} myra-guide-text normal-case text-[#6E6B65] mt-2`}>
+                  <h2 className="text-[clamp(26px,2vw,42px)] leading-none text-[#0B0C0E]">{busy ? 'MYRA is reading it' : result?.saved ? 'Kept' : 'Not kept'}</h2>
+                  <p className={`${T_SMALL} myra-guide-text normal-case text-[#5B5F66] mt-2`}>
                     {busy ? 'Finding the piece, the label and the words a shop would use for it…'
                       : result?.saved ? (result.pinned ? 'MYRA found the real page for it, so its stock and price are watched too.' : 'MYRA kept your picture as the piece and will show you more like it.')
                       : result?.error ?? ''}
                   </p>
                 </div>
                 <button type="button" onClick={() => !busy && setOpenSheet(false)} aria-label="Close" disabled={busy}
-                  className="shrink-0 w-[48px] h-[48px] rounded-full bg-[#F4F4F2] text-[24px] text-[#2B2B2B] hover:bg-[#E9E9E6] disabled:opacity-40">×</button>
+                  className="shrink-0 w-[48px] h-[48px] rounded-full bg-[#EEEFF1] text-[#0B0C0E] hover:bg-[#E4E2DD] disabled:opacity-40 flex items-center justify-center"><CloseIcon className="w-6 h-6" /></button>
               </div>
 
               <div className="flex items-start gap-5">
-                <div className="w-[clamp(120px,24vw,200px)] aspect-[3/4] rounded-[18px] overflow-hidden bg-[#F3F2F0] relative shrink-0">
+                <div className="w-[clamp(120px,24vw,200px)] aspect-[3/4] rounded-[18px] overflow-hidden bg-[#E4E2DD] relative shrink-0">
                   {(result?.item?.image_url || picture) && (
                     <FallbackImage src={result?.item?.image_url || picture!} thumbWidth={600} alt="" className={`absolute inset-0 w-full h-full object-cover ${busy ? 'animate-pulse' : ''}`} />
                   )}
@@ -120,13 +121,13 @@ export default function SaveScreenshot({
                 <div className="min-w-0 flex-1 space-y-2">
                   {result?.saved && result.item && (
                     <>
-                      <p className={`${T} text-[#1a1a1a] leading-tight`}>{result.item.product_name}</p>
-                      <p className={`${T_SMALL} text-[#6E6B65]`}>{[result.item.brand, result.item.price_gbp ? `£${Math.round(result.item.price_gbp)}` : null].filter(Boolean).join(' · ')}</p>
+                      <p className={`${T} text-[#0B0C0E] leading-tight`}>{result.item.product_name}</p>
+                      <p className={`${T_SMALL} text-[#5B5F66]`}>{[result.item.brand, result.item.price_gbp ? `£${Math.round(result.item.price_gbp)}` : null].filter(Boolean).join(' · ')}</p>
                       {result.read && <p className={`${T_SMALL} text-[#7C838B] normal-case`}>MYRA read: {result.read}</p>}
                     </>
                   )}
                   {busy && <p className={`${T_SMALL} text-[#7C838B]`}>A few seconds.</p>}
-                  {!busy && result?.error && <p className={`${T_SMALL} text-[#9B3A3A]`}>Try a screenshot that shows the piece and its name clearly.</p>}
+                  {!busy && result?.error && <p className={`${T_SMALL} text-[#B83A3A]`}>Try a screenshot that shows the piece and its name clearly.</p>}
                 </div>
               </div>
 
@@ -134,13 +135,13 @@ export default function SaveScreenshot({
                 <div className="flex flex-wrap gap-3">
                   {result?.saved && result.item && (
                     <Link href={`/me/dressing-room?tab=saved&piece=${result.item.item_id}`} onClick={() => setOpenSheet(false)}
-                      className="inline-block text-[15px] sm:text-[19px] tracking-[0.06em] rounded-full bg-[#2B2B2B] text-white px-7 py-3">
-                      SEE IT STYLED
+                      className="inline-block text-[16px] sm:text-[19px] font-medium rounded-full bg-[#0B0C0E] text-white px-7 py-3">
+                      See it styled
                     </Link>
                   )}
                   <button type="button" onClick={() => fileRef.current?.click()}
-                    className="inline-block text-[15px] sm:text-[19px] tracking-[0.06em] rounded-full border border-[#2B2B2B] text-[#2B2B2B] px-7 py-3">
-                    {result?.saved ? 'SAVE ANOTHER' : 'TRY ANOTHER'}
+                    className="inline-block text-[16px] sm:text-[19px] font-medium rounded-full border border-[#0B0C0E] text-[#0B0C0E] px-7 py-3">
+                    {result?.saved ? 'Save another' : 'Try another'}
                   </button>
                 </div>
               )}

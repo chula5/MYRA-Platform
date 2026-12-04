@@ -12,14 +12,14 @@ export default function HerViewBar({ name }: { name: string }) {
   useEffect(() => { setFramed(window.top !== window.self) }, [])
   if (framed) return null
   return (
-    <div className="sticky top-0 z-[60] flex items-center justify-between gap-4 bg-[#2B2B2B] px-6 py-2.5 text-white">
-      <p className="text-[15px] tracking-[0.1em]">TESTING AS {name.toUpperCase()} — NOTHING IS SENT TO HER OR SAVED</p>
+    <div className="sticky top-0 z-[60] flex items-center justify-between gap-4 bg-[#0B0C0E] px-6 py-2.5 text-white">
+      <p className="text-[15px]">Testing as {name} — nothing is sent to her or saved</p>
       <button
         type="button"
         onClick={async () => { await setHerView(null); window.location.href = '/admin/private-stylist' }}
-        className="shrink-0 border border-white/60 px-3 py-1.5 text-[13px] tracking-[0.14em]"
+        className="shrink-0 rounded-full border border-white/60 px-4 py-1.5 text-[15px] font-medium"
       >
-        STOP
+        Stop
       </button>
     </div>
   )

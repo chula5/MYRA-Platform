@@ -17,7 +17,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createPortal } from 'react-dom'
 import ClientWardrobe from './ClientWardrobe'
-import { myRequests, reactToLook, requestLooks, savedWhileBrowsing, searchStudioLooks, type ClientView, type ClientLook, type ClientLookItem, type BrowsedPiece, type ClientInspiration } from './actions'
+import { moreLooks, myRequests, reactToLook, requestLooks, savedWhileBrowsing, searchStudioLooks, type ClientView, type ClientLook, type ClientLookItem, type BrowsedPiece, type ClientInspiration } from './actions'
 import ComposedLookCard from '@/components/me/ComposedLookCard'
 import type { StudioLook } from '@/lib/studio-looks'
 import { CLIENT_OCCASIONS, askKindForEvent, whereFor, ASK_KINDS, askKindFromWords, askWhenFor, askClimateFromWords, askFollowUp } from '@/lib/client-occasions'
@@ -105,6 +105,12 @@ const SHELVES: Record<ShelfKey, { label: string; note: (n: number) => string }> 
 /** Where a link put her: one look open, or one shelf (an email's, narrowed to one piece). */
 export interface LooksLanding { look?: string; emailed?: string; piece?: string; shelf?: ShelfKey; saved?: boolean }
 
+/** A raw <img> that fails takes its whole tile (the nearest button, else itself) with it — never a blank box. */
+const hideTile = (e: React.SyntheticEvent<HTMLImageElement>) => {
+  const img = e.currentTarget
+  const tile = (img.closest('[data-tile], button') as HTMLElement | null) ?? img
+  tile.style.display = 'none'
+}
 const ACTION = 'pointer-events-auto rounded-full bg-white/85 backdrop-blur text-[#0B0C0E] text-[14px] sm:text-[16px] font-semibold px-3.5 py-2 shadow-[0_4px_14px_-6px_rgba(0,0,0,0.35)] hover:bg-white'
 
 export default function MyLooksClient({ view, readOnly = false, initialQuery = '', landing }: { view: ClientView; readOnly?: boolean; initialQuery?: string; landing?: LooksLanding }) {
@@ -265,6 +271,13 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
   // the grid of the items"). A look whose shoot has not landed waits out of
   // sight; its pieces still count for the learning through allLooks.
   const browsable = useMemo(() => allLooks.filter((l) => l.response !== 'no' && !!l.image_url), [allLooks])
+  // …except her own asks, which show the moment they are styled (Chloe,
+  // 2026-12-04: "it should load instantly"). Until the shoot lands the look
+  // opens on a calm frame with its pieces beneath; the photo replaces it.
+  const deckable = useMemo(
+    () => [...browsable, ...allLooks.filter((l) => l.source === 'asked' && !l.image_url && l.response !== 'no')],
+    [allLooks, browsable],
+  )
   // Her asks that came back but are still on the model: the occasion row shows
   // them as Styling… until their pictures land (re-read every 30s meanwhile).
   const shootingAsks = useMemo(() => {
@@ -293,30 +306,58 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
     const score = (l: ClientLook) =>
       (yes.length ? Math.max(...yes.map((k) => lookSimilarity(k, l))) : 0)
       - (no.length ? 0.6 * Math.max(...no.map((k) => lookSimilarity(k, l))) : 0)
-    const fresh = browsable.filter((l) => !l.response)
+    const fresh = deckable.filter((l) => !l.response)
       .map((l, i) => ({ l, s: score(l) - i * 0.002 }))
       .sort((a, b) => b.s - a.s)
       .map((x) => x.l)
-    return [...fresh, ...browsable.filter((l) => l.response)]
-  }, [allLooks, browsable])
+    return [...fresh, ...deckable.filter((l) => l.response)]
+  }, [allLooks, deckable])
   useEffect(() => {
     if (!openLook) { setDeckIds(null); return }
     setDeckIds((ids) => ids ?? ranked.map((l) => l.look_id))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openLook])
   const deck = useMemo(() => {
-    const byId = new Map(browsable.map((l) => [l.look_id, l]))
+    const byId = new Map(deckable.map((l) => [l.look_id, l]))
     return (deckIds ?? ranked.map((l) => l.look_id))
       .map((id) => byId.get(id))
       .filter((l): l is ClientLook => !!l && (!answers[l.look_id] || l.look_id === openLook?.look_id))
-  }, [deckIds, ranked, browsable, answers, openLook?.look_id])
+  }, [deckIds, ranked, deckable, answers, openLook?.look_id])
 
   const occasions = useMemo(() => {
     const m = new Map<string, ClientLook[]>()
     // Emailed looks live in RECOMMENDED, not as an occasion of their own.
-    for (const l of browsable) if (l.source !== "emailed") m.set(l.occasion_label, [...(m.get(l.occasion_label) ?? []), l])
+    for (const l of deckable) if (l.source !== "emailed") m.set(l.occasion_label, [...(m.get(l.occasion_label) ?? []), l])
     return Array.from(m.entries())
-  }, [browsable])
+  }, [deckable])
+
+  // FIVE MORE for an occasion: asked from its last look; the new looks join
+  // the deck she is swiping as soon as they are styled (re-read every 8s).
+  const [more, setMore] = useState<{ label: string; had: Set<string>; until: number } | null>(null)
+  const [moreNote, setMoreNote] = useState<string | null>(null)
+  async function askMore(look: ClientLook) {
+    if (more) return
+    const had = new Set(deckable.filter((l) => l.occasion_label === look.occasion_label).map((l) => l.look_id))
+    setMore({ label: look.occasion_label, had, until: Date.now() + 4 * 60_000 })
+    const r = await moreLooks(look.look_id).catch(() => ({ error: 'failed' }))
+    if (r.error) { setMore(null); setMoreNote('That did not work. Try again.') }
+  }
+  useEffect(() => {
+    if (!more) return
+    const id = setInterval(() => {
+      if (Date.now() > more.until) { setMore(null); setMoreNote('No more just now — try again later.'); return }
+      router.refresh()
+    }, 8_000)
+    return () => clearInterval(id)
+  }, [more, router])
+  useEffect(() => {
+    if (!more) return
+    const fresh = deckable.filter((l) => l.occasion_label === more.label && !more.had.has(l.look_id)).map((l) => l.look_id)
+    if (!fresh.length) return
+    setDeckIds((ids) => [...(ids ?? []), ...fresh.filter((id) => !(ids ?? []).includes(id))])
+    setMore(null)
+  }, [deckable, more])
+  useEffect(() => { if (!moreNote) return; const t = setTimeout(() => setMoreNote(null), 3200); return () => clearTimeout(t) }, [moreNote])
 
   const searched = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -483,6 +524,9 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                       const note = picked.length > 1 ? `${labels.join(' · ')}${words.trim() ? ` — ${words.trim()}` : ''}` : words
                       return reactToLook(openLook.look_id, v, picked[0] ?? null, note)
                     },
+                    // The last look of one of her asks: five more for the same occasion.
+                    more: !readOnly && openLook.source === 'asked' && idx === deck.length - 1
+                      ? { busy: !!more, onMore: () => void askMore(openLook), note: moreNote } : undefined,
                     // Kept: the look leaves her deck and the next one comes up (or the room, after her last).
                     onAnswered: (v) => {
                       const next = deck[idx + 1] ?? deck[idx - 1] ?? null
@@ -522,8 +566,8 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
       <ClientWardrobe readOnly={readOnly} loved={loved} onOpenLook={(l) => { setRelated(null); setQuery(''); setOccasion(l.occasion_label) }} />
 
       {notice && (
-        <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] z-[130] rounded-full bg-[#141414] text-[#F7F6F3] px-6 py-3.5 text-[15px] md:text-[19px] tracking-[0.12em] shadow-[0_10px_26px_rgba(0,0,0,0.26)]">
-          {notice.toUpperCase()}
+        <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] z-[130] rounded-full bg-[#141414] text-[#F7F6F3] px-6 py-3.5 text-[15px] md:text-[19px] shadow-[0_10px_26px_rgba(0,0,0,0.26)]">
+          {notice}
         </div>
       )}
       <div className="w-full px-6 sm:px-10 pb-16 flex flex-col">
@@ -614,9 +658,8 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                   </div>
                 ))}
                 {occasions.map(([label, looks]) => {
-                  // The occasion through her first look that has a shoot; else its lead piece.
-                  const cover = looks.find((l) => l.image_url)?.image_url ?? null
-                  const piece = cover ? null : looks.flatMap((l) => l.items).find((i) => i.image_url)?.image_url ?? null
+                  // The occasion through her first look that has a shoot; else a plain grey tile with its name.
+                  const cover = looks.find((l) => l.image_url)?.image_url ?? looks[0]?.items.find((i) => i.image_url)?.image_url ?? null
                   return (
                   <button
                     key={label}
@@ -629,25 +672,22 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                       setDeckIds(ids.length ? ids : looks.map((l) => l.look_id))
                       noteViewed(first.look_id); setOpenItem(null); setOpenMode(null); setOpenLook(first)
                     }}
-                    className="group app-photo relative shrink-0 w-[150px] sm:w-[230px] aspect-[3/4.1]"
+                    className="group app-photo relative shrink-0 w-[150px] sm:w-[230px] aspect-[3/4.1] !bg-[#DADBDE]"
                   >
-                    {cover ? (
+                    {cover && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={cover} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
-                    ) : piece ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={piece} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-contain p-5 bg-white" />
-                    ) : null}
-                    <span className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/55 to-transparent" aria-hidden />
-                    {(pendingAsks.some((a) => sameOccasion(label, a.occasion_label)) || shootingAsks.includes(label)) && (
+                      <img src={cover} alt="" loading="lazy" onError={hideTile} className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+                    )}
+                    {cover && <span className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/55 to-transparent" aria-hidden />}
+                    {pendingAsks.some((a) => sameOccasion(label, a.occasion_label)) && !looks.length && (
                       // More on the way for this occasion: a light grey veil over it, styling.
                       <span className="absolute inset-0 bg-[rgba(225,226,230,0.72)] flex items-center justify-center" aria-busy="true">
                         <span className="text-[15px] font-semibold text-[#3A3D42] animate-pulse">Styling…</span>
                       </span>
                     )}
-                    <span className="absolute left-3.5 right-3 bottom-3 text-left text-white text-[17px] sm:text-[21px] font-bold tracking-[-0.01em] leading-[1.15]">
+                    <span className={`absolute left-3.5 right-3 bottom-3 text-left ${cover ? 'text-white' : 'text-[#0B0C0E]'} text-[17px] sm:text-[21px] font-bold tracking-[-0.01em] leading-[1.15]`}>
                       {label}
-                      <span className="block text-[14px] font-medium text-white/80 mt-0.5">{looks.length} look{looks.length === 1 ? '' : 's'}</span>
+                      <span className={`block text-[14px] font-medium mt-0.5 ${cover ? 'text-white/80' : 'text-[#5B5F66]'}`}>{looks.length} look{looks.length === 1 ? '' : 's'}</span>
                     </span>
                   </button>
                   )
@@ -715,8 +755,8 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
         {/* What the studio has made with what she asked for: reachable from a search, not only the feed. */}
         {!related && searched && studioHits.length > 0 && (
           <section className="mt-12">
-            <p className="myra-section-label">FROM THE STUDIO</p>
-            <p className="myra-section-note mt-3">{`${studioHits.length} OUTFIT${studioHits.length === 1 ? '' : 'S'} WITH “${query.toUpperCase()}”`}</p>
+            <h2 className="app-h2">From the studio</h2>
+            <p className="app-sub mt-2">{`${studioHits.length} outfit${studioHits.length === 1 ? '' : 's'} with “${query.trim()}”`}</p>
             <div className={`${LOOK_GRID} mt-6`}>
               {studioHits.map((l) => <ComposedLookCard key={l.outfit_id} look={l} testMemberId={readOnly ? view.memberId ?? undefined : undefined} />)}
             </div>
@@ -742,7 +782,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
               return pic?.image_url ? (
                 <div className="flex justify-center mb-8">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={pic.image_url} alt={pic.title} className="w-[160px] md:w-[220px] aspect-[3/4] object-cover rounded-[14px] bg-[#E4E2DD]" />
+                  <img src={pic.image_url} alt={pic.title} onError={(e) => { e.currentTarget.style.display = 'none' }} className="w-[160px] md:w-[220px] aspect-[3/4] object-cover rounded-[14px] bg-[#E4E2DD]" />
                 </div>
               ) : null
             })()}
@@ -774,7 +814,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
               <section className="mb-16">
                 <button type="button" onClick={() => openIn(recommended[0], recommended)} className="group app-photo relative block w-full aspect-[4/5] sm:aspect-[16/10] lg:aspect-[16/8] mb-10">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={recommended[0].image_url as string} alt="" className="absolute inset-0 w-full h-full object-cover object-[center_20%] transition-transform duration-700 group-hover:scale-[1.02]" />
+                  <img src={recommended[0].image_url as string} alt="" loading="eager" onError={hideTile} className="absolute inset-0 w-full h-full object-cover object-[center_20%] transition-transform duration-700 group-hover:scale-[1.02]" />
                   <span className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/50 to-transparent" aria-hidden />
                   <span className="absolute left-5 bottom-5 text-left text-white">
                     <span className="block text-[15px] font-medium text-white/85">For you today</span>
@@ -814,7 +854,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                     >
                       {l.image_url && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={l.image_url} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+                        <img src={l.image_url} alt="" loading="lazy" onError={hideTile} className="absolute inset-0 w-full h-full object-cover" />
                       )}
                     </button>
                   ))}
@@ -957,30 +997,55 @@ function PhotoFeed({ looks, onOpen }: { looks: ClientLook[]; onOpen: (l: ClientL
   }, [shown, looks.length])
   const [gone, setGone] = useState<Set<string>>(new Set())
   const list = looks.filter((l) => l.image_url && !gone.has(l.look_id)).slice(0, shown)
+  // Real columns, filled in a fixed order (look i → column i % n), not CSS
+  // `columns`: Safari misaligned the column tops and tiles hopped columns as
+  // more loaded.
+  const n = useFeedColumns()
+  const cols: { l: ClientLook; i: number }[][] = Array.from({ length: n }, () => [])
+  list.forEach((l, i) => cols[i % n].push({ l, i }))
   return (
     <>
-      <div className="columns-2 sm:columns-3 lg:columns-4 gap-[6px] sm:gap-3">
-        {list.map((l, i) => (
-          <button
-            key={l.look_id}
-            type="button"
-            onClick={() => onOpen(l)}
-            className={`group app-photo relative block w-full mb-[6px] sm:mb-3 break-inside-avoid ${i % 3 === 1 ? "aspect-[3/4]" : "aspect-[3/4.5]"}`}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={l.image_url as string}
-              alt=""
-              loading="lazy"
-              onError={() => setGone((g) => new Set(g).add(l.look_id))}
-              className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
-            />
-          </button>
+      <div className="flex items-start gap-[6px] sm:gap-3">
+        {cols.map((col, c) => (
+          <div key={c} className="flex-1 min-w-0 flex flex-col gap-[6px] sm:gap-3">
+            {col.map(({ l, i }) => (
+              <button
+                key={l.look_id}
+                type="button"
+                onClick={() => onOpen(l)}
+                className={`group app-photo isolate relative block w-full ${i % 3 === 1 ? "aspect-[3/4]" : "aspect-[3/4.5]"}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={l.image_url as string}
+                  alt=""
+                  loading="lazy"
+                  onError={() => setGone((g) => new Set(g).add(l.look_id))}
+                  className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                />
+              </button>
+            ))}
+          </div>
         ))}
       </div>
       <div ref={endRef} aria-hidden />
     </>
   )
+}
+
+/** How many feed columns fit: 2 on a phone, 3 from sm (640px), 4 from lg (1024px). */
+function useFeedColumns(): number {
+  const [n, setN] = useState(2)
+  useEffect(() => {
+    const sm = window.matchMedia('(min-width: 640px)')
+    const lg = window.matchMedia('(min-width: 1024px)')
+    const read = () => setN(lg.matches ? 4 : sm.matches ? 3 : 2)
+    read()
+    sm.addEventListener?.('change', read)
+    lg.addEventListener?.('change', read)
+    return () => { sm.removeEventListener?.('change', read); lg.removeEventListener?.('change', read) }
+  }, [])
+  return n
 }
 
 /** EMAILED TO YOU, its own page: one swipeable row per note, newest first. */
@@ -1007,10 +1072,10 @@ function EmailedEditions({ looks, onBack, onOpen }: { looks: ClientLook[]; onBac
         <div key={ed[0].delivery_id} className="mb-10">
           <p className="app-sub mb-3">{when(ed[0].published_at)} · {ed.length} look{ed.length === 1 ? "" : "s"}</p>
           <div className="app-row -mx-6 px-6 sm:-mx-10 sm:px-10 pb-2" data-lenis-prevent>
-            {ed.map((l) => (
-              <button key={l.look_id} type="button" onClick={() => onOpen(l, ed)} className="group app-photo relative shrink-0 w-[62vw] max-w-[300px] aspect-[3/4.3]">
+            {ed.map((l, i) => (
+              <button key={l.look_id} type="button" onClick={() => onOpen(l, ed)} className="group app-photo isolate relative shrink-0 w-[62vw] max-w-[300px] aspect-[3/4.3]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={l.image_url as string} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]" />
+                <img src={l.image_url as string} alt="" loading={i < 3 ? "eager" : "lazy"} onError={hideTile} className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]" />
               </button>
             ))}
           </div>
@@ -1051,8 +1116,10 @@ function LookCard({
 
   // The picture is MYRA's shoot of the whole outfit (Chloe, 2026-10-20: not a
   // close-up of one earring). The pieces live in a small strip underneath,
-  // swiped along, each popping out on a tap. Until the shoot lands the frame
-  // lays the pieces out together, so it is still the outfit, not one piece.
+  // swiped along, each popping out on a tap. Until the shoot lands the card
+  // is not shown at all (2026-12-04: never a grid of pieces standing in).
+  const [deadPieces, setDeadPieces] = useState<Set<number>>(new Set())
+  const [photoGone, setPhotoGone] = useState(false)
   const pieces = look.items.filter((i) => i.image_url)
 
   async function send(v: 'yes' | 'no') {
@@ -1068,6 +1135,9 @@ function LookCard({
 
   const total_gbp = look.items.reduce((n, i) => n + (i.owned ? 0 : (i.price_gbp ?? 0)), 0)
 
+  // Outfits show only as their model photo: no shoot (or a dead one) and the card steps aside.
+  if (!look.image_url || photoGone) return null
+
   return (
     <article className="relative flex flex-col app-card overflow-hidden">
       <div
@@ -1075,26 +1145,14 @@ function LookCard({
         className="group relative aspect-[3/4] w-full overflow-hidden rounded-[14px] cursor-pointer"
         onClick={() => { if (sourcePanelOpen) return; onEnter?.() }}
       >
-        {look.image_url ? (
-          <FallbackImage
-            src={look.image_url}
-            thumbWidth={900}
-            alt={look.occasion_label}
-            loading="eager"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-        ) : pieces.length ? (
-          // No shoot yet: the whole outfit, pieces laid side by side on stone.
-          <div className={`absolute inset-0 grid ${pieces.length > 4 ? 'grid-cols-3' : 'grid-cols-2'} auto-rows-fr gap-[4px] p-[4px] pb-[120px] bg-[#E4E2DD]`}>
-            {pieces.slice(0, 6).map((it, i) => (
-              <div key={i} className="relative bg-white overflow-hidden rounded-[8px]">
-                <FallbackImage src={it.image_url as string} thumbWidth={360} alt={it.product_name} className="absolute inset-0 w-full h-full object-contain p-2" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="absolute inset-0 bg-[#EDEDED]" />
-        )}
+        <FallbackImage
+          src={look.image_url}
+          thumbWidth={900}
+          alt={look.occasion_label}
+          loading="eager"
+          onGone={() => setPhotoGone(true)}
+          className="absolute inset-0 w-full h-full object-cover object-top"
+        />
 
         {/* Style Item hotspots — see-through circles on the shoot itself. They
             show in the mirror too: they only ever navigate within her looks,
@@ -1152,17 +1210,17 @@ function LookCard({
               aria-label={pieces[peek].product_name}
               className="absolute left-3 bottom-[calc(100%-4px)] z-50 w-[min(62%,260px)] rounded-[16px] bg-white shadow-[0_14px_34px_rgba(0,0,0,0.22)] overflow-hidden"
             >
-              <div className="relative aspect-[3/4] bg-white">
+              <div className="relative aspect-[3/4] bg-[#DADBDE]">
                 <button type="button" aria-label={`See ${pieces[peek].product_name} in MYRA`} disabled={!pieces[peek].item_id || !onEnterPiece}
                   onClick={() => { const id = pieces[peek].item_id; if (id && onEnterPiece) { setPeek(null); onEnterPiece(id) } }}
                   className="absolute inset-0">
-                  <FallbackImage src={pieces[peek].image_url as string} thumbWidth={520} alt={pieces[peek].product_name} className="absolute inset-0 w-full h-full object-contain p-3" />
+                  <FallbackImage src={pieces[peek].image_url as string} thumbWidth={520} alt={pieces[peek].product_name} onGone={() => { setDeadPieces((d) => new Set(d).add(peek)); setPeek(null) }} className="absolute inset-0 w-full h-full object-cover" />
                 </button>
                 {!readOnly && !pieces[peek].owned && pieces[peek].item_id && (
                   <button type="button" onClick={() => onToggleItem(pieces[peek].item_id as string)}
                     aria-label={savedItems.has(pieces[peek].item_id as string) ? 'Remove from saved' : 'Save this piece'}
                     className="absolute top-2 left-2 w-9 h-9 rounded-full bg-white/90 shadow-[0_2px_8px_rgba(0,0,0,0.15)] flex items-center justify-center">
-                    <span className={`text-[20px] leading-none ${savedItems.has(pieces[peek].item_id as string) ? 'text-[#C8302A]' : 'text-[#2B2B2B]'}`}>
+                    <span className={`text-[20px] leading-none ${savedItems.has(pieces[peek].item_id as string) ? 'text-[#B83A3A]' : 'text-[#0B0C0E]'}`}>
                       {savedItems.has(pieces[peek].item_id as string) ? '♥' : '♡'}
                     </span>
                   </button>
@@ -1171,31 +1229,31 @@ function LookCard({
                   className="absolute top-2 right-2 w-9 h-9 rounded-full bg-[#141414]/80 text-white text-[20px] leading-none">×</button>
               </div>
               <div className="px-4 py-3">
-                {pieces[peek].brand && <p className="text-[13px] tracking-[0.14em] text-[#7C838B]">{pieces[peek].brand.toUpperCase()}</p>}
-                <p className="text-[16px] text-[#2B2B2B] leading-snug">{pieces[peek].product_name}</p>
-                <p className="text-[15px] text-[#55534E] mt-1">
+                {pieces[peek].brand && <p className="text-[15px] font-medium text-[#5B5F66]">{pieces[peek].brand}</p>}
+                <p className="text-[16px] text-[#0B0C0E] leading-snug">{pieces[peek].product_name}</p>
+                <p className="text-[15px] text-[#3A3D42] mt-1">
                   {pieces[peek].owned ? 'Yours' : pieces[peek].price_gbp != null ? `£${Math.round(pieces[peek].price_gbp as number)}` : ''}
                   {!pieces[peek].owned && pieces[peek].url && (
-                    <a href={pieces[peek].url as string} target="_blank" rel="noreferrer" className="ml-3 underline underline-offset-4">SHOP</a>
+                    <a href={pieces[peek].url as string} target="_blank" rel="noreferrer" className="ml-3 underline underline-offset-4">Shop</a>
                   )}
                 </p>
                 {pieces[peek].item_id && onEnterPiece && (
                   <button type="button" onClick={() => { const id = pieces[peek].item_id as string; setPeek(null); onEnterPiece(id) }}
-                    className="mt-2 text-[14px] tracking-[0.12em] text-[#2B2B2B] underline underline-offset-4">SEE IN MYRA</button>
+                    className="mt-2 text-[15px] font-medium text-[#0B0C0E] underline underline-offset-4">See in MYRA</button>
                 )}
               </div>
             </div>
           )}
           <div data-lenis-prevent className="flex gap-[6px] overflow-x-auto snap-x snap-mandatory pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {pieces.map((it, i) => (
+            {pieces.map((it, i) => deadPieces.has(i) ? null : (
               <button
                 key={`${it.item_id ?? it.product_name}-${i}`}
                 type="button"
                 aria-label={`${it.brand} ${it.product_name}`}
                 onClick={() => setPeek(peek === i ? null : i)}
-                className={`relative shrink-0 snap-start w-[58px] h-[77px] rounded-[10px] bg-white overflow-hidden border ${peek === i ? 'border-[#2B2B2B]' : 'border-transparent'}`}
+                className={`relative shrink-0 snap-start w-[58px] h-[77px] rounded-[10px] bg-[#DADBDE] overflow-hidden transition-opacity ${peek === i || peek == null ? '' : 'opacity-60'}`}
               >
-                <FallbackImage src={it.image_url as string} thumbWidth={160} alt="" className="absolute inset-0 w-full h-full object-contain p-1" />
+                <FallbackImage src={it.image_url as string} thumbWidth={160} alt="" onGone={() => setDeadPieces((d) => new Set(d).add(i))} className="absolute inset-0 w-full h-full object-cover" />
               </button>
             ))}
           </div>
@@ -1221,7 +1279,7 @@ function LookCard({
               : 'She has not answered yet'}
           </p>
         ) : saved || (look.response && !verdict) ? (
-          <p className="text-[20px] text-[#3D6B45]">
+          <p className="text-[20px] text-[#0B0C0E]">
             {(saved ? verdict : look.response) === 'yes' ? 'Loved — noted.' : 'Noted, thank you.'}
           </p>
         ) : (
@@ -1244,7 +1302,7 @@ function LookCard({
             </div>
             {verdict === 'no' && (
               <div className="mt-4 space-y-3">
-                <p className="text-[18px] text-[#6E6B65]">Why not? Pick as many as apply.</p>
+                <p className="text-[18px] text-[#5B5F66]">Why not? Pick as many as apply.</p>
                 <div className="flex flex-wrap gap-2">
                   {REASONS.map((r) => (
                     <button
@@ -1252,7 +1310,7 @@ function LookCard({
                       type="button"
                       aria-pressed={reasons.includes(r.id)}
                       onClick={() => setReasons((rs) => rs.includes(r.id) ? rs.filter((x) => x !== r.id) : [...rs, r.id])}
-                      className={`text-[18px] px-3.5 py-2 border rounded-full transition-colors ${reasons.includes(r.id) ? 'bg-[#2B2B2B] border-[#2B2B2B] text-white' : 'border-[#C3BFB8] text-[#6E6B65]'}`}
+                      className={`text-[18px] px-3.5 py-2 border rounded-full transition-colors ${reasons.includes(r.id) ? 'bg-[#0B0C0E] border-[#0B0C0E] text-white' : 'border-[#C3BFB8] text-[#5B5F66]'}`}
                     >
                       {r.label}
                     </button>
@@ -1263,12 +1321,12 @@ function LookCard({
                   onChange={(e) => setWords(e.target.value)}
                   rows={2}
                   placeholder="In your own words — the most useful part"
-                  className="w-full text-[20px] bg-transparent border border-[#C3BFB8] px-3 py-2.5 focus:outline-none focus:border-[#2B2B2B] rounded-full"
+                  className="w-full text-[20px] bg-transparent border border-[#C3BFB8] px-3 py-2.5 focus:outline-none focus:border-[#0B0C0E] rounded-full"
                 />
                 <button
                   onClick={() => send('no')}
                   disabled={saving || !reasons.length}
-                  className="text-[20px] px-5 py-3 bg-[#2B2B2B] text-white disabled:opacity-40 rounded-full"
+                  className="text-[20px] px-5 py-3 bg-[#0B0C0E] text-white disabled:opacity-40 rounded-full"
                 >
                   {saving ? 'Sending…' : 'Send'}
                 </button>
@@ -1377,6 +1435,7 @@ function SavedWhileBrowsing({
   // return: one below it crashed the room for anyone with a saved piece
   // (React: rendered more hooks than the render before).
   const [asked, setAsked] = useState<string | null>(null)
+  const [deadIds, setDeadIds] = useState<Set<string>>(new Set())
 
   useEffect(() => { savedWhileBrowsing().then(setPieces).catch(() => setPieces([])) }, [])
   useEffect(() => () => { if (dwell.current) clearTimeout(dwell.current) }, [])
@@ -1400,7 +1459,7 @@ function SavedWhileBrowsing({
     <section className="mb-16">
       <SectionHead label="Kept while browsing" note={`${pieces.length} piece${pieces.length === 1 ? '' : 's'} · rest on one to see it styled`} />
       <div data-lenis-prevent className="flex gap-[6px] overflow-x-auto pb-2">
-        {pieces.map((p) => (
+        {pieces.map((p) => !p.image_url || deadIds.has(p.item_id) ? null : (
           <button
             key={p.item_id}
             onMouseEnter={() => rest(p)}
@@ -1408,11 +1467,11 @@ function SavedWhileBrowsing({
             onClick={() => ask(p)}
             className={`relative flex-none w-[clamp(150px,13vw,230px)] text-left transition-opacity ${open && open !== p.item_id ? 'opacity-60' : ''}`}
           >
-            <div className={`relative aspect-[3/4] bg-white overflow-hidden ${open === p.item_id ? 'ring-2 ring-[#2B2B2B]' : ''}`}>
-              {p.image_url && <FallbackImage src={p.image_url} thumbWidth={400} alt={p.product_name} className="absolute inset-0 w-full h-full object-contain" />}
-              {p.sold && <span className="absolute top-2 left-2 bg-[#2B2B2B] text-white text-[13px] tracking-[0.1em] px-2.5 py-1 rounded-full">SOLD</span>}
+            <div className="relative aspect-[3/4] bg-[#DADBDE] rounded-[14px] overflow-hidden">
+              <FallbackImage src={p.image_url} thumbWidth={400} alt={p.product_name} onGone={() => setDeadIds((d) => new Set(d).add(p.item_id))} className="absolute inset-0 w-full h-full object-cover" />
+              {p.sold && <span className="absolute top-2 left-2 bg-[#0B0C0E] text-white text-[13px] font-medium px-2.5 py-1 rounded-full">Sold</span>}
             </div>
-            <p className="mt-2 text-[17px] text-[#2B2B2B] leading-[1.25] line-clamp-2">{p.brand ?? p.product_name}</p>
+            <p className={`mt-2 text-[17px] text-[#0B0C0E] leading-[1.25] line-clamp-2 ${open === p.item_id ? 'font-semibold' : ''}`}>{p.brand ?? p.product_name}</p>
             <p className="text-[15px] text-[#7C838B]">{p.host ?? ''}{p.price_gbp != null ? `${p.host ? ' · ' : ''}£${Math.round(p.price_gbp)}` : ''}</p>
           </button>
         ))}
@@ -1420,11 +1479,11 @@ function SavedWhileBrowsing({
 
       {piece && (
         <div className="mt-6">
-          <p className="myra-section-note mb-4">
+          <h2 className="app-h2 mb-4">
             {wearing.length
-              ? `YOUR LOOKS WEARING THE ${String(piece.brand ?? piece.product_name ?? 'piece').toUpperCase()}`
-              : `WHAT TO WEAR WITH THE ${String(piece.brand ?? piece.product_name ?? 'piece').toUpperCase()}`}
-          </p>
+              ? `Your looks wearing the ${String(piece.brand ?? piece.product_name ?? 'piece')}`
+              : `What to wear with the ${String(piece.brand ?? piece.product_name ?? 'piece')}`}
+          </h2>
           {wearing.length > 0 ? (
             <div className={LOOK_GRID}>
               {wearing.slice(0, 3).map((l) => <LookCard key={l.look_id} {...cardProps(l)} />)}
@@ -1434,7 +1493,7 @@ function SavedWhileBrowsing({
               inline
               itemId={piece.item_id}
               piece={{ item_id: piece.item_id, product_name: piece.product_name, brand: piece.brand, image_url: piece.image_url }}
-              heading="WHAT TO WEAR WITH IT"
+              heading="What to wear with it"
               autoStart={asked === piece.item_id}
             />
           )}
@@ -1458,11 +1517,11 @@ function StyleItemPrompt({ item, look }: { item: ClientLookItem; look: ClientLoo
           inline
           itemId={item.item_id}
           piece={{ item_id: item.item_id, product_name: item.product_name, brand: item.brand, image_url: item.image_url }}
-          heading="OTHER WAYS TO WEAR IT"
+          heading="Other ways to wear it"
         />
       )}
       {sent ? (
-        <p className="text-center text-[16px] tracking-[0.18em] text-[#7C838B]">IN REVIEW</p>
+        <p className="text-center text-[16px] text-[#7C838B]">In review</p>
       ) : (
       <div className="text-center">
       <button
@@ -1477,7 +1536,7 @@ function StyleItemPrompt({ item, look }: { item: ClientLookItem; look: ClientLoo
           setBusy(false)
           setSent(true)
         }}
-        className="text-[20px] px-6 py-3.5 bg-[#2B2B2B] text-white disabled:opacity-40 rounded-full"
+        className="text-[20px] px-6 py-3.5 bg-[#0B0C0E] text-white disabled:opacity-40 rounded-full"
       >
         {busy ? 'Asking…' : 'Ask your stylist for a look around it'}
       </button>
@@ -1756,9 +1815,9 @@ function AskPanel({
   if (sent) return null
 
   const pill = (on: boolean) =>
-    `text-[clamp(19px,1.1vw,28px)] px-[1.1em] py-[0.55em] rounded-full transition-colors ${on ? 'bg-[#2B2B2B] text-white' : 'bg-[#F4F4F2] text-[#2B2B2B] hover:bg-[#E9E9E6]'}`
+    `text-[clamp(19px,1.1vw,28px)] px-[1.1em] py-[0.55em] rounded-full transition-colors ${on ? 'bg-[#0B0C0E] text-white' : 'bg-[#F4F4F2] text-[#0B0C0E] hover:bg-[#E9E9E6]'}`
   const step = 'text-[clamp(20px,1.2vw,30px)] text-[#1a1a1a]'
-  const optional = <span className="ml-3 text-[clamp(16px,0.9vw,22px)] text-[#A8A8A4]">optional</span>
+  const optional = <span className="ml-3 text-[clamp(16px,0.9vw,22px)] text-[#7C838B]">optional</span>
   const canSend = !!occasion && !!when && !busy
 
   return (
@@ -1773,13 +1832,13 @@ function AskPanel({
               <div>
                 <h2 className="app-h2 !text-[30px] sm:!text-[40px] leading-[1.05]">What are you dressing for?</h2>
                 {testing && (
-                  <p className="mt-3 text-[16px] tracking-[0.1em] text-[#7C838B]">
-                    TEST AS {firstName.toUpperCase()}: NOTHING IS SENT, SAVED OR LEARNED UNTIL YOU KEEP A LOOK
+                  <p className="mt-3 app-sub">
+                    Test as {firstName}: nothing is sent, saved or learned until you keep a look
                   </p>
                 )}
               </div>
               <button type="button" onClick={closeForm} aria-label="Close"
-                className="shrink-0 w-[52px] h-[52px] rounded-full bg-[#F4F4F2] text-[26px] text-[#2B2B2B] hover:bg-[#E9E9E6]">×</button>
+                className="shrink-0 w-[52px] h-[52px] rounded-full bg-[#F4F4F2] text-[26px] text-[#0B0C0E] hover:bg-[#E9E9E6]">×</button>
             </div>
 
             {/* THE SIMPLE ASK (Chloe, 2026-12-02): type it, or tap the occasion. MYRA reads
@@ -1823,7 +1882,7 @@ function AskPanel({
                   ))}
                   {kinds.some((k) => k.more) && (
                     <button type="button" onClick={() => setMoreKinds(!moreKinds)}
-                      className="text-[clamp(17px,1.1vw,24px)] px-[1.1em] py-[0.55em] rounded-full border-2 border-dashed border-[#C9C9C6] text-[#55534E] hover:text-[#2B2B2B]">
+                      className="text-[clamp(17px,1.1vw,24px)] px-[1.1em] py-[0.55em] rounded-full border-2 border-dashed border-[#C9C9C6] text-[#55534E] hover:text-[#0B0C0E]">
                       {moreKinds ? '− Fewer' : '+ More occasions'}
                     </button>
                   )}
@@ -1842,7 +1901,7 @@ function AskPanel({
               {calOpen && (
                 <div className="mt-4 rounded-[20px] bg-[#F7F7F5] px-5 py-5">
                   {!cal ? (
-                    <p className="text-[clamp(18px,1vw,24px)] text-[#6E6B65]">Opening your calendar…</p>
+                    <p className="text-[clamp(18px,1vw,24px)] text-[#5B5F66]">Opening your calendar…</p>
                   ) : cal.error ? (
                     <p className="text-[clamp(18px,1vw,24px)] text-[#7C838B]">{cal.error}</p>
                   ) : !cal.connections.length ? (
@@ -1853,7 +1912,7 @@ function AskPanel({
                   ) : (
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-[clamp(18px,1vw,24px)] text-[#6E6B65]">Coming up: pick one and MYRA fills in the brief.</p>
+                        <p className="text-[clamp(18px,1vw,24px)] text-[#5B5F66]">Coming up: pick one and MYRA fills in the brief.</p>
                         <button type="button" disabled={calBusy} onClick={syncCalendar} className={pill(false).replace('bg-[#F4F4F2]', 'bg-white')}>{calBusy ? 'Syncing…' : 'Sync calendar'}</button>
                       </div>
                       {cal.events.filter((e) => e.status !== 'ignored').length ? (
@@ -1888,8 +1947,8 @@ function AskPanel({
       {preview && (
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={() => setFormOpen(true)} className="myra-silver-button !w-auto px-[1.6em] text-[20px] tracking-[0.08em]">Change the brief</button>
-          <button type="button" onClick={() => void submit()} disabled={busy} className="text-[20px] px-7 py-3.5 rounded-full bg-white text-[#2B2B2B] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]">{busy ? 'Composing…' : 'Run the test again'}</button>
-          <button type="button" onClick={onDone} className="text-[20px] px-7 py-3.5 rounded-full bg-white text-[#2B2B2B] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]">Close</button>
+          <button type="button" onClick={() => void submit()} disabled={busy} className="text-[20px] px-7 py-3.5 rounded-full bg-white text-[#0B0C0E] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]">{busy ? 'Composing…' : 'Run the test again'}</button>
+          <button type="button" onClick={onDone} className="text-[20px] px-7 py-3.5 rounded-full bg-white text-[#0B0C0E] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]">Close</button>
         </div>
       )}
       {!formOpen && error && <p className="text-[20px] text-[#B83A3A]">{error}</p>}
@@ -1897,12 +1956,12 @@ function AskPanel({
       {preview && (
         <div className="space-y-5 pt-2">
           <div>
-            <p className="myra-section-label">WHAT MYRA WOULD MAKE</p>
-            <p className="myra-section-note mt-3">
-              {preview.looks.length} LOOKS · {preview.looks.filter((l) => l.check?.verdict === 'works').length} PASS MYRA&rsquo;S EYE ·{' '}
+            <h2 className="app-h2">What MYRA would make</h2>
+            <p className="app-sub mt-2">
+              {preview.looks.length} looks · {preview.looks.filter((l) => l.check?.verdict === 'works').length} pass MYRA&rsquo;s eye ·{' '}
               {preview.scoreUsable
-                ? 'EACH % IS CLAUDE LOOKING AT THE PHOTOS TOGETHER — COLOURS, PIECES, HER RULES — AND EVERY PIECE CHECKED IN HER SIZE'
-                : 'THE LOOK CHECK DID NOT RUN — % IS FROM HER HISTORY ONLY AND IS NOT YET RELIABLE'}
+                ? 'each % is Claude looking at the photos together — colours, pieces, her rules — and every piece checked in her size'
+                : 'the look check did not run — % is from her history only and is not yet reliable'}
             </p>
             {(preview.hiddenByCheck ?? 0) > 0 && (
               <p className="text-[18px] text-[#7C838B] mt-3">
@@ -1914,7 +1973,7 @@ function AskPanel({
             <div key={i} className="rounded-[14px] overflow-hidden bg-[#EDEBE7]">
               <div className="flex items-center justify-between gap-4 flex-wrap px-5 py-4 border-b border-[#C3BFB8]">
                 <div className="flex items-center gap-4">
-                  <p className="text-[20px] text-[#2B2B2B]">LOOK {i + 1}</p>
+                  <p className="text-[20px] text-[#0B0C0E]">LOOK {i + 1}</p>
                   <button
                     onClick={() => {
                       setKept(false)
@@ -1924,47 +1983,47 @@ function AskPanel({
                         return next
                       })
                     }}
-                    className={`text-[18px] tracking-[0.08em] px-4 py-2 border transition-colors ${accepted.has(i) ? 'bg-[#3D6B45] border-[#3D6B45] text-white' : 'border-[#6E6B65] text-[#2B2B2B] hover:border-[#2B2B2B]'}`}
+                    className={`text-[18px] tracking-[0.08em] px-4 py-2 border transition-colors ${accepted.has(i) ? 'bg-[#0B0C0E] border-[#0B0C0E] text-white' : 'border-[#5B5F66] text-[#0B0C0E] hover:border-[#0B0C0E]'}`}
                   >
                     {accepted.has(i) ? '✓ ACCEPTED' : 'ACCEPT THIS LOOK'}
                   </button>
                   {(history[i]?.length ?? 0) > 0 && (
                     <button
                       onClick={() => undo(i)}
-                      className="text-[18px] tracking-[0.08em] px-4 py-2 border border-[#6E6B65] text-[#2B2B2B] hover:border-[#2B2B2B] transition-colors rounded-full"
+                      className="text-[18px] tracking-[0.08em] px-4 py-2 border border-[#5B5F66] text-[#0B0C0E] hover:border-[#0B0C0E] transition-colors rounded-full"
                       title="Put the look back as it was before your last change"
                     >
                       ↶ UNDO {history[i][history[i].length - 1].kind === 'swap' ? 'SWAP' : 'REMOVE'}
                     </button>
                   )}
                 </div>
-                <p className={`text-[20px] tracking-[0.06em] ${checking.has(i) ? 'text-[#6E6B65]' : l.check?.verdict === 'clashes' ? 'text-[#B83A3A]' : l.high ? 'text-[#3D6B45]' : 'text-[#7C838B]'}`}>
+                <p className={`text-[20px] ${checking.has(i) ? 'text-[#5B5F66]' : l.check?.verdict === 'clashes' ? 'text-[#B83A3A]' : l.high ? 'text-[#0B0C0E]' : 'text-[#7C838B]'}`}>
                   {checking.has(i)
-                    ? 'CHECKING THE LOOK…'
+                    ? 'Checking the look…'
                     : `${Math.round(l.score * 100)}% · ${l.check
-                      ? l.check.verdict === 'works' ? 'PASSES MYRA’S EYE' : l.check.verdict === 'borderline' ? 'ONE PIECE NEEDS A LOOK' : 'CLASHES'
-                      : l.high ? 'HIGH CONFIDENCE' : 'NOT CHECKED'}`}
+                      ? l.check.verdict === 'works' ? 'Passes MYRA’s eye' : l.check.verdict === 'borderline' ? 'One piece needs a look' : 'Clashes'
+                      : l.high ? 'High confidence' : 'Not checked'}`}
                 </p>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-[6px] p-[6px]">
                 {l.items.map((it: any, j: number) => (
-                  <div key={j} className="bg-white">
-                    <div className="relative aspect-[3/4] bg-[#EDEDED] overflow-hidden rounded-[14px]">
+                  <div key={j}>
+                    <div className="relative aspect-[3/4] bg-[#DADBDE] overflow-hidden rounded-[14px]">
                       {it.image_url && (
                         <FallbackImage src={it.image_url} thumbWidth={500} alt={it.product_name} className="absolute inset-0 w-full h-full object-cover" />
                       )}
                     </div>
                     <div className="px-3 py-2.5">
-                      <p className="text-[15px] tracking-[0.08em] text-[#6E6B65] uppercase truncate">
+                      <p className="text-[15px] font-medium text-[#5B5F66] truncate">
                         {it.brand}{it.item_type ? ` · ${String(it.item_type).replace(/_/g, ' ')}` : ''}
                       </p>
-                      <p className="text-[20px] text-[#2B2B2B] leading-tight line-clamp-2">{it.product_name}</p>
+                      <p className="text-[20px] text-[#0B0C0E] leading-tight line-clamp-2">{it.product_name}</p>
                       {typeof it.price_gbp === 'number' && !it.owned && (
                         <p className="text-[20px] text-[#55534E]">£{Math.round(it.price_gbp)}</p>
                       )}
                       {it.owned && <p className="text-[18px] text-[#7C838B]">Already hers</p>}
                       {!it.owned && it.item_id && l.sizes?.[it.item_id] && (
-                        <p className={`text-[18px] ${l.sizes[it.item_id].verdict === 'in_size' ? 'text-[#3D6B45]' : l.sizes[it.item_id].verdict === 'not_in_size' ? 'text-[#B83A3A]' : 'text-[#7C838B]'}`}>
+                        <p className={`text-[18px] ${l.sizes[it.item_id].verdict === 'in_size' ? 'text-[#0B0C0E]' : l.sizes[it.item_id].verdict === 'not_in_size' ? 'text-[#B83A3A]' : 'text-[#7C838B]'}`}>
                           {l.sizes[it.item_id].verdict === 'in_size'
                             ? `In her size${l.sizes[it.item_id].label ? ` · ${l.sizes[it.item_id].label}` : ''}`
                             : l.sizes[it.item_id].verdict === 'not_in_size' ? 'Not in her size' : 'Size not confirmed'}
@@ -1974,16 +2033,16 @@ function AskPanel({
                         {it.slot && (
                           <button
                             onClick={() => openSwap(i, j)}
-                            className={`text-[18px] tracking-[0.1em] underline underline-offset-4 ${swap?.look === i && swap?.piece === j ? 'text-[#2B2B2B]' : 'text-[#7C838B]'}`}
+                            className={`text-[16px] font-medium underline underline-offset-4 ${swap?.look === i && swap?.piece === j ? 'text-[#0B0C0E]' : 'text-[#7C838B]'}`}
                           >
-                            {swap?.look === i && swap?.piece === j ? 'CLOSE' : '⇄ SWAP'}
+                            {swap?.look === i && swap?.piece === j ? 'Close' : '⇄ Swap'}
                           </button>
                         )}
                         <button
                           onClick={() => removePiece(i, j)}
-                          className="text-[18px] tracking-[0.1em] underline underline-offset-4 text-[#B83A3A]"
+                          className="text-[16px] font-medium underline underline-offset-4 text-[#B83A3A]"
                         >
-                          ✕ REMOVE
+                          ✕ Remove
                         </button>
                       </div>
                     </div>
@@ -1995,7 +2054,7 @@ function AskPanel({
                   on a composed look. Choosing one replaces it here only. */}
               {swap?.look === i && (
                 <div className="border-t border-[#C3BFB8] px-[6px] pb-[6px]">
-                  <p className="text-[20px] text-[#2B2B2B] px-2 pt-4 pb-3">
+                  <p className="text-[20px] text-[#0B0C0E] px-2 pt-4 pb-3">
                     Swap {l.items[swap.piece]?.product_name} for:
                   </p>
                   {/* Search + brand, type and colour — the item picker's filters. */}
@@ -2005,12 +2064,12 @@ function AskPanel({
                         value={swapQ}
                         onChange={(e) => setSwapQ(e.target.value)}
                         placeholder="Search pieces — brand, name, colour"
-                        className="flex-1 min-w-[240px] text-[20px] bg-white border border-[#6E6B65] px-4 py-2.5 placeholder:text-[#8C8A85] focus:outline-none focus:border-[#2B2B2B] rounded-full"
+                        className="flex-1 min-w-[240px] text-[20px] bg-white border border-[#5B5F66] px-4 py-2.5 placeholder:text-[#8C8A85] focus:outline-none focus:border-[#0B0C0E] rounded-full"
                       />
                       <select
                         value={swapBrand}
                         onChange={(e) => setSwapBrand(e.target.value)}
-                        className="text-[20px] bg-white border border-[#6E6B65] px-3 py-2.5 focus:outline-none rounded-full"
+                        className="text-[20px] bg-white border border-[#5B5F66] px-3 py-2.5 focus:outline-none rounded-full"
                       >
                         <option value="">All brands</option>
                         {swap.brands.map((b) => <option key={b.name} value={b.name}>{b.name} ({b.count})</option>)}
@@ -2018,10 +2077,10 @@ function AskPanel({
                     </div>
                     {swap.types.length > 1 && (
                       <div className="flex flex-wrap gap-2">
-                        <button onClick={() => setSwapType('')} className={`text-[16px] tracking-[0.08em] px-3 py-1.5 border ${!swapType ? 'bg-[#2B2B2B] border-[#2B2B2B] text-white' : 'border-[#9B978F] text-[#2B2B2B]'} rounded-full`}>ALL TYPES</button>
+                        <button onClick={() => setSwapType('')} className={`text-[16px] px-3 py-1.5 border ${!swapType ? 'bg-[#0B0C0E] border-[#0B0C0E] text-white' : 'border-[#7C838B] text-[#0B0C0E]'} rounded-full`}>All types</button>
                         {swap.types.map((ty) => (
-                          <button key={ty} onClick={() => setSwapType(swapType === ty ? '' : ty)} className={`text-[16px] tracking-[0.08em] px-3 py-1.5 border ${swapType === ty ? 'bg-[#2B2B2B] border-[#2B2B2B] text-white' : 'border-[#9B978F] text-[#2B2B2B]'} rounded-full`}>
-                            {PICKER_TYPES.find((p) => p.value === ty)?.label ?? ty.replace(/_/g, ' ').toUpperCase()}
+                          <button key={ty} onClick={() => setSwapType(swapType === ty ? '' : ty)} className={`text-[16px] px-3 py-1.5 border ${swapType === ty ? 'bg-[#0B0C0E] border-[#0B0C0E] text-white' : 'border-[#7C838B] text-[#0B0C0E]'} rounded-full`}>
+                            {PICKER_TYPES.find((p) => p.value === ty)?.label ?? ty.replace(/_/g, ' ')}
                           </button>
                         ))}
                       </div>
@@ -2032,7 +2091,7 @@ function AskPanel({
                           key={c.value}
                           onClick={() => setSwapColour(swapColour === c.value ? '' : c.value)}
                           title={c.label}
-                          className={`flex items-center gap-2 text-[16px] tracking-[0.08em] px-3 py-1.5 border ${swapColour === c.value ? 'border-[#2B2B2B] bg-white' : 'border-[#C3BFB8]'}`}
+                          className={`flex items-center gap-2 text-[16px] px-3 py-1.5 border rounded-full ${swapColour === c.value ? 'border-[#0B0C0E] bg-white' : 'border-[#C3BFB8]'}`}
                         >
                           <span className="w-4 h-4 rounded-full border border-[#9B978F]" style={{ background: c.swatch }} />
                           {c.label}
@@ -2046,13 +2105,13 @@ function AskPanel({
                   {swap.options && swap.options.length > 0 && (
                     <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-[6px]">
                       {swap.options.map((o) => (
-                        <button key={o.item_id} onClick={() => useOption(i, swap.piece, o)} className="bg-white text-left hover:ring-2 hover:ring-[#2B2B2B]">
-                          <div className="relative aspect-[3/4] bg-[#EDEDED] overflow-hidden rounded-[14px]">
+                        <button key={o.item_id} onClick={() => useOption(i, swap.piece, o)} className="group text-left">
+                          <div className="relative aspect-[3/4] bg-[#DADBDE] overflow-hidden rounded-[14px] transition-opacity group-hover:opacity-85">
                             {o.image_url && <FallbackImage src={o.image_url} thumbWidth={400} alt={o.product_name} className="absolute inset-0 w-full h-full object-cover" />}
                           </div>
                           <div className="px-2.5 py-2">
-                            <p className="text-[14px] tracking-[0.08em] text-[#6E6B65] uppercase truncate">{o.brand_name}{o.item_type ? ` · ${String(o.item_type).replace(/_/g, ' ')}` : ''}</p>
-                            <p className="text-[18px] text-[#2B2B2B] leading-tight line-clamp-2">{o.product_name}</p>
+                            <p className="text-[15px] font-medium text-[#5B5F66] truncate">{o.brand_name}{o.item_type ? ` · ${String(o.item_type).replace(/_/g, ' ')}` : ''}</p>
+                            <p className="text-[18px] text-[#0B0C0E] leading-tight line-clamp-2">{o.product_name}</p>
                             {typeof o.price_gbp === 'number' && <p className="text-[18px] text-[#55534E]">£{Math.round(o.price_gbp)}</p>}
                           </div>
                         </button>
@@ -2084,7 +2143,7 @@ function AskPanel({
                 if (r.error) setError(r.error)
                 else setKept(true)
               }}
-              className="text-[20px] px-7 py-3.5 border border-[#2B2B2B] text-[#2B2B2B] hover:bg-[#2B2B2B] hover:text-white transition-colors disabled:opacity-40 rounded-full"
+              className="text-[20px] px-7 py-3.5 border border-[#0B0C0E] text-[#0B0C0E] hover:bg-[#0B0C0E] hover:text-white transition-colors disabled:opacity-40 rounded-full"
             >
               {kept
                 ? `Kept ${accepted.size} — light shoot${accepted.size === 1 ? '' : 's'} started, in DELIVERIES as a draft`
@@ -2092,7 +2151,7 @@ function AskPanel({
                   ? `Keep ${accepted.size} accepted look${accepted.size === 1 ? '' : 's'} and shoot ${accepted.size === 1 ? 'it' : 'them'}`
                   : 'Accept a look to keep it'}
             </button>
-            <p className="text-[18px] text-[#6E6B65]">Only accepted looks are kept, each with a light Higgsfield shoot — one picture, which lands on the draft in DELIVERIES in a few minutes. Swaps and removals on a kept look teach the composer, as on a delivery. She still sees nothing until you send.</p>
+            <p className="text-[18px] text-[#5B5F66]">Only accepted looks are kept, each with a light Higgsfield shoot — one picture, which lands on the draft in DELIVERIES in a few minutes. Swaps and removals on a kept look teach the composer, as on a delivery. She still sees nothing until you send.</p>
             {swapError && <p className="text-[20px] text-[#B83A3A] w-full">{swapError}</p>}
           </div>
         </div>

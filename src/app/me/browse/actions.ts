@@ -160,5 +160,5 @@ export async function browseNewIn(since: string, filters: BrowseFilters = {}, as
     if (typeSel.size && !typeSel.has(String(it.item_type ?? ''))) return false
     return true
   })
-  return view(pieces.slice(0, 96).map(pieceOf), facets, ['NEW IN', ...found.brands.slice(0, 4).map((b) => b.name.toUpperCase())])
+  return view(pieces.slice(0, 96).map(pieceOf), facets, ['New in', ...found.brands.slice(0, 4).map((b) => b.name)])
 }

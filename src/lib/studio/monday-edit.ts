@@ -22,7 +22,7 @@
 // Nothing in any part → nothing sent. Silence reads as taste.
 
 import 'server-only'
-import { memberCardShell, siteUrl } from './email'
+import { memberCardShell, siteUrl, sentenceCase } from './email'
 import { greetingName } from './black-friday-email'
 import { thumbUrl } from '@/lib/image-utils'
 import { newInForMember, newInPath, type NewInMember } from '@/lib/new-in'
@@ -172,10 +172,10 @@ export function mondaySubject(e: MondayEdit): string {
 
 const FONT = 'font-family:Helvetica,Arial,sans-serif;'
 export const p = (t: string, extra = '') => `<p style="margin:0 0 14px 0;${FONT}font-size:15px;line-height:1.6;color:#2b2b2b;${extra}">${t}</p>`
-export const h = (t: string) => `<p style="margin:30px 0 6px 0;padding:16px 0 0 0;border-top:1px solid #ededeb;${FONT}font-size:11px;letter-spacing:0.14em;line-height:1.4;color:#7c838b;text-transform:uppercase;">${t}</p>`
+export const h = (t: string) => `<p style="margin:30px 0 6px 0;padding:16px 0 0 0;border-top:1px solid #ededeb;${FONT}font-size:17px;font-weight:700;line-height:1.4;color:#0a0a0a;">${sentenceCase(t)}</p>`
 export const b = (t: string) => `<strong style="color:#0a0a0a;">${t}</strong>`
-export const caps = (t: string) => `<p style="margin:0 0 2px 0;${FONT}font-size:11px;letter-spacing:0.12em;color:#7c838b;text-transform:uppercase;">${esc(t)}</p>`
-export const link = (href: string, label: string, extra = '') => `<a href="${href}" style="${FONT}font-size:12px;letter-spacing:0.08em;color:#2b2b2b;text-decoration:underline;${extra}">${label}</a>`
+export const caps = (t: string) => `<p style="margin:0 0 2px 0;${FONT}font-size:14px;font-weight:600;color:#5b5f66;">${esc(t)}</p>`
+export const link = (href: string, label: string, extra = '') => `<a href="${href}" style="${FONT}font-size:15px;font-weight:600;color:#0a0a0a;text-decoration:underline;${extra}">${sentenceCase(label)}</a>`
 export const sectionLink = (href: string, label: string) => `<p style="margin:10px 0 0 0;">${link(href, label)}</p>`
 // A piece from an email opens in the mirror (/me/ways/<id>): any piece MYRA
 // has, shop or wardrobe. It used to open her wardrobe page, which turned every
@@ -184,8 +184,9 @@ export const pieceLink = (itemId: string | null, base: string) => itemId ? `${ba
 
 export function thumb(src: string | null, href: string, width: number, alt = '', radius = 6): string {
   const img = src
-    ? `<img src="${pictureFor(src, width * 2)}" width="${width}" style="display:block;width:${width}px;height:auto;border-radius:${radius}px;border:1px solid #e2e0db;background:#f6f5f2;" alt="${esc(alt)}" />`
-    : `<div style="width:${width}px;height:${Math.round(width * 1.25)}px;background:#f2f2f2;border-radius:${radius}px;"></div>`
+    ? `<img src="${pictureFor(src, width * 2)}" width="${width}" style="display:block;width:${width}px;height:auto;border-radius:${radius}px;border:0;" alt="${esc(alt)}" />`
+    : ''
+  if (!img) return ''
   return `<a href="${href}" style="text-decoration:none;">${img}</a>`
 }
 
@@ -198,7 +199,7 @@ export function pieceRow(c: { href: string; image_url: string | null; brand: str
         ${c.brand ? caps(c.brand) : ''}
         <a href="${c.href}" style="display:block;margin:0 0 3px 0;${FONT}font-size:15px;line-height:1.4;color:#2b2b2b;text-decoration:none;">${esc(c.name)}</a>
         ${c.priceHtml}
-        ${c.note ? `<p style="margin:3px 0 0 0;${FONT}font-size:11px;letter-spacing:0.1em;color:#7c838b;">${esc(c.note)}</p>` : ''}
+        ${c.note ? `<p style="margin:3px 0 0 0;${FONT}font-size:14px;color:#5b5f66;">${esc(c.note)}</p>` : ''}
         <p style="margin:5px 0 0 0;">${link(c.href, c.action)}</p>
       </td>
     </tr>`
@@ -211,9 +212,9 @@ export function rows(cells: Parameters<typeof pieceRow>[0][]): string {
 export function lookBlock(l: EditLook, base: string): string {
   const href = `${base}/me/looks?look=${encodeURIComponent(l.look_id)}`
   const total = l.pieces.reduce((n, p) => n + (Number(p.price_gbp) || 0), 0)
-  const names = l.pieces.map((p) => `<p style="margin:0 0 5px 0;${FONT}font-size:14px;line-height:1.4;color:#2b2b2b;">${p.brand ? `<span style="font-size:11px;letter-spacing:0.12em;color:#7c838b;">${esc(p.brand.toUpperCase())}</span> &nbsp;` : ''}${esc(p.name)}</p>`).join('')
-  const totalLine = total ? `<p style="margin:6px 0 0 0;${FONT}font-size:13px;color:#7c838b;">The look, ${gbp(total)}</p>` : ''
-  const open = `<p style="margin:6px 0 0 0;">${link(href, 'SEE THE LOOK')}</p>`
+  const names = l.pieces.map((p) => `<p style="margin:0 0 5px 0;${FONT}font-size:14px;line-height:1.4;color:#2b2b2b;">${p.brand ? `<span style="font-size:14px;font-weight:600;color:#5b5f66;">${esc(p.brand)}</span> &nbsp;` : ''}${esc(p.name)}</p>`).join('')
+  const totalLine = total ? `<p style="margin:6px 0 0 0;${FONT}font-size:14px;color:#5b5f66;">The look, ${gbp(total)}</p>` : ''
+  const open = `<p style="margin:6px 0 0 0;">${link(href, 'See the look')}</p>`
   if (l.image_url) {
     // MYRA's picture of the outfit at left, like the overnight note's pieces, only larger.
     return `
@@ -240,7 +241,7 @@ export function salePriceHtml(sp: SalePiece): string {
   return `<p style="margin:0;${FONT}font-size:14px;color:#2b2b2b;">
     <span style="color:#a8a8a4;text-decoration:line-through;">${gbp(sp.was_price_gbp)}</span>
     &nbsp;${b(gbp(sp.price_gbp))}
-    &nbsp;<span style="font-size:11px;letter-spacing:0.08em;color:#7c838b;">${sp.off}% OFF</span></p>`
+    &nbsp;<span style="font-size:14px;color:#5b5f66;">${sp.off}% off</span></p>`
 }
 
 export function mondayEditHtml(member: MondayMember, e: MondayEdit, site?: string): string {
@@ -259,7 +260,7 @@ export function mondayEditHtml(member: MondayMember, e: MondayEdit, site?: strin
   if (e.looks.length) {
     parts.push(h('Styled for you this week'))
     parts.push(...e.looks.map((l) => lookBlock(l, base)))
-    parts.push(sectionLink(`${base}/me/looks`, 'SEE ALL YOUR LOOKS'))
+    parts.push(sectionLink(`${base}/me/looks`, 'See all your looks'))
   }
 
   if (e.newIn.pieces.length) {
@@ -269,9 +270,9 @@ export function mondayEditHtml(member: MondayMember, e: MondayEdit, site?: strin
     parts.push(p(`${b(`${e.newIn.total} new ${e.newIn.total === 1 ? 'piece' : 'pieces'}`)} in your size this week, from ${named}${more}. A few to start with:`, 'margin:8px 0 0 0;'))
     parts.push(rows(e.newIn.pieces.map((np) => ({
       href: pieceLink(np.item_id, base), image_url: np.image_url, brand: np.brand, name: np.name,
-      priceHtml: np.price_gbp != null ? price(np.price_gbp) : '', action: 'SEE IT',
+      priceHtml: np.price_gbp != null ? price(np.price_gbp) : '', action: 'See it',
     }))))
-    parts.push(sectionLink(`${base}${newInPath(e.newIn.since)}`, `SEE ALL ${e.newIn.total} NEW IN`))
+    parts.push(sectionLink(`${base}${newInPath(e.newIn.since)}`, `See all ${e.newIn.total} new in`))
   }
 
   if (e.sale.pieces.length) {
@@ -283,12 +284,12 @@ export function mondayEditHtml(member: MondayMember, e: MondayEdit, site?: strin
     parts.push(p(`${b(count)} in your size, under your budget at the sale price. The ones to see first:`, 'margin:0;'))
     parts.push(rows(e.sale.pieces.map((sp) => ({
       href: pieceLink(sp.item_id, base), image_url: sp.image_url, brand: sp.brand, name: sp.product_name,
-      priceHtml: salePriceHtml(sp), note: sp.reason, action: 'SEE IT',
+      priceHtml: salePriceHtml(sp), note: sp.reason, action: 'See it',
     }))))
-    parts.push(sectionLink(`${base}/me?door=sale`, blackFriday ? 'SEE YOUR BLACK FRIDAY EDIT' : 'SEE YOUR SALE'))
-    if (blackFriday) parts.push(p(`Eyeing something that isn&rsquo;t reduced yet? Save it, then tap ${b('WAIT FOR SALE')} under it in your Dressing Room. MYRA watches the price and tells you the moment it drops.`, 'margin:22px 0 0 0;'))
+    parts.push(sectionLink(`${base}/me?door=sale`, blackFriday ? 'See your Black Friday edit' : 'See your sale'))
+    if (blackFriday) parts.push(p(`Eyeing something that isn&rsquo;t reduced yet? Save it, then tap ${b('Wait for sale')} under it in your Dressing Room. MYRA watches the price and tells you the moment it drops.`, 'margin:22px 0 0 0;'))
   }
 
-  parts.push(p('Reply to this email and it comes straight to Chloe.', 'margin:26px 0 0 0;color:#7c838b;font-size:13px;'))
+  parts.push(p('Reply to this email and it comes straight to Chloe.', 'margin:26px 0 0 0;color:#5b5f66;font-size:14px;'))
   return memberCardShell('Your Monday edit', parts.join('\n'))
 }

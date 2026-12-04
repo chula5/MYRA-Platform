@@ -40,23 +40,23 @@ export default async function WelcomePage({ params, searchParams }: { params: { 
   const field = 'myra-silver-input text-[clamp(22px,1.5vw,40px)] !py-[clamp(18px,1.3vw,34px)] !px-[clamp(24px,1.8vw,44px)] !rounded-[clamp(20px,1.4vw,36px)]'
 
   return (
-    <main className="min-h-screen myra-pearl flex items-center justify-center px-6 py-14">
+    <main className="normal-case [&_*]:normal-case min-h-screen myra-pearl flex items-center justify-center px-6 py-14">
       {preview && (
-        <p className="fixed top-0 inset-x-0 z-10 text-center text-[15px] tracking-[0.12em] bg-[#7C838B] text-white py-2.5">
-          PREVIEW — THIS IS WHAT {(name ?? 'SHE').toUpperCase()} SEES FROM HER INVITE LINK · STEP 1 OF 4 · NOTHING IS CREATED
+        <p className="fixed top-0 inset-x-0 z-10 text-center text-[15px] font-medium bg-[#7C838B] text-white py-2.5">
+          Preview — this is what {name ?? 'she'} sees from her invite link · step 1 of 4 · nothing is created
         </p>
       )}
       <div className="myra-silver-card w-full max-w-[clamp(600px,42vw,1100px)] text-center px-[clamp(32px,3.5vw,90px)] py-[clamp(40px,3.5vw,90px)]">
         <img src="/myra-logo-black.png" alt="MYRA" className="mx-auto h-[clamp(110px,9vw,230px)] w-auto" />
         {!invite || !name ? (
           <>
-            <h1 className="mt-8 text-[34px] leading-tight text-[#2B2B2B]">This link has expired</h1>
+            <h1 className="mt-8 text-[34px] leading-tight text-[#0B0C0E]">This link has expired</h1>
             <p className="mt-4 text-[22px] text-[#4A4E57]">Ask Chloe to send you a new one.</p>
           </>
         ) : hasLogin ? (
           <>
-            <h1 className="mt-8 text-[34px] leading-tight text-[#2B2B2B]">You already have a login{first ? `, ${first}` : ''}</h1>
-            <Link href="/signin" className="inline-block mt-8 text-[22px] px-9 py-4 bg-[#2B2B2B] text-white rounded-full">Sign in</Link>
+            <h1 className="mt-8 text-[34px] leading-tight text-[#0B0C0E]">You already have a login{first ? `, ${first}` : ''}</h1>
+            <Link href="/signin" className="inline-block mt-8 text-[22px] px-9 py-4 bg-[#0B0C0E] text-white rounded-full">Sign in</Link>
           </>
         ) : (
           <>
@@ -71,12 +71,12 @@ export default async function WelcomePage({ params, searchParams }: { params: { 
               <input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="Choose a password (8+ characters)" className={field} />
               <input name="confirm" type="password" required minLength={8} autoComplete="new-password" placeholder="Type it once more" className={field} />
               {preview ? (
-                <Link href={`/me/welcome?preview=1&as=${preview.memberId}`} className="myra-silver-button !mt-[clamp(32px,2.4vw,60px)] text-[clamp(22px,1.6vw,42px)] tracking-[0.12em] !py-[clamp(18px,1.5vw,40px)] !rounded-[clamp(20px,1.4vw,36px)]">CREATE MY LOGIN →</Link>
+                <Link href={`/me/welcome?preview=1&as=${preview.memberId}`} className="myra-silver-button !mt-[clamp(32px,2.4vw,60px)] text-[clamp(22px,1.6vw,42px)] font-semibold !py-[clamp(18px,1.5vw,40px)] !rounded-[clamp(20px,1.4vw,36px)]">Create my login →</Link>
               ) : (
-                <button type="submit" className="myra-silver-button !mt-[clamp(32px,2.4vw,60px)] text-[clamp(22px,1.6vw,42px)] tracking-[0.12em] !py-[clamp(18px,1.5vw,40px)] !rounded-[clamp(20px,1.4vw,36px)]">CREATE MY LOGIN →</button>
+                <button type="submit" className="myra-silver-button !mt-[clamp(32px,2.4vw,60px)] text-[clamp(22px,1.6vw,42px)] font-semibold !py-[clamp(18px,1.5vw,40px)] !rounded-[clamp(20px,1.4vw,36px)]">Create my login →</button>
               )}
             </form>
-            <p className="mt-2 text-[clamp(20px,1.3vw,34px)] text-[#8A8F95]">Next: the brands you love, then connect your accounts, then a quick look around.</p>
+            <p className="mt-2 text-[clamp(20px,1.3vw,34px)] text-[#5B5F66]">Next: the brands you love, then connect your accounts, then a quick look around.</p>
           </>
         )}
       </div>

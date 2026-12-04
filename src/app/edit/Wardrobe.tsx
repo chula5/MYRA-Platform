@@ -15,6 +15,12 @@ import { getWardrobeRescues, dismissAlerts, type WardrobeRescue } from './stock-
 import { ALERT_COPY, type UserAlert } from '@/lib/stock-alert-copy'
 import Link from 'next/link'
 
+// A dead picture takes its tile with it.
+function hideTile(e: React.SyntheticEvent<HTMLImageElement>) {
+  const tile = e.currentTarget.closest('[data-tile]') as HTMLElement | null
+  ;(tile ?? e.currentTarget).style.display = 'none'
+}
+
 function fmtPrice(price: string | null, currency: string | null): string {
   if (!price) return ''
   const sym: Record<string, string> = { GBP: '£', USD: '$', EUR: '€', AUD: 'A$', CAD: 'C$', JPY: '¥' }
@@ -85,9 +91,9 @@ export default function Wardrobe() {
           className="fixed right-0 top-1/2 -translate-y-1/2 z-[55] flex flex-col items-center gap-3 bg-white border border-r-0 border-[#E2E0DB] rounded-l-[18px] px-4 py-6 shadow-[-4px_0_14px_rgba(0,0,0,0.07)] hover:pr-5 transition-all duration-300"
         >
           <HangerIcon className="w-7 h-7 text-[#4A4E57]" />
-          <span className="text-[16px] tracking-[0.16em] text-[#4A4E57] [writing-mode:vertical-rl] rotate-180">WARDROBE</span>
+          <span className="normal-case text-[16px] font-semibold text-[#3A3D42] [writing-mode:vertical-rl] rotate-180">Wardrobe</span>
           {count > 0 && (
-            <span className="text-[15px] tracking-[0.04em] text-white bg-[#C8302A] rounded-full min-w-[26px] h-[26px] px-1.5 flex items-center justify-center leading-none">
+            <span className="text-[15px] text-white bg-[#B83A3A] rounded-full min-w-[26px] h-[26px] px-1.5 flex items-center justify-center leading-none">
               {count}
             </span>
           )}
@@ -101,67 +107,68 @@ export default function Wardrobe() {
           className={`absolute inset-0 bg-black/30 transition-opacity duration-300 ${open ? 'opacity-100' : 'opacity-0'}`}
         />
         <aside
-          className={`absolute right-0 top-0 h-full w-[min(390px,92vw)] bg-[#FAFAF8] shadow-2xl flex flex-col transition-transform duration-300 ${open ? 'translate-x-0' : 'translate-x-full'}`}
+          className={`normal-case [&_*]:normal-case absolute right-0 top-0 h-full w-[min(390px,92vw)] bg-[#FAFAF8] shadow-2xl flex flex-col transition-transform duration-300 ${open ? 'translate-x-0' : 'translate-x-full'}`}
         >
           {/* Wardrobe top frame */}
-          <div className="bg-[#2B2B2B] text-white px-5 h-12 flex items-center justify-between flex-shrink-0">
-            <span className="text-[11px] tracking-[0.18em] inline-flex items-center gap-2">
-              <HangerIcon className="w-4 h-4" /> MY WARDROBE
+          <div className="bg-[#0B0C0E] text-white px-5 h-12 flex items-center justify-between flex-shrink-0">
+            <span className="text-[16px] font-semibold inline-flex items-center gap-2">
+              <HangerIcon className="w-4 h-4" /> My wardrobe
             </span>
             <button onClick={() => setOpen(false)} aria-label="Close" className="text-white/70 hover:text-white text-[20px] leading-none">×</button>
           </div>
 
           <div data-lenis-prevent className="flex-1 overflow-y-auto px-5 py-5">
             {loading ? (
-              <p className="text-[10px] tracking-[0.14em] text-[#A8A8A4] py-16 text-center">OPENING YOUR WARDROBE…</p>
+              <p className="text-[15px] font-medium text-[#5B5F66] py-16 text-center">Opening your wardrobe…</p>
             ) : count === 0 ? (
               <div className="py-16 text-center">
-                <HangerIcon className="w-7 h-7 text-[#D8D2C6] mx-auto mb-4" />
-                <p className="text-[10px] tracking-[0.1em] text-[#A8A8A4] leading-relaxed max-w-[220px] mx-auto">
-                  YOUR WARDROBE IS EMPTY. TAP THE <span className="text-[#C8302A]">♥</span> ON AN OUTFIT OR ON ANY ITEM IN SHOP THE LOOK TO HANG IT HERE.
+                <HangerIcon className="w-7 h-7 text-[#7C838B] mx-auto mb-4" />
+                <p className="text-[15px] font-medium text-[#5B5F66] leading-relaxed max-w-[260px] mx-auto">
+                  Your wardrobe is empty. Tap the <span className="text-[#B83A3A]">♥</span> on an outfit or on any piece in Shop the look to hang it here.
                 </p>
               </div>
             ) : (
               <>
                 {/* ── STOCK ALERTS — in-app, scoped to her size ── */}
                 {unseenAlerts.length > 0 && (
-                  <div className="mb-6 rounded-[12px] border border-[#E0D6BE] bg-[#FBF7EE] p-3.5">
+                  <div className="mb-6 rounded-[12px] border border-[#DADBDE] bg-[#EEEFF1] p-3.5">
                     <div className="flex items-center justify-between gap-3 mb-2">
-                      <p className="text-[12px] tracking-[0.14em] text-[#8A7340]">IN YOUR SIZE</p>
+                      <p className="text-[15px] font-semibold text-[#0B0C0E]">In your size</p>
                       <button
                         onClick={async () => {
                           setAlerts((a) => a.map((x) => ({ ...x, seen_at: new Date().toISOString() })))
                           await dismissAlerts()
                         }}
-                        className="text-[12px] tracking-[0.08em] text-[#A8A8A4] hover:text-[#6B6B6B] transition-colors"
+                        className="text-[15px] font-medium text-[#5B5F66] hover:text-[#0B0C0E] transition-colors"
                       >
-                        DISMISS
+                        Dismiss
                       </button>
                     </div>
                     <div className="space-y-2">
                       {unseenAlerts.slice(0, 5).map((a) => (
-                        <div key={a.alert_id} className="flex items-center gap-2.5">
+                        <div key={a.alert_id} data-tile className="flex items-center gap-2.5">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={a.image_url || '/placeholder-outfit.jpg'}
+                            src={a.image_url ?? ''}
                             alt=""
-                            className="w-[30px] h-[40px] object-cover rounded-[5px] bg-[#F2F2F2]"
+                            onError={(e) => { e.currentTarget.style.display = 'none' }}
+                            className="w-[30px] h-[40px] object-cover rounded-[5px] bg-[#DADBDE]"
                           />
                           <div className="min-w-0">
-                            <p className="text-[12px] tracking-[0.05em] text-[#A8A8A4] uppercase truncate">
-                              {a.brand_name ?? 'BRAND'}
+                            <p className="text-[13px] font-semibold text-[#5B5F66] truncate">
+                              {a.brand_name ?? 'Brand'}
                             </p>
-                            <p className="text-[13px] text-[#4A4E57] truncate">{a.product_name ?? 'A piece you saved'}</p>
-                            <p className="text-[13px] text-[#8A7340]">{ALERT_COPY[a.kind](a.size_label)}</p>
+                            <p className="text-[15px] text-[#0B0C0E] truncate">{a.product_name ?? 'A piece you saved'}</p>
+                            <p className="text-[14px] text-[#3A3D42]">{ALERT_COPY[a.kind](a.size_label)}</p>
                           </div>
                         </div>
                       ))}
                     </div>
                     <Link
                       href="/settings/sizes"
-                      className="inline-block mt-2.5 text-[12px] tracking-[0.08em] text-[#6B6B6B] underline underline-offset-4"
+                      className="inline-block mt-2.5 text-[15px] font-medium text-[#3A3D42] underline underline-offset-4"
                     >
-                      CHANGE YOUR SIZES
+                      Change your sizes
                     </Link>
                   </div>
                 )}
@@ -169,8 +176,8 @@ export default function Wardrobe() {
                 {/* ── RESCUED LOOKS — a one-of-one in them has sold ── */}
                 {rescues.length > 0 && (
                   <div className="mb-7">
-                    <p className="text-[12px] tracking-[0.16em] text-[#6B6B6B] mb-1">RESTYLED FOR YOU · {rescues.length}</p>
-                    <p className="text-[13px] text-[#A8A8A4] leading-relaxed mb-3">
+                    <p className="text-[15px] font-semibold text-[#0B0C0E] mb-1">Restyled for you · {rescues.length}</p>
+                    <p className="text-[15px] text-[#5B5F66] leading-relaxed mb-3">
                       An item in a look you saved has sold — here&rsquo;s how we&rsquo;d restyle it.
                     </p>
                     <div className="space-y-3">
@@ -188,33 +195,33 @@ export default function Wardrobe() {
 
                 {/* ── TOP COMPARTMENT: saved looks, hanging on the rail ── */}
                 <div className="mb-7">
-                  <p className="text-[9px] tracking-[0.16em] text-[#6B6B6B] mb-3">SAVED LOOKS · {railOutfits.length}</p>
+                  <p className="text-[15px] font-semibold text-[#0B0C0E] mb-3">Saved looks · {railOutfits.length}</p>
                   {railOutfits.length === 0 ? (
-                    <p className="text-[9px] tracking-[0.08em] text-[#A8A8A4] leading-relaxed py-3">
+                    <p className="text-[15px] text-[#5B5F66] leading-relaxed py-3">
                       {rescues.length > 0
                         ? 'Every other saved look is being restyled above.'
-                        : <>No saved looks yet — tap <span className="text-[#C8302A]">♥</span> on an outfit.</>}
+                        : <>No saved looks yet — tap <span className="text-[#B83A3A]">♥</span> on an outfit.</>}
                     </p>
                   ) : (
                     <div className="relative">
                       {/* the rail */}
-                      <div className="absolute left-1 right-1 top-0 h-[2px] bg-gradient-to-r from-[#C9AE80] via-[#B89A6E] to-[#C9AE80] rounded-full" />
+                      <div className="absolute left-1 right-1 top-0 h-[2px] bg-gradient-to-r from-[#7C838B] via-[#3A3D42] to-[#7C838B] rounded-full" />
                       <div className="grid grid-cols-3 gap-2.5 pt-0">
-                        {railOutfits.map((o) => (
-                          <div key={o.outfit_id} className="relative group">
+                        {railOutfits.filter((o) => !!o.image_url).map((o) => (
+                          <div key={o.outfit_id} data-tile className="relative group">
                             {/* hanger stem from the rail */}
-                            <div className="w-[1px] h-2.5 bg-[#B89A6E] mx-auto" />
+                            <div className="w-[1px] h-2.5 bg-[#7C838B] mx-auto" />
                             <button
                               onClick={() => { setOpen(false); router.push(`/edit/${o.outfit_id}`) }}
-                              className="block w-full aspect-[3/4] overflow-hidden bg-[#EDEDED] border border-[#E2E0DB]"
+                              className="block w-full aspect-[3/4] overflow-hidden bg-[#DADBDE]"
                             >
                               {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={o.image_url || '/placeholder-outfit.jpg'} alt="" className="w-full h-full object-cover" />
+                              <img src={o.image_url ?? ''} alt="" onError={hideTile} className="w-full h-full object-cover object-top" />
                             </button>
                             <button
                               onClick={() => removeOutfit(o.outfit_id)}
                               aria-label="Remove"
-                              className="absolute top-2.5 right-1 w-4 h-4 rounded-full bg-white/90 text-[#6B6B6B] text-[10px] leading-none flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
+                              className="absolute top-2.5 right-1 w-4 h-4 rounded-full bg-white/90 text-[#3A3D42] text-[13px] leading-none flex items-center justify-center opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity shadow-sm"
                             >
                               ×
                             </button>
@@ -230,38 +237,38 @@ export default function Wardrobe() {
 
                 {/* ── BOTTOM COMPARTMENT: saved items, on the shelf ── */}
                 <div className="mt-6">
-                  <p className="text-[9px] tracking-[0.16em] text-[#6B6B6B] mb-2">SAVED ITEMS · {items.length}</p>
-                  <div className="h-[3px] bg-gradient-to-r from-[#E0DACD] to-[#D8D2C6] rounded-full mb-3" />
+                  <p className="text-[15px] font-semibold text-[#0B0C0E] mb-2">Saved pieces · {items.length}</p>
+                  <div className="h-[3px] bg-gradient-to-r from-[#DADBDE] to-[#C9CBCF] rounded-full mb-3" />
                   {items.length === 0 ? (
-                    <p className="text-[9px] tracking-[0.08em] text-[#A8A8A4] leading-relaxed py-1">
-                      No saved items yet — tap <span className="text-[#C8302A]">♥</span> on an item in Shop The Look.
+                    <p className="text-[15px] text-[#5B5F66] leading-relaxed py-1">
+                      No saved pieces yet — tap <span className="text-[#B83A3A]">♥</span> on a piece in Shop the look.
                     </p>
                   ) : (
                     <div className="space-y-2">
                       {items.map((it) => (
-                        <div key={it.item_id} className="flex items-stretch gap-2.5 bg-white rounded-[12px] border border-[#E2E0DB] p-2">
-                          <div className="relative w-[40px] h-[54px] flex-shrink-0 rounded-[8px] overflow-hidden bg-[#F2F2F2]">
+                        <div key={it.item_id} data-tile className="flex items-stretch gap-2.5 bg-white rounded-[12px] border border-[#E2E0DB] p-2">
+                          <div className="relative w-[40px] h-[54px] flex-shrink-0 rounded-[8px] overflow-hidden bg-[#DADBDE]">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={it.image_url || '/placeholder-outfit.jpg'} alt="" className="w-full h-full object-cover" />
+                            <img src={it.image_url ?? ''} alt="" onError={hideTile} className="w-full h-full object-cover" />
                           </div>
                           <div className="flex-1 min-w-0 flex flex-col">
-                            <p className="text-[8px] tracking-[0.07em] text-[#6B6B6B] uppercase truncate">{it.brand_name ?? 'BRAND'}</p>
-                            <p className={`text-[10px] leading-[1.2] line-clamp-2 ${it.sold ? 'text-[#A8A8A4] line-through' : 'text-[#4A4E57]'}`}>
+                            <p className="text-[13px] font-semibold text-[#5B5F66] truncate">{it.brand_name ?? 'Brand'}</p>
+                            <p className={`text-[14px] leading-[1.25] line-clamp-2 ${it.sold ? 'text-[#7C838B] line-through' : 'text-[#0B0C0E]'}`}>
                               {it.product_name}
                             </p>
                             {it.sold ? (
-                              <p className="text-[9px] tracking-[0.08em] text-[#6B6B6B] mt-0.5">ONE OF ONE · NOW SOLD</p>
+                              <p className="text-[13px] font-medium text-[#5B5F66] mt-0.5">One of one · now sold</p>
                             ) : it.unique ? (
-                              <p className="text-[9px] tracking-[0.08em] text-[#8A7340] mt-0.5">ONE OF ONE</p>
+                              <p className="text-[13px] font-medium text-[#3A3D42] mt-0.5">One of one</p>
                             ) : null}
                             <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-                              <span className="text-[10px] text-[#4A4E57]">{fmtPrice(it.price, it.currency)}</span>
+                              <span className="text-[14px] text-[#0B0C0E]">{fmtPrice(it.price, it.currency)}</span>
                               {it.retailer_url && !it.sold && (
                                 <ShopLink
                                   item={{ item_id: it.item_id, retailer_url: it.retailer_url, product_name: it.product_name, brand: { name: it.brand_name } }}
-                                  className="bg-[#0A0A0A] text-white text-[8px] tracking-[0.06em] px-2 py-0.5 rounded hover:opacity-85 transition-opacity"
+                                  className="bg-[#0B0C0E] text-white text-[13px] font-semibold px-2.5 py-1 rounded-full hover:opacity-85 transition-opacity"
                                 >
-                                  SHOP
+                                  Shop
                                 </ShopLink>
                               )}
                             </div>
@@ -269,7 +276,7 @@ export default function Wardrobe() {
                           <button
                             onClick={() => removeItem(it.item_id)}
                             aria-label="Remove"
-                            className="self-start text-[#C4C4C0] hover:text-[#6B6B6B] text-[14px] leading-none"
+                            className="self-start text-[#7C838B] hover:text-[#0B0C0E] text-[18px] leading-none"
                           >
                             ×
                           </button>

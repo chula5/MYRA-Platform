@@ -11,6 +11,7 @@ import ShopBrain from './ShopBrain'
 import SaveScreenshot from '@/components/me/SaveScreenshot'
 import FallbackImage from '@/components/FallbackImage'
 import { MicIcon, PersonIcon, SearchIcon, SparkleIcon, TagIcon } from '@/components/me/AppIcons'
+import { countMySaleBrands } from './sale-actions'
 import type { ForYouView } from './for-you-actions'
 import type { ShopBrainView } from './shop-brain-actions'
 
@@ -32,6 +33,10 @@ export default function ForYouClient({ view, testMemberId, shopBrain, studioCove
   )
   // Price drops in her size: read by ShopBrain, shown on the SAVE tile.
   const [drops, setDrops] = useState<number | null>(null)
+  // How many of her brands those drops come from — the number on the price
+  // tag up top (Chloe, 2026-12-04: "578 price drops but only 60 at the top?").
+  const [saleBrands, setSaleBrands] = useState(0)
+  useEffect(() => { void countMySaleBrands(testMemberId).then(setSaleBrands).catch(() => undefined) }, [testMemberId])
 
 
   const [greeting, setGreeting] = useState('Hello')
@@ -57,33 +62,32 @@ export default function ForYouClient({ view, testMemberId, shopBrain, studioCove
         <div className="mt-6 sm:mt-8 grid grid-cols-2 gap-3 sm:gap-4 max-w-[980px]">
           {/* TRY IT — tall, the picture filling it. */}
           <Link href="/me/avatar" className="app-photo group relative row-span-2 min-h-[330px] sm:min-h-[420px] block">
-            {tryCover && <FallbackImage src={tryCover} thumbWidth={700} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
+            {tryCover && <FallbackImage src={tryCover} thumbWidth={700} alt="" className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-700 [@media(hover:hover)]:group-hover:scale-[1.03]" />}
             <span className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" aria-hidden />
-            <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur px-3 py-1.5 text-[14px] font-semibold text-[#0B0C0E]">
-              <PersonIcon className="w-4 h-4" />Try it
+            <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur px-3 py-1.5 text-[15px] font-semibold text-[#0B0C0E]">
+              <PersonIcon className="w-4 h-4" />Try it on
             </span>
             <span className="absolute left-4 right-4 bottom-4 text-white">
               <span className="block text-[20px] sm:text-[24px] font-extrabold tracking-[-0.02em] leading-[1.1]">See it on you before you buy</span>
-              <span className="block mt-1 text-[14px] sm:text-[15px] text-white/85">On your own avatar</span>
             </span>
           </Link>
 
           {/* FIND IT — ask in her own words. */}
           <Link href="/me/browse" className="app-card flex flex-col p-4 sm:p-5 min-h-[160px]">
-            <span className="flex items-center gap-1.5 text-[14px] font-semibold text-[#3A3D42]"><SearchIcon className="w-4 h-4" />Find it</span>
+            <span className="flex items-center gap-1.5 text-[15px] font-semibold text-[#3A3D42]"><SearchIcon className="w-4 h-4" />Find it</span>
             <span className="block mt-2.5 text-[18px] sm:text-[21px] font-bold tracking-[-0.02em] leading-[1.15]">Ask in your own words</span>
-            <span className="mt-auto pt-3 flex items-center justify-between gap-2 rounded-full bg-white px-3 py-2 text-[13px] sm:text-[14px] text-[#3A3D42] shadow-[0_2px_8px_-4px_rgba(0,0,0,0.25)]">
+            <span className="mt-auto pt-3 flex items-center justify-between gap-2 rounded-full bg-white px-3 py-2 text-[15px] text-[#3A3D42] shadow-[0_2px_8px_-4px_rgba(0,0,0,0.25)]">
               <span className="truncate">“silk skirt for dinner”</span><MicIcon className="w-4 h-4 shrink-0" />
             </span>
           </Link>
 
           {/* SAVE — her price drops, in ink. */}
           <Link href="/me/sale" className="app-card-dark flex flex-col p-4 sm:p-5 min-h-[160px]">
-            <span className="flex items-center gap-1.5 text-[14px] font-semibold text-white/85"><TagIcon className="w-4 h-4" />Save</span>
+            <span className="flex items-center gap-1.5 text-[15px] font-semibold text-white/85"><TagIcon className="w-4 h-4" />Save</span>
             {drops ? (
               <>
                 <span className="block mt-auto pt-3 text-[44px] sm:text-[56px] font-extrabold tracking-[-0.04em] leading-none">{drops}</span>
-                <span className="block mt-1.5 text-[14px] sm:text-[15px] leading-snug text-white/85">price {drops === 1 ? 'drop' : 'drops'} in your size today</span>
+                <span className="block mt-1.5 text-[15px] leading-snug text-white/85">price {drops === 1 ? 'drop' : 'drops'} in your size{saleBrands > 0 ? `, across ${saleBrands} of your brands` : ' today'}</span>
               </>
             ) : (
               <span className="block mt-auto pt-3 text-[18px] sm:text-[21px] font-bold tracking-[-0.02em] leading-[1.15]">
@@ -95,7 +99,7 @@ export default function ForYouClient({ view, testMemberId, shopBrain, studioCove
           {/* STYLE IT — outfits built around what she owns. */}
           <Link href="/me/dressing-room" className="app-card col-span-2 flex items-center gap-4 p-4 sm:p-5 min-h-[150px]">
             <span className="flex-1 min-w-0">
-              <span className="flex items-center gap-1.5 text-[14px] font-semibold text-[#3A3D42]"><SparkleIcon className="w-4 h-4" />Style it</span>
+              <span className="flex items-center gap-1.5 text-[15px] font-semibold text-[#3A3D42]"><SparkleIcon className="w-4 h-4" />Style it</span>
               <span className="block mt-2.5 text-[18px] sm:text-[21px] font-bold tracking-[-0.02em] leading-[1.15]">Outfits built around what you already own</span>
             </span>
             {stylePieces.length > 0 && (

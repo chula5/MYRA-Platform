@@ -94,12 +94,12 @@ export default function PushSetup() {
   return (
     <div className="fixed inset-x-0 bottom-0 z-[65] flex justify-center" role="dialog" aria-label="Notifications">
       <div className="w-full myra-pearl rounded-t-[26px] shadow-[0_-8px_40px_rgba(43,43,43,0.25)] px-6 pt-6 pb-[calc(24px+env(safe-area-inset-bottom))]">
-        <p className="text-[15px] tracking-[0.16em] text-[#7C838B] mb-1">NOTIFICATIONS</p>
-        <p className="text-[26px] tracking-[0.04em] text-[#0A0A0A] leading-tight mb-3">HEAR WHEN YOUR BRANDS DROP</p>
-        <p className={`${T} text-[#2B2B2B] mb-5`}>MYRA can tell you on a Monday when the brands you love have new pieces in your size, and when your looks are ready.</p>
+        <p className="text-[15px] font-medium text-[#5B5F66] mb-1">Notifications</p>
+        <p className="text-[26px] font-semibold text-[#0B0C0E] leading-tight mb-3">Hear when your brands drop</p>
+        <p className={`${T} text-[#0B0C0E] mb-5`}>MYRA can tell you on a Monday when the brands you love have new pieces in your size, and when your looks are ready.</p>
         <div className="flex gap-3">
-          <button type="button" onClick={() => answer(true)} className={`${T} px-6 py-3 rounded-full bg-[#2B2B2B] text-white`}>Yes, tell me</button>
-          <button type="button" onClick={() => answer(false)} className={`${T} px-6 py-3 rounded-full border border-[rgba(43,43,43,0.2)] text-[#2B2B2B]`}>Not now</button>
+          <button type="button" onClick={() => answer(true)} className={`${T} px-6 py-3 rounded-full bg-[#0B0C0E] text-white`}>Yes, tell me</button>
+          <button type="button" onClick={() => answer(false)} className={`${T} px-6 py-3 rounded-full border border-[rgba(43,43,43,0.2)] text-[#0B0C0E]`}>Not now</button>
         </div>
       </div>
     </div>

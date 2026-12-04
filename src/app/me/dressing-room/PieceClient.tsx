@@ -43,8 +43,8 @@ export default function PieceClient({
   }
 
   const back = onBack
-    ? <button onClick={onBack} className="text-[22px] text-[#2B2B2B] underline underline-offset-4">← Your dressing room</button>
-    : <Link href="/me/dressing-room" className="text-[22px] text-[#2B2B2B] underline underline-offset-4">← Your dressing room</Link>
+    ? <button onClick={onBack} className="text-[22px] text-[#3A3D42] underline underline-offset-4">← Your dressing room</button>
+    : <Link href="/me/dressing-room" className="text-[22px] text-[#3A3D42] underline underline-offset-4">← Your dressing room</Link>
 
   return (
     <div className={`myra-pearl relative -mx-6 sm:-ml-8 sm:-mr-10 min-h-screen ${testMemberId ? '' : '-my-10'}`}>
@@ -55,19 +55,19 @@ export default function PieceClient({
         ) : (
           <>
             <section className="grid grid-cols-1 md:grid-cols-[minmax(0,420px)_1fr] gap-8 items-start">
-              <div className="relative aspect-[3/4] bg-white overflow-hidden rounded-[14px]">
-                {piece.image_url && <FallbackImage src={piece.image_url} thumbWidth={900} alt={piece.product_name} className="absolute inset-0 w-full h-full object-contain" />}
+              <div className="relative aspect-[3/4] bg-[#DADBDE] overflow-hidden rounded-[14px]">
+                {piece.image_url && <FallbackImage src={piece.image_url} thumbWidth={900} alt={piece.product_name} className="absolute inset-0 w-full h-full object-cover" />}
               </div>
               <div className="space-y-4">
-                <p className="myra-section-note">YOUR OWN PIECE</p>
-                <h1 className="text-[clamp(28px,4vw,56px)] tracking-[0.03em] text-[#2B2B2B] leading-[1.1]">{piece.product_name}</h1>
-                <p className="text-[22px] text-[#55534E]">
+                <p className="app-sub">Your own piece</p>
+                <h1 className="text-[clamp(28px,4vw,56px)] text-[#3A3D42] leading-[1.1]">{piece.product_name}</h1>
+                <p className="text-[22px] text-[#5B5F66]">
                   {piece.styled_in ? `Styled in ${piece.styled_in} look${piece.styled_in === 1 ? '' : 's'} so far.` : 'Not styled yet — try it below.'}
                 </p>
                 <button
                   type="button"
                   onClick={() => setWays(true)}
-                  className="text-[22px] px-6 py-3.5 rounded-full bg-[#2B2B2B] text-white"
+                  className="text-[22px] px-6 py-3.5 rounded-full bg-[#3A3D42] text-white"
                 >
                   Ways to wear it{waysReady ? ' · ready' : ''}
                 </button>
@@ -84,15 +84,15 @@ export default function PieceClient({
 
             {/* STYLE THIS */}
             <section className="space-y-5">
-              <h2 className="myra-section-label">STYLE THIS</h2>
-              <p className="text-[22px] text-[#2B2B2B]">What are you wearing it for?</p>
+              <h2 className="app-h2">Style this</h2>
+              <p className="text-[22px] text-[#3A3D42]">What are you wearing it for?</p>
               <div className="flex flex-wrap gap-3">
                 {view.occasions.map((o) => (
                   <button
                     key={o.id}
                     disabled={busy}
                     onClick={() => run(o.label, { occasion: o.id })}
-                    className={`text-[22px] px-6 py-3.5 border transition-colors disabled:opacity-50 ${asked === o.label ? 'bg-[#2B2B2B] border-[#2B2B2B] text-white' : 'border-[#2B2B2B] text-[#2B2B2B] hover:bg-[#2B2B2B] hover:text-white'} rounded-full`}
+                    className={`text-[22px] px-6 py-3.5 border transition-colors disabled:opacity-50 ${asked === o.label ? 'bg-[#3A3D42] border-[#3A3D42] text-white' : 'border-[#3A3D42] text-[#3A3D42] hover:bg-[#3A3D42] hover:text-white'} rounded-full`}
                   >
                     {o.label}
                   </button>
@@ -100,7 +100,7 @@ export default function PieceClient({
               </div>
               {view.finders.length > 0 && (
                 <>
-                  <p className="text-[22px] text-[#2B2B2B] pt-2">Or find something to go with it:</p>
+                  <p className="text-[22px] text-[#3A3D42] pt-2">Or find something to go with it:</p>
                   <div className="flex flex-wrap gap-3">
                     {view.finders.map((f) => {
                       const label = `Find ${f.label} to go with it`
@@ -109,7 +109,7 @@ export default function PieceClient({
                           key={f.itemType}
                           disabled={busy}
                           onClick={() => run(label, { withType: f.itemType })}
-                          className={`text-[22px] px-6 py-3.5 border transition-colors disabled:opacity-50 ${asked === label ? 'bg-[#2B2B2B] border-[#2B2B2B] text-white' : 'border-[#2B2B2B] text-[#2B2B2B] hover:bg-[#2B2B2B] hover:text-white'} rounded-full`}
+                          className={`text-[22px] px-6 py-3.5 border transition-colors disabled:opacity-50 ${asked === label ? 'bg-[#3A3D42] border-[#3A3D42] text-white' : 'border-[#3A3D42] text-[#3A3D42] hover:bg-[#3A3D42] hover:text-white'} rounded-full`}
                         >
                           {label}
                         </button>
@@ -119,11 +119,11 @@ export default function PieceClient({
                 </>
               )}
 
-              {busy && <p className="text-[22px] text-[#55534E]">Putting outfits together and checking them…</p>}
+              {busy && <p className="text-[22px] text-[#5B5F66]">Putting outfits together and checking them…</p>}
               {error && <p className="text-[22px] text-[#B83A3A]">{error}</p>}
               {results && results.length > 0 && (
                 <div className="space-y-3">
-                  <p className="myra-section-note">{asked?.toUpperCase()}</p>
+                  <p className="app-sub">{asked}</p>
                   {view.test && hidden > 0 && (
                     <p className="text-[18px] text-[#7C838B]">{hidden} more outfit{hidden === 1 ? ' was' : 's were'} composed and not shown — they failed the look check or her size.</p>
                   )}
@@ -136,9 +136,9 @@ export default function PieceClient({
 
             {/* HOW IT HAS BEEN STYLED */}
             <section className="space-y-5">
-              <h2 className="myra-section-label">HOW IT&rsquo;S BEEN STYLED</h2>
+              <h2 className="app-h2">How it&rsquo;s been styled</h2>
               {view.styled.length === 0 ? (
-                <p className="text-[22px] text-[#55534E]">No looks with this piece yet.</p>
+                <p className="text-[22px] text-[#5B5F66]">No looks with this piece yet.</p>
               ) : (
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
                   {view.styled.map((l) => <OutfitCard key={l.look_id ?? ''} look={l} heroId={piece.item_id} />)}

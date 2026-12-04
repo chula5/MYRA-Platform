@@ -38,13 +38,13 @@ import { WAYS, type StyledWayLook, type WayMode } from '@/lib/styled-ways-core'
 import { watchWays, clearWaysReady } from './ways-watch'
 import { journeySignal } from '@/lib/journey'
 import SavePieceHeart from '@/components/me/SavePieceHeart'
-import { ArrowUpRightIcon, BackIcon, SparkleIcon } from '@/components/me/AppIcons'
+import { ArrowUpRightIcon, BackIcon, CloseIcon, SparkleIcon } from '@/components/me/AppIcons'
 import { pieceExtrasFor, type PieceExtras } from '@/app/me/ways/piece-extras'
 
 const T = 'text-[19px] xl:text-[22px] 2xl:text-[26px]'
 const T_SMALL = 'text-[17px] xl:text-[20px] 2xl:text-[23px]'
-const PILL_DARK = `${T_SMALL} px-5 py-2.5 rounded-full bg-[#2B2B2B] text-white`
-const PILL_LIGHT = `${T_SMALL} px-5 py-2.5 rounded-full border border-[#2B2B2B] text-[#2B2B2B]`
+const PILL_DARK = `${T_SMALL} px-5 py-2.5 rounded-full bg-[#0B0C0E] text-white`
+const PILL_LIGHT = `${T_SMALL} px-5 py-2.5 rounded-full border border-[#0B0C0E] text-[#0B0C0E]`
 // The sheet never gives up on its own: MYRA finishes or says it cannot, and
 // the queue (lib/styled-ways-queue) fails a job whose function died. It only
 // asks less often as the wait grows, and after five minutes says so in a
@@ -64,7 +64,7 @@ const PATIENT_AFTER_MS = 5 * 60_000
 const PATIENT_POLL_MS = 10_000
 
 /** What each way of building is called, on the chips and over the outfits. */
-const MODE_LABEL: Record<WayMode, string> = { blend: 'WITH SOMETHING NEW', inspiration: 'WITH SOMETHING NEW', wardrobe: 'WITH MY WARDROBE' }
+const MODE_LABEL: Record<WayMode, string> = { blend: 'With something new', inspiration: 'With something new', wardrobe: 'With my wardrobe' }
 
 export default function WaysToWear({
   itemId, piece, mode = 'blend', testMemberId, onClose, inline = false, heading, autoStart = true, startLabel, onStatus,
@@ -237,7 +237,7 @@ export default function WaysToWear({
   const name = (p.brand ? `${p.brand} ` : '') + (p.product_name ?? '')
   // Every picture of it, in the order they are drawn: MYRA's model shot first, then the shop's.
   const pictures = [
-    ...(gallery?.model_shot ? [{ url: gallery.model_shot, label: 'ON A MODEL' }] : []),
+    ...(gallery?.model_shot ? [{ url: gallery.model_shot, label: 'On a model' }] : []),
     ...((gallery?.photos.length ? gallery.photos : p.image_url ? [p.image_url] : []).map((url) => ({ url, label: null as string | null }))),
   ]
   const shownPhoto = photo ?? p.image_url ?? pictures[0]?.url ?? null
@@ -250,7 +250,7 @@ export default function WaysToWear({
         type="button"
         onClick={() => choose(m)}
         disabled={busy && !on}
-        className={`${T_SMALL} px-5 py-2.5 rounded-full whitespace-nowrap disabled:opacity-40 ${on ? 'bg-[#2B2B2B] text-white' : 'border border-[#2B2B2B] text-[#2B2B2B]'}`}
+        className={`${T_SMALL} px-5 py-2.5 rounded-full whitespace-nowrap disabled:opacity-40 ${on ? 'bg-[#0B0C0E] text-white' : 'border border-[#0B0C0E] text-[#0B0C0E]'}`}
         aria-pressed={on}
       >
         {label}
@@ -267,15 +267,15 @@ export default function WaysToWear({
   const [sizeOpen, setSizeOpen] = useState(false)
   const [pickedSize, setPickedSize] = useState<string | null>(null)
   const shownSize = pickedSize ?? extras?.her_size ?? extras?.sizes.find((z) => z.in_stock)?.label ?? null
-  const pill = (on: boolean) => `${on ? 'app-pill-dark' : 'app-pill'} !px-1.5 !py-3 !text-[14px] sm:!text-[16px] !whitespace-normal leading-tight w-full disabled:opacity-40`
+  const pill = (on: boolean) => `${on ? 'app-pill-dark' : 'app-pill'} !px-1.5 !py-3 !text-[15px] sm:!text-[16px] !whitespace-normal leading-tight w-full disabled:opacity-40`
   // THE PIECE, as her Product mockup draws it: the picture big, the circles on
   // it, and a white panel under it with everything she can do with the piece.
   const hero = (
     <div className="sm:grid sm:grid-cols-2 sm:gap-8 sm:items-start">
-      <div className="relative h-[50vh] sm:h-auto sm:aspect-[4/5] sm:rounded-[28px] overflow-hidden bg-white">
-        {shownPhoto && (
+      <div className="relative h-[50vh] sm:h-auto sm:aspect-[4/5] sm:rounded-[28px] overflow-hidden bg-[#E4E2DD]">
+        {shownPhoto && !dead.has(shownPhoto) && (
           <button type="button" onClick={() => setZoom(true)} className="absolute inset-0" aria-label="See the picture full screen">
-            <FallbackImage src={shownPhoto} thumbWidth={1000} alt={p.product_name ?? ''} className="absolute inset-0 w-full h-full object-cover object-top" />
+            <FallbackImage src={shownPhoto} thumbWidth={1000} alt={p.product_name ?? ''} onGone={() => bury(shownPhoto)} className="absolute inset-0 w-full h-full object-cover object-top" />
           </button>
         )}
         <div className="absolute inset-x-4 top-3 sm:top-4 flex items-center justify-between pointer-events-none">
@@ -296,7 +296,7 @@ export default function WaysToWear({
         </div>
         {owned > 0 && (
           <button type="button" onClick={() => setOwnedOpen((o) => !o)} aria-expanded={ownedOpen}
-            className="absolute left-4 bottom-11 sm:bottom-4 inline-flex items-center gap-1.5 rounded-full bg-white/85 backdrop-blur px-3.5 py-2 text-[14px] font-semibold text-[#0B0C0E] shadow-[0_4px_14px_-8px_rgba(0,0,0,0.35)]">
+            className="absolute left-4 bottom-11 sm:bottom-4 inline-flex items-center gap-1.5 rounded-full bg-white/85 backdrop-blur px-3.5 py-2 text-[15px] font-semibold text-[#0B0C0E] shadow-[0_4px_14px_-8px_rgba(0,0,0,0.35)]">
             <SparkleIcon className="w-4 h-4" />Matches {owned} {owned === 1 ? 'thing' : 'things'} you own
           </button>
         )}
@@ -327,7 +327,7 @@ export default function WaysToWear({
             {!!extras?.sizes.length && (
               <span className="relative shrink-0">
                 <button type="button" onClick={() => setSizeOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={sizeOpen}
-                  className="h-[36px] px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[#0B0C0E] text-white text-[14px] font-semibold">
+                  className="h-[36px] px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[#0B0C0E] text-white text-[15px] font-semibold">
                   {shownSize ?? 'Size'}<span aria-hidden className="text-[10px]">▾</span>
                 </button>
                 {sizeOpen && (
@@ -347,7 +347,7 @@ export default function WaysToWear({
 
 
         <div className="mt-5 space-y-2.5">
-          <TryOnAvatarButton itemId={itemId} wide label="Try it on my avatar" />
+          <TryOnAvatarButton itemId={itemId} wide label="Try it on" />
           <div className="grid grid-cols-3 gap-2">
             <button type="button" onClick={() => styleWith('blend')} disabled={busy && wayMode === 'wardrobe'} aria-pressed={wayMode !== 'wardrobe' && status !== 'idle'} className={pill(wayMode !== 'wardrobe' && status !== 'idle')}>
               Style it
@@ -376,7 +376,7 @@ export default function WaysToWear({
                   <span className="relative block aspect-[3/4] rounded-[16px] overflow-hidden bg-[#F1F2F4]">
                     <FallbackImage src={o.image_url} thumbWidth={240} alt="" onGone={() => bury('own:' + o.item_id)} className="absolute inset-0 w-full h-full object-cover" />
                   </span>
-                  <span className="block mt-1 text-[13px] text-[#5B5F66] truncate">{o.product_name}</span>
+                  <span className="block mt-1 text-[15px] text-[#5B5F66] truncate">{o.product_name}</span>
                 </button>
               ))}
             </div>
@@ -391,7 +391,7 @@ export default function WaysToWear({
                 key={`${pic.url}-${i}`}
                 type="button"
                 onClick={() => setPhoto(pic.url)}
-                className={`relative flex-none w-[64px] sm:w-[76px] aspect-square bg-[#F1F2F4] rounded-[16px] overflow-hidden ${shownPhoto === pic.url ? 'ring-2 ring-[#0B0C0E]' : ''}`}
+                className={`relative flex-none w-[64px] sm:w-[76px] aspect-square bg-[#EEEFF1] rounded-[16px] overflow-hidden transition-opacity ${shownPhoto === pic.url ? '' : 'opacity-60'}`}
                 aria-label={pic.label ? 'On a model' : `Picture ${i + 1}`}
               >
                 <FallbackImage src={pic.url} thumbWidth={240} alt="" onGone={() => bury(pic.url)} className="absolute inset-0 w-full h-full object-cover" />
@@ -424,9 +424,9 @@ export default function WaysToWear({
             <span className="relative block aspect-[3/4] bg-[#F1F2F4] rounded-[20px] overflow-hidden">
               <FallbackImage src={s.image_url} thumbWidth={360} alt="" onGone={() => bury('sim:' + s.item_id)} className="absolute inset-0 w-full h-full object-cover object-top" />
             </span>
-            <span className="block mt-2 text-[14px] font-semibold truncate">{s.brand}</span>
-            <span className="block text-[14px] text-[#5B5F66] truncate">{s.product_name}</span>
-            {typeof s.price_gbp === 'number' && <span className="block text-[14px] font-semibold">£{Math.round(s.price_gbp)}</span>}
+            <span className="block mt-2 text-[15px] font-semibold truncate">{s.brand}</span>
+            <span className="block text-[15px] text-[#5B5F66] truncate">{s.product_name}</span>
+            {typeof s.price_gbp === 'number' && <span className="block text-[15px] font-semibold">£{Math.round(s.price_gbp)}</span>}
           </button>
         ))}
       </div>
@@ -442,21 +442,21 @@ export default function WaysToWear({
         <button
           type="button"
           onClick={() => shownPhoto && setZoom(true)}
-          className="relative w-[128px] sm:w-[176px] flex-none aspect-[3/4] bg-white rounded-[12px] overflow-hidden shadow-[0_1px_8px_rgba(43,43,43,0.06)]"
+          className="relative w-[128px] sm:w-[176px] flex-none aspect-[3/4] bg-[#EEEFF1] rounded-[12px] overflow-hidden"
           aria-label={shownPhoto ? 'See the picture full screen' : undefined}
         >
-          {shownPhoto && <FallbackImage src={shownPhoto} thumbWidth={600} alt={p.product_name ?? ''} className="absolute inset-0 w-full h-full object-contain" />}
+          {shownPhoto && !dead.has(shownPhoto) && <FallbackImage src={shownPhoto} thumbWidth={600} alt={p.product_name ?? ''} onGone={() => bury(shownPhoto)} className="absolute inset-0 w-full h-full object-cover object-top" />}
         </button>
         <div className="flex-1 min-w-[200px] space-y-3">
           <div>
-            <p className={`${T_SMALL} tracking-[0.12em] text-[#6E6B65]`}>{heading ?? 'IN THE MIRROR'}</p>
-            <p className={`${T} text-[#2B2B2B] leading-tight line-clamp-2`}>{name}</p>
-            {typeof p.price_gbp === 'number' && <p className={`${T_SMALL} text-[#6E6B65] mt-0.5`}>£{Math.round(p.price_gbp)}</p>}
+            <p className="text-[15px] font-medium text-[#5B5F66]">{heading ?? 'In the mirror'}</p>
+            <p className={`${T} text-[#0B0C0E] leading-tight line-clamp-2`}>{name}</p>
+            {typeof p.price_gbp === 'number' && <p className={`${T_SMALL} text-[#5B5F66] mt-0.5`}>£{Math.round(p.price_gbp)}</p>}
           </div>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Her avatar wearing it: one tap makes the picture, the next shows it. */}
             {p.item_id && (
-              <TryOnAvatarButton itemId={p.item_id} className="relative" label="Try on my avatar" />
+              <TryOnAvatarButton itemId={p.item_id} className="relative" label="Try it on" />
             )}
             {p.url && p.item_id && (
               <ShopLink
@@ -467,8 +467,8 @@ export default function WaysToWear({
               </ShopLink>
             )}
             {onClose && (
-              <button type="button" onClick={onClose} className={`${T_SMALL} text-[#6E6B65] underline underline-offset-4`}>
-                {inline ? 'Close' : '← Back'}
+              <button type="button" onClick={onClose} className={`${T_SMALL} text-[#3A3D42] inline-flex items-center gap-1`}>
+                {inline ? 'Close' : <><BackIcon className="w-5 h-5" />Back</>}
               </button>
             )}
           </div>
@@ -478,16 +478,16 @@ export default function WaysToWear({
       {/* Its other pictures — the shop's, and MYRA's model shot — when there are any. */}
       {inline && pictures.length > 1 && (
         <div data-lenis-prevent className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1">
-          {pictures.map((pic, i) => (
+          {pictures.filter((pic) => !dead.has(pic.url)).map((pic, i) => (
             <button
               key={`${pic.url}-${i}`}
               type="button"
               onClick={() => setPhoto(pic.url)}
-              className={`relative flex-none w-[64px] sm:w-[84px] aspect-[3/4] bg-white rounded-[10px] overflow-hidden ${shownPhoto === pic.url ? 'ring-2 ring-[#2B2B2B]' : 'ring-1 ring-[rgba(43,43,43,0.1)]'}`}
+              className={`relative flex-none w-[64px] sm:w-[84px] aspect-[3/4] bg-[#EEEFF1] rounded-[10px] overflow-hidden transition-opacity ${shownPhoto === pic.url ? '' : 'opacity-60'}`}
               aria-label={pic.label ? 'On a model' : `Picture ${i + 1}`}
             >
-              <FallbackImage src={pic.url} thumbWidth={240} alt="" className="absolute inset-0 w-full h-full object-cover" />
-              {pic.label && <span className="absolute inset-x-0 bottom-0 bg-[#2B2B2B]/85 text-white text-[10px] sm:text-[11px] tracking-[0.1em] text-center py-1">{pic.label}</span>}
+              <FallbackImage src={pic.url} thumbWidth={240} alt="" onGone={() => bury(pic.url)} className="absolute inset-0 w-full h-full object-cover" />
+              {pic.label && <span className="absolute inset-x-0 bottom-0 bg-[#0B0C0E]/80 text-white text-[13px] text-center py-1">{pic.label}</span>}
             </button>
           ))}
         </div>
@@ -540,12 +540,12 @@ export default function WaysToWear({
           the piece she tapped (Chloe, 2026-11-03). */}
       {studio.length > 0 && (
         <div className="space-y-4">
-          <p className={`${T_SMALL} tracking-[0.12em] text-[#6E6B65]`}>FROM THE STUDIO · {studio.length}</p>
+          <p className="text-[15px] font-medium text-[#5B5F66]">From the studio · {studio.length}</p>
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
             {studio.map((l) => <ComposedLookCard key={l.outfit_id} look={l} heroId={itemId} testMemberId={testMemberId} />)}
           </div>
           {(looks.length > 0 || busy) && (
-            <p className={`${T_SMALL} tracking-[0.12em] text-[#6E6B65] pt-2`}>MYRA&rsquo;S WAYS FOR YOU{wayMode === 'wardrobe' ? ' · WITH YOUR WARDROBE' : ''}</p>
+            <p className="text-[15px] font-medium text-[#5B5F66] pt-2">MYRA&rsquo;s ways for you{wayMode === 'wardrobe' ? ' · with your wardrobe' : ''}</p>
           )}
         </div>
       )}
@@ -562,11 +562,11 @@ export default function WaysToWear({
             const savedLook = liked[l.styled_way_id] ?? (l.reaction === 'like' ? l.saved_look_id ?? null : null)
             return (
               <div key={l.styled_way_id} className="space-y-2">
-                {l.occasion_label && <p className={`${T_SMALL} tracking-[0.12em] text-[#6E6B65]`}>{l.occasion_label.toUpperCase()}</p>}
-                {l.image_url && (
+                {l.occasion_label && <p className="text-[15px] font-medium text-[#5B5F66]">{l.occasion_label}</p>}
+                {l.image_url && !dead.has(l.image_url) && (
                   // MYRA's picture of the outfit, made ahead; the pieces below stay for swapping.
                   <div className="relative aspect-[3/4] bg-[#E4E2DD] rounded-[14px] overflow-hidden">
-                    <FallbackImage src={l.image_url} thumbWidth={900} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                    <FallbackImage src={l.image_url} thumbWidth={900} alt="" onGone={() => bury(l.image_url as string)} className="absolute inset-0 w-full h-full object-cover object-top" />
                   </div>
                 )}
                 <BuiltOutfit
@@ -592,7 +592,7 @@ export default function WaysToWear({
                       type="button"
                       disabled={reacting === l.styled_way_id}
                       onClick={() => void react(l, 'dislike')}
-                      className={`${T_SMALL} px-5 py-2.5 rounded-full text-[#6E6B65] underline underline-offset-4 disabled:opacity-40`}
+                      className={`${T_SMALL} px-5 py-2.5 rounded-full text-[#5B5F66] underline underline-offset-4 disabled:opacity-40`}
                     >
                       Not for me
                     </button>
@@ -640,11 +640,11 @@ export default function WaysToWear({
           aria-label={name}
           data-lenis-prevent
           onClick={() => setZoom(false)}
-          className="fixed inset-0 z-[160] bg-[#141414]/85 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[160] bg-[#E4E2DD] flex items-center justify-center p-4"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shownPhoto} alt={p.product_name ?? ''} className="max-w-full max-h-[90vh] object-contain rounded-[12px] bg-white" />
-          <button type="button" aria-label="Close" className="absolute top-[calc(14px+env(safe-area-inset-top,0px))] right-4 w-11 h-11 rounded-full bg-white/90 text-[#2B2B2B] text-[22px] leading-none">×</button>
+          <img src={shownPhoto} alt={p.product_name ?? ''} className="max-w-full max-h-[90vh] supports-[height:100dvh]:max-h-[90dvh] object-contain rounded-[12px]" />
+          <button type="button" aria-label="Close" className="absolute top-[calc(14px+env(safe-area-inset-top,0px))] right-4 w-11 h-11 rounded-full bg-white/90 text-[#0B0C0E] flex items-center justify-center"><CloseIcon className="w-5 h-5" /></button>
         </div>
       )}
 

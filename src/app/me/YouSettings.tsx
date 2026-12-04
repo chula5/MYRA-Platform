@@ -42,11 +42,11 @@ function onIphone(): boolean {
 const row = 'min-w-0 rounded-[24px] bg-white/85 shadow-[0_14px_32px_-24px_rgba(43,43,43,0.35)]'
 const tile = 'flex min-w-[160px] flex-1 items-center gap-4 rounded-2xl bg-white px-4 py-4 shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]'
 const card = 'min-w-0 rounded-[28px] bg-white/80 shadow-[0_18px_40px_-24px_rgba(43,43,43,0.35)] p-6 sm:p-9'
-const heading = 'text-[clamp(26px,1.7vw,40px)] text-[#2B2B2B]'
-const label = 'text-[clamp(20px,1.1vw,28px)] text-[#55534E]'
-const field = 'w-full rounded-full bg-white px-6 py-4 text-[clamp(20px,1.1vw,28px)] text-[#2B2B2B] shadow-[0_10px_18px_-12px_rgba(120,120,120,0.6)] outline-none border-2 border-transparent focus:border-[#C9C9C9]'
+const heading = 'text-[clamp(26px,1.7vw,40px)] text-[#3A3D42]'
+const label = 'text-[clamp(20px,1.1vw,28px)] text-[#5B5F66]'
+const field = 'w-full rounded-full bg-white px-6 py-4 text-[clamp(20px,1.1vw,28px)] text-[#3A3D42] shadow-[0_10px_18px_-12px_rgba(120,120,120,0.6)] outline-none border-2 border-transparent focus:border-[#C9C9C9]'
 const pill = (on: boolean) =>
-  `rounded-full px-5 py-2.5 text-[clamp(18px,1vw,24px)] transition-colors ${on ? 'bg-[#2B2B2B] text-white' : 'bg-white text-[#55534E] hover:text-[#2B2B2B] shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]'}`
+  `rounded-full px-5 py-2.5 text-[clamp(18px,1vw,24px)] transition-colors ${on ? 'bg-[#3A3D42] text-white' : 'bg-white text-[#5B5F66] hover:text-[#3A3D42] shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]'}`
 
 function ServiceMark({ service }: { service: 'safari' | 'chrome' | 'claude' | 'chatgpt' | 'gmail' | 'calendar' | 'instagram' | 'email' }) {
   const logos: Record<typeof service, string> = {
@@ -150,8 +150,8 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
     JSON.stringify(typesLoved) !== JSON.stringify(view.typesLoved) || JSON.stringify(typesAvoided) !== JSON.stringify(view.typesAvoided)
   ), [view, name, sizes, secondHand, loved, avoided, neverWears, occasions, shapesLoved, shapesAvoided, typesLoved, typesAvoided])
 
-  if (view === undefined) return <MirrorLoading label="OPENING YOUR SETTINGS" />
-  if (view === null || !sizes) return <p className="px-6 sm:px-10 py-16 text-[24px] text-[#55534E]">Sign in to see your settings.</p>
+  if (view === undefined) return <MirrorLoading label="Opening your settings" />
+  if (view === null || !sizes) return <p className="px-6 sm:px-10 py-16 text-[24px] text-[#5B5F66]">Sign in to see your settings.</p>
 
   async function save() {
     setSaving(true); setNote(null)
@@ -185,7 +185,7 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
   }
   const titleCase = (t: string) => t.toLowerCase().replace(/(^|\s|\/|-)\S/g, (m) => m.toUpperCase())
   const chip = (st: string) => `rounded-full px-5 py-2.5 text-[clamp(18px,1vw,24px)] transition-colors ${
-    st === 'loved' ? 'bg-[#2B2B2B] text-white' : st === 'avoided' ? 'bg-[#F3E3E3] text-[#9B3A3A] line-through' : 'bg-white text-[#55534E] shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]'}`
+    st === 'loved' ? 'bg-[#3A3D42] text-white' : st === 'avoided' ? 'bg-[#F3E3E3] text-[#9B3A3A] line-through' : 'bg-white text-[#5B5F66] shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]'}`
   // Whole colour families she has (e.g. "black"), shown before the shades so saving never loses them.
   const families = COLOUR_FAMILY_IDS.filter((f) => loved.includes(f) || avoided.includes(f))
 
@@ -225,7 +225,7 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
       <div className="max-w-[860px] flex items-center justify-between gap-6 mb-6 sm:mb-8">
         <h1 className="app-h1">You</h1>
         <div className="flex items-center gap-3">
-          {note && <span className="text-[16px] text-[#55534E]">{note}</span>}
+          {note && <span className="text-[16px] text-[#5B5F66]">{note}</span>}
           <button type="button" onClick={save} disabled={!dirty || saving}
             className={dirty ? 'app-pill-dark' : 'app-pill opacity-60'}>
             {saving ? 'Saving…' : 'Save'}
@@ -240,14 +240,14 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
             <label className="mt-6 flex items-center justify-between gap-6 cursor-pointer">
               <span className={label}>Show me pre-loved and vintage pieces</span>
               <button type="button" role="switch" aria-checked={secondHand} onClick={() => setSecondHand((s) => !s)}
-                className={`relative shrink-0 w-[64px] h-[36px] rounded-full transition-colors ${secondHand ? 'bg-[#2B2B2B]' : 'bg-[#D9D9D6]'}`}>
+                className={`relative shrink-0 w-[64px] h-[36px] rounded-full transition-colors ${secondHand ? 'bg-[#3A3D42]' : 'bg-[#D9D9D6]'}`}>
                 <span className={`absolute top-[4px] w-[28px] h-[28px] rounded-full bg-white shadow transition-all ${secondHand ? 'left-[32px]' : 'left-[4px]'}`} />
               </button>
             </label>
           </>
         ))}
 
-        {fold('sizes', <>Your sizes <span className="text-[#A8A8A4] font-normal">(UK)</span></>, sizeSummary, (
+        {fold('sizes', <>Your sizes <span className="text-[#7C838B] font-normal">(UK)</span></>, sizeSummary, (
           <div className="space-y-4">
             {SIZE_CATEGORIES.map((c) => (
               <div key={c} className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3">
@@ -341,13 +341,13 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
                 : <button type="button" onClick={connectMirror} className={`${tile} text-left`}><ServiceMark service="safari" /><span className={label}>Open in Safari</span></button>}
               {MIRROR_CHROME_URL ? <a href={MIRROR_CHROME_URL} target="_blank" rel="noopener noreferrer" className={tile}><ServiceMark service="chrome" /><span className={label}>Add in Chrome</span></a>
                 : <button type="button" onClick={connectMirror} className={`${tile} text-left`}><ServiceMark service="chrome" /><span className={label}>Connect Chrome</span></button>}
-              <button type="button" onClick={connectMirror} className="flex min-w-[160px] flex-1 items-center gap-4 rounded-2xl bg-[#2B2B2B] px-4 py-4 text-left text-white"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-[#2B2B2B]">✓</span><span className={label + ' !text-white'}>{view.mirror.connected ? 'Connected' : 'Connect MYRA'}</span></button>
+              <button type="button" onClick={connectMirror} className="flex min-w-[160px] flex-1 items-center gap-4 rounded-2xl bg-[#3A3D42] px-4 py-4 text-left text-white"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-[#3A3D42]">✓</span><span className={label + ' !text-white'}>{view.mirror.connected ? 'Connected' : 'Connect MYRA'}</span></button>
             </div>
             <p className={`${label} myra-guide-text mt-4`}>iPhone: Settings → Apps → Safari → Extensions → MYRA Mirror. Then return here and connect it.</p>
             {(iphone || native) && (
               <p className={`${label} myra-guide-text mt-3 flex flex-wrap items-center gap-3`}>
                 <span className="[overflow-wrap:anywhere]">Connect opens Safari. If it doesn&rsquo;t, open Safari yourself and go to {SITE.replace(/^https?:\/\//, '')}{connectPath}.</span>
-                <button type="button" onClick={copyConnectLink} className="underline underline-offset-4 text-[#2B2B2B]">{copiedConnect ? 'Copied' : 'Copy the link'}</button>
+                <button type="button" onClick={copyConnectLink} className="underline underline-offset-4 text-[#3A3D42]">{copiedConnect ? 'Copied' : 'Copy the link'}</button>
               </p>
             )}
           </>
@@ -365,7 +365,7 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
             {link ? <span className={`${label} mt-3 block`}>Copied. It works for {link.days ?? 30} days.</span> : null}
             {link && (
               <input readOnly value={link.url} onFocus={(e) => e.currentTarget.select()}
-                className={`${field} mt-4 !text-[15px] myra-guide-text`} />
+                className={`${field} mt-4 !text-[16px] myra-guide-text`} />
             )}
           </>
         ), { anchor: 'assistant' })}
@@ -378,8 +378,8 @@ export default function YouSettings({ testMemberId, initial }: { testMemberId?: 
                   <div className="min-w-0 flex items-center gap-4">
                     <ServiceMark service={a.service} />
                     <div className="min-w-0">
-                      <p className="text-[18px] text-[#2B2B2B]">{a.title}</p>
-                      <p className="myra-guide-text text-[15px] text-[#55534E] truncate">{a.who} · {a.when}</p>
+                      <p className="text-[18px] text-[#3A3D42]">{a.title}</p>
+                      <p className="myra-guide-text text-[15px] text-[#5B5F66] truncate">{a.who} · {a.when}</p>
                     </div>
                   </div>
                   <button type="button" disabled={busy === a.id} onClick={() => letGo(a.kind, a.id, a.who)} className={pill(false)}>

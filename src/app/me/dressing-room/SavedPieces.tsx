@@ -79,10 +79,10 @@ export default function SavedPieces({ testMemberId, onCount }: { testMemberId?: 
     <section id="saved-pieces" className={`w-full ${CARD} px-5 md:px-8 py-7 space-y-6 scroll-mt-6`}>
       <div className="flex items-center gap-3">
         <img src="/shopping-bags.png" alt="" className="h-10 w-10 object-contain grayscale" />
-        <h2 className="text-[26px] xl:text-[29px] 2xl:text-[33px] tracking-[0.06em] text-[#2B2B2B]">SAVED FROM THE SHOPS</h2>
+        <h2 className="text-[26px] xl:text-[29px] 2xl:text-[33px] text-[#3A3D42]">Saved from the shops</h2>
       </div>
 
-      {error && <p className={`${T} text-[#9B3A3A]`}>{error}</p>}
+      {error && <p className={`${T} text-[#B83A3A]`}>{error}</p>}
 
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 min-[2200px]:grid-cols-6 gap-4">
         {pieces.map((p) => {
@@ -136,13 +136,13 @@ function SaleBell({ piece: p, watch, onRing }: { piece: SavedPieceView; watch?: 
       onClick={onRing}
       aria-pressed={on}
       aria-label={on ? 'Stop waiting for a sale' : 'Wait for this to go on sale'}
-      className={`mt-2 w-full flex items-center justify-center gap-2 rounded-full px-3 py-2.5 text-[15px] xl:text-[17px] tracking-[0.08em] ${on ? 'bg-[#2B2B2B] text-white' : 'border border-[rgba(43,43,43,0.28)] text-[#2B2B2B] hover:bg-white'}`}
+      className={`mt-2 w-full flex items-center justify-center gap-2 rounded-full px-3 py-2.5 text-[15px] xl:text-[17px] ${on ? 'bg-[#3A3D42] text-white' : 'border border-[rgba(43,43,43,0.28)] text-[#3A3D42] hover:bg-white'}`}
     >
       <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" aria-hidden>
         <path strokeLinecap="round" strokeLinejoin="round" d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15L6 16zM10 20a2 2 0 004 0" />
       </svg>
       <span className="truncate">
-        {onSale ? `ON SALE £${Math.round(watch!.lowest_seen!)} · WAS £${Math.round(was!)}` : on ? 'WAITING FOR SALE' : 'WAIT FOR SALE'}
+        {onSale ? `On sale £${Math.round(watch!.lowest_seen!)} · was £${Math.round(was!)}` : on ? 'Waiting for sale' : 'Wait for sale'}
       </span>
     </button>
   )
@@ -151,21 +151,21 @@ function SaleBell({ piece: p, watch, onRing }: { piece: SavedPieceView; watch?: 
 function SavedTile({ piece: p, open, gone, onOpen }: { piece: SavedPieceView; open: boolean; gone: boolean; onOpen: () => void }) {
   const ready = useWaysReady(p.item_id)
   return (
-            <button type="button" onClick={onOpen} className={`block w-full text-left bg-white rounded-[16px] overflow-hidden shadow-[0_1px_8px_rgba(43,43,43,0.06)] ${open ? 'ring-2 ring-[#2B2B2B]' : ''}`}>
+            <button type="button" onClick={onOpen} className={`block w-full text-left bg-white rounded-[16px] overflow-hidden transition-[transform,box-shadow] ${open ? '-translate-y-1 shadow-[0_16px_32px_-12px_rgba(20,22,26,0.5)]' : 'shadow-[0_1px_8px_rgba(43,43,43,0.06)]'}`}>
               <div className="relative aspect-[3/4] bg-[#F3F2F0] overflow-hidden">
                 {p.image_url && <FallbackImage src={p.image_url} thumbWidth={600} alt={p.product_name} className="absolute inset-0 w-full h-full object-cover" />}
                 {gone && (
-                  <span className="absolute top-3 left-3 rounded-full bg-[rgba(255,255,255,0.94)] px-3 py-1 text-[16px] text-[#9B3A3A]">Gone</span>
+                  <span className="absolute top-3 left-3 rounded-full bg-[rgba(255,255,255,0.94)] px-3 py-1 text-[16px] text-[#B83A3A]">Gone</span>
                 )}
                 {ready && !open && (
-                  <span className="absolute top-3 right-3 rounded-full bg-[#2B2B2B] px-3 py-1 text-[15px] text-white">Ways ready</span>
+                  <span className="absolute top-3 right-3 rounded-full bg-[#3A3D42] px-3 py-1 text-[15px] text-white">Ways ready</span>
                 )}
               </div>
               <div className="px-3 py-2">
-                <p className="text-[14px] xl:text-[16px] text-[#2B2B2B] leading-tight truncate">{p.product_name}</p>
+                <p className="text-[15px] xl:text-[16px] text-[#3A3D42] leading-tight truncate">{p.product_name}</p>
                 {/* The studio has already dressed it: a tap opens those outfits first. */}
                 {!!p.studio_count && (
-                  <p className="text-[13px] xl:text-[14px] tracking-[0.1em] text-[#7C838B] mt-0.5">STYLED IN {p.studio_count} LOOK{p.studio_count === 1 ? '' : 'S'}</p>
+                  <p className="text-[15px] text-[#5B5F66] mt-0.5">Styled in {p.studio_count} look{p.studio_count === 1 ? '' : 's'}</p>
                 )}
               </div>
             </button>

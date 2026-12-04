@@ -23,10 +23,10 @@ import { OCCASION_TYPES } from '@/lib/pilot-stylist'
 import { MirrorLoading } from '@/components/ArchiveCard'
 
 const card = 'rounded-[28px] bg-white/80 shadow-[0_18px_40px_-24px_rgba(43,43,43,0.35)] p-6 sm:p-9'
-const heading = 'text-[clamp(26px,1.7vw,40px)] text-[#2B2B2B]'
-const label = 'text-[clamp(20px,1.1vw,28px)] text-[#55534E]'
-const field = 'w-full rounded-full bg-white px-6 py-4 text-[clamp(20px,1.1vw,28px)] text-[#2B2B2B] shadow-[0_10px_18px_-12px_rgba(120,120,120,0.6)] outline-none border-2 border-transparent focus:border-[#C9C9C9]'
-const quietPill = 'rounded-full px-5 py-2.5 text-[clamp(18px,1vw,24px)] transition-colors bg-white text-[#55534E] hover:text-[#2B2B2B] shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]'
+const heading = 'text-[clamp(26px,1.7vw,40px)] text-[#3A3D42]'
+const label = 'text-[clamp(20px,1.1vw,28px)] text-[#5B5F66]'
+const field = 'w-full rounded-full bg-white px-6 py-4 text-[clamp(20px,1.1vw,28px)] text-[#3A3D42] shadow-[0_10px_18px_-12px_rgba(120,120,120,0.6)] outline-none border-2 border-transparent focus:border-[#C9C9C9]'
+const quietPill = 'rounded-full px-5 py-2.5 text-[clamp(18px,1vw,24px)] transition-colors bg-white text-[#5B5F66] hover:text-[#3A3D42] shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)]'
 
 const keyOf = (p: { item_id: string }) => p.item_id
 
@@ -59,7 +59,7 @@ export default function OutfitBuilder({ testMemberId }: { testMemberId?: string 
   )
   const helpIds = useMemo(() => new Set(wouldHelp.map(keyOf)), [wouldHelp])
 
-  if (shelves === undefined) return <MirrorLoading label="OPENING YOUR PIECES" />
+  if (shelves === undefined) return <MirrorLoading label="Opening your pieces" />
   if (shelves === null) return <p className={label}>Sign in to build an outfit.</p>
 
   const toggle = (p: BuildPiece) =>
@@ -92,7 +92,7 @@ export default function OutfitBuilder({ testMemberId }: { testMemberId?: string 
   return (
     <section className={`${card} lg:col-span-2`} data-tour="builder">
       <div className="flex items-baseline justify-between gap-4 flex-wrap">
-        <h2 className={heading}>BUILD YOUR OWN OUTFIT</h2>
+        <h2 className={heading}>Build your own outfit</h2>
       </div>
 
       {nothingToBuildWith ? (
@@ -115,10 +115,10 @@ export default function OutfitBuilder({ testMemberId }: { testMemberId?: string 
                     title={`Take ${p.product_name ?? 'this'} off`}
                   >
                     <Thumb piece={p} />
-                    <p className="mt-2 text-[clamp(15px,0.85vw,20px)] text-[#55534E] truncate">
+                    <p className="mt-2 text-[clamp(15px,0.85vw,20px)] text-[#5B5F66] truncate">
                       {p.brand_name ?? (p.source === 'wardrobe' ? 'Yours' : '')}
                     </p>
-                    <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#2B2B2B] text-white text-[16px] leading-[28px] text-center opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#3A3D42] text-white text-[16px] leading-[28px] text-center opacity-0 group-hover:opacity-100 transition-opacity">
                       ×
                     </span>
                   </button>
@@ -133,10 +133,10 @@ export default function OutfitBuilder({ testMemberId }: { testMemberId?: string 
           <div className="mt-5 flex items-start gap-3 flex-wrap">
             <span
               className="mt-[0.45em] w-2.5 h-2.5 rounded-full shrink-0"
-              style={{ background: read.tone === 'good' ? '#2B2B2B' : read.tone === 'unsure' ? '#C4A882' : '#D9D9D6' }}
+              style={{ background: read.tone === 'good' ? '#3A3D42' : read.tone === 'unsure' ? '#7C838B' : '#D9D9D6' }}
               aria-hidden
             />
-            <p className="myra-guide-text text-[clamp(21px,1.15vw,30px)] text-[#2B2B2B] flex-1 min-w-[16ch]">
+            <p className="myra-guide-text text-[clamp(21px,1.15vw,30px)] text-[#3A3D42] flex-1 min-w-[16ch]">
               {read.line}
             </p>
           </div>
@@ -172,7 +172,7 @@ export default function OutfitBuilder({ testMemberId }: { testMemberId?: string 
                 onClick={save}
                 disabled={busy}
                 className={`shrink-0 rounded-full px-9 py-4 text-[clamp(20px,1.1vw,28px)] transition-all ${
-                  busy ? 'bg-white/70 text-[#A8A8A4]' : 'bg-[#2B2B2B] text-white hover:scale-[1.03]'
+                  busy ? 'bg-white/70 text-[#7C838B]' : 'bg-[#3A3D42] text-white hover:scale-[1.03]'
                 }`}
               >
                 {busy ? 'Saving…' : 'Keep it'}
@@ -185,7 +185,7 @@ export default function OutfitBuilder({ testMemberId }: { testMemberId?: string 
           {/* ── The rails ──────────────────────────────────────────────────── */}
           <div className="mt-8">
             <label className="sr-only" htmlFor="outfit-source">Pieces to use</label>
-            <select id="outfit-source" value={source} onChange={(e) => setSource(e.target.value as typeof source)} className="rounded-full bg-white px-5 py-2.5 text-[clamp(18px,1vw,24px)] text-[#2B2B2B] shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)] outline-none">
+            <select id="outfit-source" value={source} onChange={(e) => setSource(e.target.value as typeof source)} className="rounded-full bg-white px-5 py-2.5 text-[clamp(18px,1vw,24px)] text-[#3A3D42] shadow-[0_8px_16px_-12px_rgba(120,120,120,0.7)] outline-none">
               <option value="wardrobe">Wardrobe · {shelves.wardrobe.length}</option>
               <option value="saved">New pieces · {shelves.saved.length}</option>
               <option value="both">Both · {shelves.wardrobe.length + shelves.saved.length}</option>
@@ -206,7 +206,7 @@ export default function OutfitBuilder({ testMemberId }: { testMemberId?: string 
                   title={p.product_name ?? undefined}
                 >
                   <Thumb piece={p} on={on} helps={helps} />
-                  <p className="mt-2 text-[clamp(15px,0.85vw,20px)] text-[#55534E] truncate">
+                  <p className="mt-2 text-[clamp(15px,0.85vw,20px)] text-[#5B5F66] truncate">
                     {p.brand_name ?? (p.source === 'wardrobe' ? 'Yours' : '')}
                   </p>
                 </button>
@@ -245,17 +245,16 @@ export default function OutfitBuilder({ testMemberId }: { testMemberId?: string 
 /** A piece on the rail. Marked when it is in the outfit, and marked differently
  *  when it is one MYRA thinks would settle what is off. */
 function Thumb({ piece, on, helps }: { piece: BuildPiece; on?: boolean; helps?: boolean }) {
+  const [gone, setGone] = useState(false)
   return (
-    <div
-      className={`aspect-[3/4] rounded-[16px] overflow-hidden bg-white transition-all ${
-        on ? 'ring-[3px] ring-[#2B2B2B]' : helps ? 'ring-[3px] ring-[#C4A882]' : 'ring-1 ring-[#EDEDEA]'
-      }`}
-    >
-      {piece.image_url
-        ? <img src={piece.image_url} alt={piece.product_name ?? ''} className="w-full h-full object-cover" loading="lazy" />
-        : <span className="flex items-center justify-center w-full h-full text-[clamp(14px,0.8vw,18px)] text-[#A8A8A4] px-2 text-center">
+    <div className={`relative aspect-[3/4] rounded-[16px] overflow-hidden bg-[#DADBDE] transition-opacity ${on ? 'opacity-70' : ''}`}>
+      {piece.image_url && !gone
+        ? <img src={piece.image_url} alt={piece.product_name ?? ''} onError={() => setGone(true)} className="w-full h-full object-cover" loading="lazy" />
+        : <span className="flex items-center justify-center w-full h-full text-[15px] text-[#5B5F66] px-2 text-center">
             {piece.product_name ?? 'Piece'}
           </span>}
+      {on && <span className="absolute top-2 left-2 grid h-7 w-7 place-items-center rounded-full bg-[#0B0C0E] text-white text-[15px]" aria-hidden>✓</span>}
+      {!on && helps && <span className="absolute top-2 left-2 rounded-full bg-white/90 px-2.5 py-0.5 text-[13px] font-medium text-[#0B0C0E]">Try this</span>}
     </div>
   )
 }
@@ -264,7 +263,7 @@ function Built({ build, onRemove }: { build: SavedBuild; onRemove: () => void })
   return (
     <div className="rounded-[22px] bg-white/70 p-5">
       <div className="flex items-baseline justify-between gap-4 flex-wrap">
-        <p className="text-[clamp(22px,1.2vw,30px)] text-[#2B2B2B]">
+        <p className="text-[clamp(22px,1.2vw,30px)] text-[#3A3D42]">
           {build.name || 'Untitled'}
           {build.occasion && (
             <span className="text-[#8A8F95]">
@@ -275,7 +274,7 @@ function Built({ build, onRemove }: { build: SavedBuild; onRemove: () => void })
         <button type="button" onClick={onRemove} className={quietPill}>Remove</button>
       </div>
       {build.verdict?.line && (
-        <p className="myra-guide-text text-[clamp(19px,1.05vw,26px)] text-[#55534E] mt-2">{build.verdict.line}</p>
+        <p className="myra-guide-text text-[clamp(19px,1.05vw,26px)] text-[#5B5F66] mt-2">{build.verdict.line}</p>
       )}
       <div className="mt-4 flex flex-wrap gap-3">
         {build.pieces.map((p, i) => (

@@ -122,12 +122,12 @@ export function partyHtml(member: PartyMember, pl: PartyLooks, site?: string): s
   const n = pl.looks.length
   const parts: string[] = []
   parts.push(p(`${first ? `${esc(first)}, the` : 'The'} Christmas parties and New Year’s Eve are close, so MYRA has styled ${n === 1 ? 'a look' : `${n === 3 ? 'three' : 'two'} looks`} for them: in your size, at your prices, and checked on you before it was shown.`))
-  parts.push(h('STYLED FOR PARTY SEASON'))
+  parts.push(h('Styled for party season'))
   for (const l of pl.looks) parts.push(lookBlock(l, base))
-  parts.push(sectionLink(`${base}/me/looks`, 'SEE ALL YOUR LOOKS'))
+  parts.push(sectionLink(`${base}/me/looks`, 'See all your looks'))
   parts.push(h('WANT IT FOR A PARTICULAR NIGHT?'))
   parts.push(p('Tell MYRA what it is and where, and she styles for that night: the office party, a dinner, the one you are hosting.'))
-  parts.push(sectionLink(`${base}/me/looks`, 'ASK FOR A LOOK'))
+  parts.push(sectionLink(`${base}/me/looks`, 'Ask for a look'))
   parts.push(p('Reply to this email and it comes straight to Chloe.', 'margin-top:26px;'))
   return memberCardShell('Party season', parts.join('\n'))
 }

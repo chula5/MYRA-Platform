@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import type { Item, Brand } from '@/types/database'
 import { openShop } from '@/components/ShopLink'
+import { ArrowUpRightIcon } from '@/components/me/AppIcons'
 
 type SourceItem = Item & { brand: Brand }
 
@@ -196,7 +197,7 @@ function SourceItemRow({ item, outfitId }: { item: SourceItem; outfitId?: string
 
       {/* Link arrow */}
       <span className="text-[#4A4E57] text-sm sm:text-base opacity-40 group-hover:opacity-100 transition-opacity duration-300 flex-shrink-0">
-        ↗
+        <ArrowUpRightIcon className="w-4 h-4" aria-hidden="true" />
       </span>
     </div>
   )

@@ -551,26 +551,26 @@ function digestHtml(rows: PendingRow[]): string {
       const brand = r.item?.brand?.name ?? ''
       const line = ALERT_COPY[r.kind](r.size_label)
       const img = r.item?.image_url
-        ? `<img src="${r.item.image_url}" width="72" style="display:block;width:72px;border-radius:6px;border:1px solid #e2e0db;" />`
-        : `<div style="width:72px;height:96px;background:#ededed;border-radius:6px;"></div>`
+        ? `<img src="${r.item.image_url}" width="72" style="display:block;width:72px;border-radius:6px;border:0;" />`
+        : ''
       return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 14px 0;"><tr>
 <td style="padding-right:14px;vertical-align:top;">${img}</td>
 <td style="vertical-align:top;font-family:Helvetica,Arial,sans-serif;">
-  <p style="margin:0;font-size:11px;letter-spacing:0.1em;color:#a8a8a4;text-transform:uppercase;">${brand}</p>
-  <p style="margin:2px 0 4px 0;font-size:14px;color:#4a4e57;">${name}</p>
-  <p style="margin:0;font-size:13px;color:#0a0a0a;">${line}</p>
+  <p style="margin:0;font-size:14px;font-weight:600;color:#5b5f66;">${brand}</p>
+  <p style="margin:2px 0 4px 0;font-size:15px;color:#2b2b2b;">${name}</p>
+  <p style="margin:0;font-size:15px;color:#0a0a0a;">${line}</p>
 </td></tr></table>`
     })
     .join('')
 
   const anyRestyle = rows.some((r) => r.kind === 'restyled' || r.kind === 'unique_sold')
   const closing = anyRestyle
-    ? `<p style="margin:18px 0 0 0;font-size:13px;color:#6b6b6b;">An item in a look you saved has sold — here's how we'd restyle it.</p>`
+    ? `<p style="margin:18px 0 0 0;font-size:15px;color:#5b5f66;">An item in a look you saved has sold — here's how we'd restyle it.</p>`
     : ''
 
   return emailShell(
-    'YOUR SAVED PIECES',
-    `${body}${closing}<p style="margin:22px 0 0 0;">${emailButton(siteUrl('/me'), 'OPEN YOUR WARDROBE')}</p>`,
-    'MYRA · YOU CAN CHANGE WHAT YOU HEAR ABOUT IN YOUR SETTINGS',
+    'Your saved pieces',
+    `${body}${closing}<p style="margin:22px 0 0 0;">${emailButton(siteUrl('/me'), 'Open your wardrobe')}</p>`,
+    'MYRA · You can change what you hear about in your settings',
   )
 }

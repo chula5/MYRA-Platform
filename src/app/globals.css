@@ -766,8 +766,12 @@ html.myra-app body:has(.myra-web-only) { background-color: #E6E6E9; }
 /* The page never rubber-bands: the header and tab bar stay put while only
    the room between them scrolls (Chloe, 2026-12-02). */
 html:has(.myra-app), html:has(.myra-app) body { overscroll-behavior-y: none; }
+/* The same, for browsers without :has() — HtmlClass puts the class on <html>. */
+html.myra-app-html, html.myra-app-html body { overscroll-behavior-y: none; }
+/* No grey flash on tap in iOS WebKit. */
+.myra-app { -webkit-tap-highlight-color: transparent; }
 
-.app-kicker { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6F76; font-weight: 600; }
+.app-kicker { font-size: 15px; font-weight: 500; color: #5B5F66; }
 .app-h1 {
   font-size: clamp(34px, 4.4vw, 64px); line-height: 1.02; letter-spacing: -0.035em;
   font-weight: 800; color: #0B0C0E;
@@ -786,7 +790,8 @@ html:has(.myra-app), html:has(.myra-app) body { overscroll-behavior-y: none; }
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 .app-card-dark { background: #0B0C0E; color: #fff; border-radius: 26px; }
-.app-photo { border-radius: 22px; overflow: hidden; background: #DADBDE; }
+/* isolation: WebKit drops the rounded clip on a child mid-transform without it. */
+.app-photo { border-radius: 22px; overflow: hidden; background: #DADBDE; isolation: isolate; }
 
 /* Round white buttons — the four in the corner, back, filters, share. */
 .app-circle {
@@ -844,7 +849,7 @@ html:has(.myra-app), html:has(.myra-app) body { overscroll-behavior-y: none; }
 .app-tab-on { background: #fff; box-shadow: 0 4px 14px -6px rgba(20, 22, 26, 0.3); }
 
 /* Rows that scroll sideways without a scrollbar. */
-.app-row { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 24px; }
+.app-row { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 24px; }
 @media (min-width: 640px) { .app-row { scroll-padding-inline: 40px; } }
 .app-row::-webkit-scrollbar { display: none; }
 .app-row > * { scroll-snap-align: start; }

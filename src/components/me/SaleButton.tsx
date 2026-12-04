@@ -22,7 +22,7 @@ export default function SaleButton({ showLabel = true }: { showLabel?: boolean }
   }, [])
 
   return (
-    <Link href="/me/sale" aria-label={count ? `Sale — ${count} of your brands` : 'Sale'} className="app-circle shrink-0">
+    <Link href="/me/sale" aria-label={count ? `Sale — ${count} of your brands on sale` : 'Sale'} className="app-circle shrink-0">
       <TagIcon />
       {count > 0 && <span aria-hidden className="app-badge">{count}</span>}
     </Link>

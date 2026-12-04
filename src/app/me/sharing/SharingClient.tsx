@@ -23,7 +23,7 @@ import {
 
 const T = 'text-[18px] xl:text-[21px] 2xl:text-[24px]'
 const T_SMALL = 'text-[16px] xl:text-[18px] 2xl:text-[21px]'
-const LABEL = 'text-[15px] xl:text-[17px] 2xl:text-[19px] tracking-[0.16em] text-[#7C838B]'
+const LABEL = 'text-[15px] xl:text-[17px] 2xl:text-[19px] font-medium text-[#5B5F66]'
 const CARD = 'rounded-[18px] bg-white/85 shadow-[0_2px_14px_rgba(43,43,43,0.08)]'
 const CHAT_POLL_MS = 8_000
 const LIST_POLL_MS = 30_000
@@ -55,16 +55,16 @@ export default function SharingClient({ initial, testMemberId, openChatId }: { i
   const first = view?.name ? view.name.split(' ')[0] : ''
 
   return (
-    <div className="-mx-6 sm:-mx-10 -my-10 min-h-[calc(100vh-80px)] flex flex-col">
+    <div className="-mx-6 sm:-mx-10 -my-10 min-h-[calc(100vh-80px)] supports-[height:100dvh]:min-h-[calc(100dvh-80px)] flex flex-col">
       {/* The top of the room. On a phone it steps aside while a chat is open. */}
       <header className={`px-6 sm:px-10 pt-8 sm:pt-10 pb-6 ${pane === 'chat' ? 'hidden md:block' : ''}`}>
         {/* Just the one line up top (Chloe, 2026-10-17): no small SHARING label over it. */}
-        <h1 className="text-[clamp(30px,3.6vw,52px)] 2xl:text-[clamp(46px,3.6vw,76px)] tracking-[0.03em] text-[#2B2B2B] leading-[1.05]">SHARING IS CARING</h1>
-        <p className={`myra-guide-text normal-case ${T} text-[#55534E] mt-3 max-w-3xl`}>
-          Friends find you by your email{view?.handle ? <> or <span className="text-[#2B2B2B]">@{view.handle}</span></> : ''}.
+        <h1 className="text-[clamp(30px,3.6vw,52px)] 2xl:text-[clamp(46px,3.6vw,76px)] text-[#3A3D42] leading-[1.05]">Sharing is caring</h1>
+        <p className={`myra-guide-text normal-case ${T} text-[#5B5F66] mt-3 max-w-3xl`}>
+          Friends find you by your email{view?.handle ? <> or <span className="text-[#3A3D42]">@{view.handle}</span></> : ''}.
           {view && !view.test && <> <HandleEditor handle={view.handle} onSaved={(h) => setView((v) => (v ? { ...v, handle: h } : v))} /></>}
         </p>
-        {view?.test && <p className="text-[14px] sm:text-[15px] tracking-[0.1em] text-[#7C838B] mt-3">TESTING AS {first.toUpperCase()} — NOTHING IS SENT</p>}
+        {view?.test && <p className="text-[15px] text-[#7C838B] mt-3">Testing as {first} — nothing is sent</p>}
         {view?.error && <p className={`myra-guide-text normal-case ${T} text-[#B83A3A] mt-3`}>{view.error}</p>}
       </header>
 
@@ -77,7 +77,7 @@ export default function SharingClient({ initial, testMemberId, openChatId }: { i
             <>
               {view.requestsIn.length > 0 && (
                 <section>
-                  <p className={`${LABEL} mb-3`}>FRIENDS ASKING</p>
+                  <p className={`${LABEL} mb-3`}>Friends asking</p>
                   <div className="space-y-2">
                     {view.requestsIn.map((r) => (
                       <AskRow key={r.friendship_id} name={r.name} handle={r.handle} test={view.test}
@@ -94,9 +94,9 @@ export default function SharingClient({ initial, testMemberId, openChatId }: { i
 
               <section>
                 <div className="flex items-center justify-between mb-3">
-                  <p className={LABEL}>YOUR CHATS</p>
+                  <p className={LABEL}>Your chats</p>
                   {view.friends.length >= 2 && (
-                    <button type="button" onClick={() => setGroupOpen((o) => !o)} className={`${T_SMALL} tracking-[0.08em] text-[#2B2B2B] underline underline-offset-4`}>
+                    <button type="button" onClick={() => setGroupOpen((o) => !o)} className={`${T_SMALL} text-[#3A3D42] underline underline-offset-4`}>
                       {groupOpen ? 'Close' : '+ Group'}
                     </button>
                   )}
@@ -116,7 +116,7 @@ export default function SharingClient({ initial, testMemberId, openChatId }: { i
               </section>
 
               <section>
-                <p className={`${LABEL} mb-3`}>FRIENDS</p>
+                <p className={`${LABEL} mb-3`}>Friends</p>
                 <AddFriend testMemberId={testMemberId} test={view.test} onChanged={refresh} />
                 {view.requestsOut.length > 0 && (
                   <ul className="mt-4 space-y-1">
@@ -124,10 +124,10 @@ export default function SharingClient({ initial, testMemberId, openChatId }: { i
                       <li key={r.friendship_id} className="flex items-center gap-3 px-2 py-2">
                         <Initial name={r.name} dark={false} size="md" />
                         <span className="min-w-0 flex-1">
-                          <span className={`myra-guide-text normal-case block truncate ${T_SMALL} text-[#55534E]`}>{r.name}</span>
-                          <span className="block text-[14px] tracking-[0.1em] text-[#A8A8A4]">WAITING FOR HER</span>
+                          <span className={`myra-guide-text normal-case block truncate ${T_SMALL} text-[#5B5F66]`}>{r.name}</span>
+                          <span className="block text-[15px] text-[#7C838B]">Waiting for her</span>
                         </span>
-                        {!view.test && <button type="button" onClick={async () => { await unfriend(r.member_id, testMemberId); await refresh() }} className="text-[14px] tracking-[0.1em] text-[#7C838B] hover:text-[#2B2B2B]">TAKE BACK</button>}
+                        {!view.test && <button type="button" onClick={async () => { await unfriend(r.member_id, testMemberId); await refresh() }} className="text-[15px] text-[#7C838B] hover:text-[#3A3D42]">Take back</button>}
                       </li>
                     ))}
                   </ul>
@@ -140,10 +140,10 @@ export default function SharingClient({ initial, testMemberId, openChatId }: { i
                         <li key={f.member_id} className="flex items-center gap-3 px-2 py-2">
                           <Initial name={f.name} size="md" />
                           <span className="min-w-0 flex-1">
-                            <span className={`myra-guide-text normal-case block truncate ${T_SMALL} text-[#2B2B2B]`}>{f.name}</span>
-                            {f.handle && <span className="block text-[14px] tracking-[0.08em] text-[#A8A8A4] truncate">@{f.handle}</span>}
+                            <span className={`myra-guide-text normal-case block truncate ${T_SMALL} text-[#3A3D42]`}>{f.name}</span>
+                            {f.handle && <span className="block text-[15px] text-[#7C838B] truncate">@{f.handle}</span>}
                           </span>
-                          {direct && <button type="button" onClick={() => openChat(direct.chat_id)} className="text-[14px] tracking-[0.1em] text-[#2B2B2B] underline underline-offset-4">CHAT</button>}
+                          {direct && <button type="button" onClick={() => openChat(direct.chat_id)} className="text-[15px] text-[#3A3D42] underline underline-offset-4">Chat</button>}
                         </li>
                       )
                     })}
@@ -164,7 +164,7 @@ export default function SharingClient({ initial, testMemberId, openChatId }: { i
               <p className={`myra-guide-text normal-case ${T} text-[#7C838B] max-w-md`}>
                 {view?.friends.length ? 'Pick a chat, or share something from your looks and it will land here.' : 'Add a friend by her email or @handle. Once she accepts, you can share outfits with each other here.'}
               </p>
-              {!!view?.friends.length && <Link href="/me/looks" className={`${T_SMALL} mt-6 inline-block px-5 py-2.5 rounded-full border border-[#2B2B2B] text-[#2B2B2B]`}>Looks</Link>}
+              {!!view?.friends.length && <Link href="/me/looks" className={`${T_SMALL} mt-6 inline-block px-5 py-2.5 rounded-full border border-[#3A3D42] text-[#3A3D42]`}>Looks</Link>}
             </div>
           )}
         </section>
@@ -180,22 +180,22 @@ function HandleEditor({ handle, onSaved }: { handle: string | null; onSaved: (h:
   const [value, setValue] = useState(handle ?? '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className="underline underline-offset-4 text-[#2B2B2B]">{handle ? 'Change your handle' : 'Choose a handle'}</button>
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="underline underline-offset-4 text-[#3A3D42]">{handle ? 'Change your handle' : 'Choose a handle'}</button>
   return (
     <span className="inline-flex flex-wrap items-center gap-2 align-middle">
       <span className="inline-flex items-center bg-white border border-[rgba(43,43,43,0.25)] rounded-full pl-4 pr-1 py-1">
         <span className="text-[#7C838B]">@</span>
         <input value={value} onChange={(e) => setValue(e.target.value)} autoFocus maxLength={30} placeholder="yourname" aria-label="Your handle"
-          className={`myra-guide-text normal-case bg-transparent ${T_SMALL} w-[160px] px-1 py-1 focus:outline-none text-[#2B2B2B]`} />
+          className={`myra-guide-text normal-case bg-transparent ${T_SMALL} w-[160px] px-1 py-1 focus:outline-none text-[#3A3D42]`} />
         <button type="button" disabled={busy} onClick={async () => {
           setBusy(true); setError(null)
           const r = await setMyHandle(value)
           setBusy(false)
           if (r.error) { setError(r.error); return }
           onSaved(r.handle!); setOpen(false)
-        }} className={`${T_SMALL} rounded-full bg-[#2B2B2B] text-white px-4 py-1.5 disabled:opacity-40`}>{busy ? '…' : 'Keep'}</button>
+        }} className={`${T_SMALL} rounded-full bg-[#3A3D42] text-white px-4 py-1.5 disabled:opacity-40`}>{busy ? '…' : 'Keep'}</button>
       </span>
-      <button type="button" onClick={() => { setOpen(false); setError(null) }} className="text-[14px] tracking-[0.1em] text-[#7C838B]">CANCEL</button>
+      <button type="button" onClick={() => { setOpen(false); setError(null) }} className="text-[15px] text-[#7C838B]">Cancel</button>
       {error && <span className="text-[#B83A3A]">{error}</span>}
     </span>
   )
@@ -209,15 +209,15 @@ function AskRow({ name, handle, test, onAnswer }: { name: string; handle: string
       <div className="flex items-center gap-3">
         <Initial name={name} size="md" />
         <span className="min-w-0 flex-1">
-          <span className={`myra-guide-text normal-case block truncate ${T_SMALL} text-[#2B2B2B]`}>{name}</span>
-          <span className="block text-[14px] tracking-[0.08em] text-[#A8A8A4] truncate">{handle ? `@${handle} · ` : ''}WOULD LIKE TO SHARE WITH YOU</span>
+          <span className={`myra-guide-text normal-case block truncate ${T_SMALL} text-[#3A3D42]`}>{name}</span>
+          <span className="block text-[15px] text-[#7C838B] truncate">{handle ? `@${handle} · ` : ''}would like to share with you</span>
         </span>
       </div>
       <div className="flex items-center gap-2 mt-3">
         <button type="button" disabled={!!busy || test} onClick={async () => { setBusy('yes'); setError(await onAnswer(true)); setBusy(null) }}
-          className={`${T_SMALL} px-4 py-2 rounded-full bg-[#2B2B2B] text-white disabled:opacity-40`}>{busy === 'yes' ? '…' : 'Yes, please'}</button>
+          className={`${T_SMALL} px-4 py-2 rounded-full bg-[#3A3D42] text-white disabled:opacity-40`}>{busy === 'yes' ? '…' : 'Yes, please'}</button>
         <button type="button" disabled={!!busy || test} onClick={async () => { setBusy('no'); setError(await onAnswer(false)); setBusy(null) }}
-          className={`${T_SMALL} px-4 py-2 rounded-full text-[#6E6B65] underline underline-offset-4 disabled:opacity-40`}>Not now</button>
+          className={`${T_SMALL} px-4 py-2 rounded-full text-[#5B5F66] underline underline-offset-4 disabled:opacity-40`}>Not now</button>
       </div>
       {error && <p className={`myra-guide-text normal-case ${T_SMALL} text-[#B83A3A] mt-2`}>{error}</p>}
     </div>
@@ -232,14 +232,14 @@ function ChatRow({ chat, active, onOpen }: { chat: ChatSummary; active: boolean;
         {chat.is_group ? <GroupMark names={chat.others.map((o) => o.name)} /> : <Initial name={chat.title} size="lg" />}
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-3">
-            <span className={`myra-guide-text normal-case truncate ${T} ${chat.unread ? 'text-[#0A0A0A]' : 'text-[#2B2B2B]'}`}>{chat.title}</span>
-            {when && <span className="shrink-0 text-[13px] tracking-[0.08em] text-[#A8A8A4]">{when}</span>}
+            <span className={`myra-guide-text normal-case truncate ${T} ${chat.unread ? 'text-[#0A0A0A]' : 'text-[#3A3D42]'}`}>{chat.title}</span>
+            {when && <span className="shrink-0 text-[15px] text-[#7C838B]">{when}</span>}
           </span>
-          <span className={`myra-guide-text normal-case block truncate ${T_SMALL} ${chat.unread ? 'text-[#2B2B2B]' : 'text-[#7C838B]'}`}>
+          <span className={`myra-guide-text normal-case block truncate ${T_SMALL} ${chat.unread ? 'text-[#3A3D42]' : 'text-[#7C838B]'}`}>
             {chat.last ? `${chat.last.sender_name}: ${chat.last.body}` : 'Say hello'}
           </span>
         </span>
-        {chat.unread > 0 && <span aria-label={`${chat.unread} new`} className="shrink-0 min-w-[26px] h-[26px] px-2 rounded-full bg-[#2B2B2B] text-white text-[14px] tracking-normal flex items-center justify-center">{chat.unread}</span>}
+        {chat.unread > 0 && <span aria-label={`${chat.unread} new`} className="shrink-0 min-w-[26px] h-[26px] px-2 rounded-full bg-[#3A3D42] text-white text-[14px] tracking-normal flex items-center justify-center">{chat.unread}</span>}
       </button>
     </li>
   )
@@ -250,8 +250,8 @@ function GroupMark({ names }: { names: string[] }) {
   const b = names[1] ?? names[0] ?? '?'
   return (
     <span aria-hidden className="relative w-14 h-14 shrink-0">
-      <span className="absolute left-0 top-0 w-10 h-10 rounded-full bg-white text-[#2B2B2B] text-[18px] flex items-center justify-center ring-2 ring-[#E6E6E9]">{a.trim()[0]?.toUpperCase()}</span>
-      <span className="absolute right-0 bottom-0 w-10 h-10 rounded-full bg-[#2B2B2B] text-white text-[18px] flex items-center justify-center ring-2 ring-[#E6E6E9]">{b.trim()[0]?.toUpperCase()}</span>
+      <span className="absolute left-0 top-0 w-10 h-10 rounded-full bg-white text-[#3A3D42] text-[18px] flex items-center justify-center border-2 border-[#E6E6E9]">{a.trim()[0]?.toUpperCase()}</span>
+      <span className="absolute right-0 bottom-0 w-10 h-10 rounded-full bg-[#3A3D42] text-white text-[18px] flex items-center justify-center border-2 border-[#E6E6E9]">{b.trim()[0]?.toUpperCase()}</span>
     </span>
   )
 }
@@ -263,20 +263,20 @@ function GroupMaker({ view, testMemberId, onMade }: { view: SharingView; testMem
   const [error, setError] = useState<string | null>(null)
   return (
     <div className={`${CARD} px-4 py-4 mb-4`}>
-      <p className="text-[14px] tracking-[0.14em] text-[#7C838B] mb-3">A GROUP OF FRIENDS</p>
+      <p className="text-[15px] text-[#7C838B] mb-3">A group of friends</p>
       <div className="flex flex-wrap gap-2">
         {view.friends.map((f) => {
           const on = picked.has(f.member_id)
           return (
             <button key={f.member_id} type="button" aria-pressed={on} onClick={() => setPicked((cur) => { const n = new Set(cur); if (n.has(f.member_id)) n.delete(f.member_id); else n.add(f.member_id); return n })}
-              className={`${T_SMALL} inline-flex items-center gap-2 rounded-full pl-1.5 pr-4 py-1.5 border ${on ? 'bg-[#2B2B2B] text-white border-[#2B2B2B]' : 'bg-white text-[#2B2B2B] border-[rgba(43,43,43,0.2)]'}`}>
+              className={`${T_SMALL} inline-flex items-center gap-2 rounded-full pl-1.5 pr-4 py-1.5 border ${on ? 'bg-[#3A3D42] text-white border-[#3A3D42]' : 'bg-white text-[#3A3D42] border-[rgba(43,43,43,0.2)]'}`}>
               <Initial name={f.name} dark={!on} /><span className="myra-guide-text normal-case">{f.name.split(' ')[0]}</span>
             </button>
           )
         })}
       </div>
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Call it something (optional)" maxLength={60}
-        className={`myra-guide-text normal-case mt-3 w-full ${T_SMALL} bg-white border border-[rgba(43,43,43,0.25)] rounded-full px-4 py-2.5 text-[#2B2B2B] placeholder:text-[#A8A8A4] focus:outline-none focus:border-[#2B2B2B]`} />
+        className={`myra-guide-text normal-case mt-3 w-full ${T_SMALL} bg-white border border-[rgba(43,43,43,0.25)] rounded-full px-4 py-2.5 text-[#3A3D42] placeholder:text-[#7C838B] focus:outline-none focus:border-[#3A3D42]`} />
       {error && <p className={`myra-guide-text normal-case ${T_SMALL} text-[#B83A3A] mt-2`}>{error}</p>}
       <button type="button" disabled={busy || picked.size < 2 || view.test} onClick={async () => {
         setBusy(true); setError(null)
@@ -284,7 +284,7 @@ function GroupMaker({ view, testMemberId, onMade }: { view: SharingView; testMem
         setBusy(false)
         if (r.error || !r.chatId) { setError(r.error ?? 'Could not start the chat'); return }
         await onMade(r.chatId)
-      }} className={`${T_SMALL} mt-3 px-5 py-2.5 rounded-full bg-[#2B2B2B] text-white disabled:opacity-40`}>{busy ? 'Starting…' : 'Start the chat'}</button>
+      }} className={`${T_SMALL} mt-3 px-5 py-2.5 rounded-full bg-[#3A3D42] text-white disabled:opacity-40`}>{busy ? 'Starting…' : 'Start the chat'}</button>
     </div>
   )
 }
@@ -325,10 +325,10 @@ function AddFriend({ testMemberId, test, onChanged }: { testMemberId?: string; t
     <div>
       <div className="relative">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add a friend by email or @handle" aria-label="Add a friend by email or handle" autoCapitalize="none" autoCorrect="off"
-          className={`myra-guide-text normal-case w-full ${T_SMALL} bg-white border border-[rgba(43,43,43,0.25)] rounded-full pl-12 pr-4 py-3 text-[#2B2B2B] placeholder:text-[#A8A8A4] focus:outline-none focus:border-[#2B2B2B]`} />
+          className={`myra-guide-text normal-case w-full ${T_SMALL} bg-white border border-[rgba(43,43,43,0.25)] rounded-full pl-12 pr-4 py-3 text-[#3A3D42] placeholder:text-[#7C838B] focus:outline-none focus:border-[#3A3D42]`} />
         <span aria-hidden className="absolute left-4 top-1/2 -translate-y-1/2 text-[#7C838B] text-[22px] leading-none">+</span>
       </div>
-      {searching && <p className={`myra-guide-text normal-case ${T_SMALL} text-[#A8A8A4] mt-2 px-2`}>Looking…</p>}
+      {searching && <p className={`myra-guide-text normal-case ${T_SMALL} text-[#7C838B] mt-2 px-2`}>Looking…</p>}
       {!searching && people && people.length === 0 && (
         <p className={`myra-guide-text normal-case ${T_SMALL} text-[#7C838B] mt-2 px-2`}>
           {q.includes('@') && !q.startsWith('@') ? 'No one on MYRA with that email yet. She can apply at myraassistant.co.uk.' : 'No one by that name or handle.'}
@@ -340,13 +340,13 @@ function AddFriend({ testMemberId, test, onChanged }: { testMemberId?: string; t
             <li key={p.member_id} className="flex items-center gap-3 px-2 py-2">
               <Initial name={p.name} size="md" />
               <span className="min-w-0 flex-1">
-                <span className={`myra-guide-text normal-case block truncate ${T_SMALL} text-[#2B2B2B]`}>{p.name}</span>
-                {p.handle && <span className="block text-[14px] tracking-[0.08em] text-[#A8A8A4] truncate">@{p.handle}</span>}
+                <span className={`myra-guide-text normal-case block truncate ${T_SMALL} text-[#3A3D42]`}>{p.name}</span>
+                {p.handle && <span className="block text-[15px] text-[#7C838B] truncate">@{p.handle}</span>}
               </span>
-              {p.relationship === 'friends' ? <span className="text-[14px] tracking-[0.1em] text-[#7C838B]">FRIENDS</span>
-                : p.relationship === 'asked' ? <span className="text-[14px] tracking-[0.1em] text-[#7C838B]">ASKED</span>
-                : p.relationship === 'asked_you' ? <span className="text-[14px] tracking-[0.1em] text-[#7C838B]">ASKED YOU ↑</span>
-                : <button type="button" disabled={asking === p.member_id || test} onClick={() => void ask(p)} className={`${T_SMALL} px-4 py-1.5 rounded-full bg-[#2B2B2B] text-white disabled:opacity-40`}>{asking === p.member_id ? '…' : 'Ask'}</button>}
+              {p.relationship === 'friends' ? <span className="text-[15px] text-[#7C838B]">Friends</span>
+                : p.relationship === 'asked' ? <span className="text-[15px] text-[#7C838B]">Asked</span>
+                : p.relationship === 'asked_you' ? <span className="text-[15px] text-[#7C838B]">Asked you ↑</span>
+                : <button type="button" disabled={asking === p.member_id || test} onClick={() => void ask(p)} className={`${T_SMALL} px-4 py-1.5 rounded-full bg-[#3A3D42] text-white disabled:opacity-40`}>{asking === p.member_id ? '…' : 'Ask'}</button>}
             </li>
           ))}
         </ul>
@@ -396,20 +396,20 @@ function ChatPane({ chat, test, testMemberId, onBack, onSent }: { chat: ChatSumm
   return (
     <>
       <header className="flex items-center gap-3 px-6 sm:px-8 py-4 border-b border-[rgba(43,43,43,0.14)]">
-        <button type="button" onClick={onBack} aria-label="Back to your chats" className="md:hidden text-[26px] leading-none text-[#7C838B] hover:text-[#2B2B2B] pr-1">←</button>
+        <button type="button" onClick={onBack} aria-label="Back to your chats" className="md:hidden text-[26px] leading-none text-[#7C838B] hover:text-[#3A3D42] pr-1">←</button>
         {chat.is_group ? <GroupMark names={chat.others.map((o) => o.name)} /> : <Initial name={chat.title} size="lg" />}
         <div className="min-w-0">
           <p className={`myra-guide-text normal-case truncate text-[22px] sm:text-[26px] text-[#0A0A0A] leading-tight`}>{chat.title}</p>
-          <p className="text-[14px] sm:text-[15px] tracking-[0.1em] text-[#7C838B] truncate">
-            {chat.is_group ? chat.others.map((o) => o.name.split(' ')[0]).join(', ').toUpperCase() : chat.others[0]?.handle ? `@${chat.others[0].handle}` : 'FRIENDS ON MYRA'}
+          <p className="text-[15px] text-[#7C838B] truncate">
+            {chat.is_group ? chat.others.map((o) => o.name.split(' ')[0]).join(', ') : chat.others[0]?.handle ? `@${chat.others[0].handle}` : 'Friends on MYRA'}
           </p>
         </div>
       </header>
 
       <div ref={scroller} data-lenis-prevent onScroll={(e) => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}
-        className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 max-h-[calc(100vh-330px)] md:max-h-none">
+        className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 max-h-[calc(100vh-330px)] supports-[height:100dvh]:max-h-[calc(100dvh-330px)] md:max-h-none">
         {messages === null ? (
-          <p className={`myra-guide-text normal-case ${T} text-[#A8A8A4]`}>Opening…</p>
+          <p className={`myra-guide-text normal-case ${T} text-[#7C838B]`}>Opening…</p>
         ) : messages.length === 0 ? (
           <p className={`myra-guide-text normal-case ${T} text-[#7C838B] max-w-lg`}>
             Nothing here yet. Say hello — or share an outfit from your looks, a piece from your dressing room, and it lands here.
@@ -425,13 +425,13 @@ function ChatPane({ chat, test, testMemberId, onBack, onSent }: { chat: ChatSumm
       <form data-journey-form="private" onSubmit={(e) => { e.preventDefault(); void send(draft) }} className="border-t border-[rgba(43,43,43,0.14)] px-6 sm:px-8 pt-4 pb-6 myra-pearl">
         <div className="flex items-center gap-2">
           <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={test ? 'Testing as her — nothing is sent' : `Say something to ${chat.is_group ? 'the group' : chat.title.split(' ')[0]}…`} disabled={test}
-            className={`myra-guide-text normal-case flex-1 min-w-0 bg-white border border-[rgba(43,43,43,0.25)] rounded-full px-6 py-4 ${T} text-[#2B2B2B] placeholder:text-[#A8A8A4] focus:outline-none focus:border-[#2B2B2B] disabled:opacity-60`} />
+            className={`myra-guide-text normal-case flex-1 min-w-0 bg-white border border-[rgba(43,43,43,0.25)] rounded-full px-6 py-4 ${T} text-[#3A3D42] placeholder:text-[#7C838B] focus:outline-none focus:border-[#3A3D42] disabled:opacity-60`} />
           <MicButton onText={(t, final) => { setDraft(t); if (final && t.trim() && !busy && !test) void send(t) }} />
-          <button type="submit" disabled={busy || !draft.trim() || test} aria-label="Send" className="w-14 h-14 rounded-full bg-[#2B2B2B] text-white flex items-center justify-center hover:bg-[#0A0A0A] disabled:opacity-40">
+          <button type="submit" disabled={busy || !draft.trim() || test} aria-label="Send" className="w-14 h-14 rounded-full bg-[#3A3D42] text-white flex items-center justify-center hover:bg-[#0A0A0A] disabled:opacity-40">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M4 12h15M13 6l6 6-6 6" /></svg>
           </button>
         </div>
-        <p className="text-[13px] sm:text-[14px] tracking-[0.1em] text-[#A8A8A4] mt-3">TO SHARE AN OUTFIT OR A PIECE, USE SHARE ON IT IN LOOKS OR YOUR DRESSING ROOM</p>
+        <p className="text-[15px] text-[#5B5F66] mt-3">To share an outfit or a piece, tap Share on it in Looks or your Dressing Room.</p>
       </form>
     </>
   )
@@ -442,26 +442,26 @@ function Bubble({ m, group, first }: { m: ShareMessage; group: boolean; first: b
   return (
     <div className={`flex ${m.mine ? 'justify-end' : 'justify-start'}`}>
       <div className={`${hasAttachment ? 'w-[min(420px,88%)]' : 'max-w-[88%]'}`}>
-        {!m.mine && group && first && <p className="text-[14px] tracking-[0.14em] text-[#7C838B] mb-1">{m.sender_name.toUpperCase()}</p>}
-        <div className={`rounded-[22px] overflow-hidden ${m.mine ? 'bg-[#2B2B2B] text-white' : 'bg-white/85 text-[#2B2B2B] shadow-[0_2px_14px_rgba(43,43,43,0.08)]'}`}>
+        {!m.mine && group && first && <p className="text-[15px] text-[#7C838B] mb-1">{m.sender_name}</p>}
+        <div className={`rounded-[22px] overflow-hidden ${m.mine ? 'bg-[#3A3D42] text-white' : 'bg-white/85 text-[#3A3D42] shadow-[0_2px_14px_rgba(43,43,43,0.08)]'}`}>
           {m.payload && <div className={m.mine ? 'p-2 pb-0' : 'p-2 pb-0'}><ShareAttachmentView attachment={m.payload} /></div>}
           {m.body && <p className={`myra-guide-text normal-case ${T} leading-relaxed whitespace-pre-wrap px-5 py-3.5`}>{m.body}</p>}
           {!m.body && m.payload && <div className="h-2" />}
         </div>
-        <p className={`text-[12px] tracking-[0.08em] text-[#A8A8A4] mt-1 ${m.mine ? 'text-right' : ''}`}>{ago(m.created_at)}</p>
+        <p className={`text-[15px] text-[#7C838B] mt-1 ${m.mine ? 'text-right' : ''}`}>{ago(m.created_at)}</p>
       </div>
     </div>
   )
 }
 
-/** "JUST NOW", "4 MIN", "YESTERDAY", "12 OCT" — short, for a chat. */
+/** "Just now", "4 min", "Yesterday", "12 Oct" — short, for a chat. */
 function ago(iso: string): string {
   const t = new Date(iso).getTime()
   if (!Number.isFinite(t)) return ''
   const s = Math.max(0, (Date.now() - t) / 1000)
-  if (s < 60) return 'JUST NOW'
-  if (s < 3600) return `${Math.floor(s / 60)} MIN`
-  if (s < 86400) return `${Math.floor(s / 3600)} H`
-  if (s < 172800) return 'YESTERDAY'
-  return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase()
+  if (s < 60) return 'Just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min`
+  if (s < 86400) return `${Math.floor(s / 3600)} h`
+  if (s < 172800) return 'Yesterday'
+  return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }

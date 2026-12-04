@@ -36,7 +36,7 @@ export default function StyledOutfits({ testMemberId, open }: { testMemberId?: s
   if (shelf.needsWardrobe) {
     return (
       <section className="app-card px-6 py-10 text-center space-y-4">
-        <p className="app-body text-[#4A4E57]">Add a few of your pieces and MYRA styles them into outfits here.</p>
+        <p className="app-body text-[#3A3D42]">Add a few of your pieces and MYRA styles them into outfits here.</p>
         {!testMemberId && <Link href="/me/wardrobe" className="app-pill-dark">Add your pieces</Link>}
       </section>
     )
@@ -46,11 +46,11 @@ export default function StyledOutfits({ testMemberId, open }: { testMemberId?: s
     <div className="space-y-4">
       {shelf.working && <p className="app-sub text-center">Styling more from your wardrobe…</p>}
       {!shelf.outfits.length && !shelf.working && (
-        <p className="app-body text-center text-[#4A4E57] py-6">No outfits yet — check back soon.</p>
+        <p className="app-body text-center text-[#3A3D42] py-6">No outfits yet — check back soon.</p>
       )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {shelf.outfits.map((o) => (
-          <button key={o.styled_way_id} type="button" onClick={() => setChosen(o)} className="app-card overflow-hidden text-left p-0" aria-label="See this outfit on your avatar">
+          <button key={o.styled_way_id} type="button" onClick={() => setChosen(o)} className="app-card overflow-hidden text-left p-0" aria-label="See this outfit on you">
             <OutfitTiles outfit={o} />
           </button>
         ))}
@@ -66,7 +66,7 @@ function OutfitTiles({ outfit }: { outfit: StyledOutfit }) {
   return (
     <div className="grid grid-cols-2 gap-px bg-[#EEEFF1] aspect-[3/4]">
       {pieces.map((p, i) => (
-        <div key={p.item_id ?? p.product_name} className={`relative bg-white ${pieces.length === 3 && i === 0 ? 'row-span-2' : ''} ${pieces.length === 2 ? 'row-span-2' : ''}`}>
+        <div key={p.item_id ?? p.product_name} className={`relative bg-[#DADBDE] ${pieces.length === 3 && i === 0 ? 'row-span-2' : ''} ${pieces.length === 2 ? 'row-span-2' : ''}`}>
           <FallbackImage src={p.image_url ?? ''} alt={p.product_name ?? ''} className="absolute inset-0 h-full w-full object-cover" />
         </div>
       ))}
@@ -94,41 +94,41 @@ function OnAvatar({ outfit, testMemberId, onClose }: { outfit: StyledOutfit; tes
   }, [outfit.styled_way_id, round])
 
   return (
-    <div className="fixed inset-0 z-[80] bg-white flex flex-col" data-lenis-prevent role="dialog" aria-label="Outfit on your avatar">
+    <div className="fixed inset-0 z-[80] bg-white flex flex-col" data-lenis-prevent role="dialog" aria-label="On you">
       <div className="flex items-center justify-between px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-3">
         <p className="app-h2 !text-[20px]">On you</p>
         <button type="button" onClick={onClose} className="app-circle" aria-label="Close">×</button>
       </div>
       <div className="flex-1 overflow-y-auto px-5 pb-[calc(env(safe-area-inset-bottom)+96px)] space-y-5">
-        <div className="relative mx-auto w-full max-w-[420px] aspect-[3/4] rounded-[20px] bg-[#F4F5F6] overflow-hidden grid place-items-center">
+        <div className="relative mx-auto w-full max-w-[420px] aspect-[3/4] rounded-[20px] bg-[#DADBDE] overflow-hidden grid place-items-center">
           {t.state === 'ready' && t.image_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={t.image_url} alt="This outfit on your avatar" className="absolute inset-0 h-full w-full object-cover" />
+            <img src={t.image_url} alt="This outfit on you" className="absolute inset-0 h-full w-full object-cover object-top" />
           ) : t.state === 'no_avatar' ? (
             <div className="text-center px-6 space-y-4">
-              <p className="app-body text-[#4A4E57]">Make your avatar first, then see this outfit on you.</p>
+              <p className="app-body text-[#3A3D42]">Make your avatar first, then see this outfit on you.</p>
               <Link href="/me/avatar" className="app-pill-dark">Make my avatar</Link>
             </div>
           ) : t.state === 'unwearable' ? (
-            <p className="app-body text-[#4A4E57] text-center px-6">Nothing here your avatar can wear.</p>
+            <p className="app-body text-[#3A3D42] text-center px-6">Nothing here your avatar can wear.</p>
           ) : t.state === 'failed' ? (
             <div className="text-center px-6 space-y-4">
-              <p className="app-body text-[#4A4E57]">{t.message ?? 'That did not work.'}</p>
+              <p className="app-body text-[#3A3D42]">{t.message ?? 'That did not work.'}</p>
               {!testMemberId && <button type="button" className="app-pill" onClick={() => { setT({ state: 'making' }); setRound((r) => r + 1) }}>Try again</button>}
             </div>
           ) : (
             <p className="app-sub text-center px-6">
-              Dressing your avatar{t.total ? ` · ${t.done ?? 0} of ${t.total}` : '…'}
+              Putting it on you{t.total ? ` · ${t.done ?? 0} of ${t.total}` : '…'}
             </p>
           )}
         </div>
         <div className="grid grid-cols-4 gap-2">
           {outfit.items.map((p) => (
             <div key={p.item_id ?? p.product_name} className="space-y-1">
-              <div className="relative aspect-[3/4] rounded-[12px] overflow-hidden bg-[#F4F5F6]">
+              <div className="relative aspect-[3/4] rounded-[12px] overflow-hidden bg-[#DADBDE]">
                 <FallbackImage src={p.image_url ?? ''} alt={p.product_name ?? ''} className="absolute inset-0 h-full w-full object-cover" />
               </div>
-              {p.brand && <p className="text-[13px] font-semibold truncate">{p.brand}</p>}
+              {p.brand && <p className="text-[15px] font-semibold truncate">{p.brand}</p>}
             </div>
           ))}
         </div>

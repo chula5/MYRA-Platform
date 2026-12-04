@@ -215,25 +215,25 @@ export default function EmailFinds({ testMemberId, onAdded, onCount }: { testMem
           )}
           <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-3 w-full">
             {withPhoto.map((f) => (
-              <div key={f.find_id} className={`app-card flex flex-col overflow-hidden !p-0 ${picked.includes(f.find_id) ? 'ring-2 ring-[#2B2B2B]' : ''}`}>
+              <div key={f.find_id} className={`app-card flex flex-col overflow-hidden !p-0 ${picked.includes(f.find_id) ? '-translate-y-1 shadow-[0_16px_32px_-12px_rgba(20,22,26,0.5)]' : ''}`}>
                 <div className="relative aspect-[3/4] bg-[#F4F5F6] overflow-hidden">
-                  <button type="button" onClick={() => togglePick(f.find_id)} aria-pressed={picked.includes(f.find_id)} aria-label="Pick" className={`absolute top-2 left-2 z-10 grid h-7 w-7 place-items-center rounded-full border ${picked.includes(f.find_id) ? 'bg-[#2B2B2B] border-[#2B2B2B] text-white' : 'bg-white/90 border-[#C9CCD1] text-transparent'}`}>✓</button>
+                  <button type="button" onClick={() => togglePick(f.find_id)} aria-pressed={picked.includes(f.find_id)} aria-label="Pick" className={`absolute top-2 left-2 z-10 grid h-7 w-7 place-items-center rounded-full border ${picked.includes(f.find_id) ? 'bg-[#3A3D42] border-[#3A3D42] text-white' : 'bg-white/90 border-[#C9CCD1] text-transparent'}`}>✓</button>
                   {/* A photo that stops loading takes its card with it — never a grey box. */}
                   <FallbackImage src={f.image_url} thumbWidth={500} alt={f.product_name} onExhausted={() => setBroken((x) => [...x, f.find_id])} className="absolute inset-0 w-full h-full object-cover" />
                 </div>
                 <div className="px-3 py-3 flex flex-col gap-1 flex-1">
                   {(f.brand_name ?? f.retailer) && <p className="text-[15px] font-semibold truncate">{f.brand_name ?? f.retailer}</p>}
-                  <p className="text-[15px] text-[#4A4E57] leading-snug line-clamp-2">{f.product_name}</p>
+                  <p className="text-[15px] text-[#3A3D42] leading-snug line-clamp-2">{f.product_name}</p>
                   {f.error && f.error !== 'Return started' && (
-                    <p className="text-[14px] text-[#7C838B]">{working(`retry-${f.find_id}`) ? 'Reading again…' : 'Could not read the photo'}</p>
+                    <p className="text-[15px] text-[#7C838B]">{working(`retry-${f.find_id}`) ? 'Reading again…' : 'Could not read the photo'}</p>
                   )}
                   <div className="mt-auto pt-2 flex items-center gap-2">
                     {f.error && f.error !== 'Return started' ? (
-                      <button type="button" disabled={working(`retry-${f.find_id}`)} onClick={() => retry(f)} className="app-pill-dark !text-[14px] !px-3 !py-1.5 disabled:opacity-40">Try again</button>
+                      <button type="button" disabled={working(`retry-${f.find_id}`)} onClick={() => retry(f)} className="app-pill-dark !text-[15px] !px-3 !py-1.5 disabled:opacity-40">Try again</button>
                     ) : (
-                      <button type="button" onClick={() => decide(f, () => addFoundPiece(f.find_id, testMemberId), `${f.product_name} added.`)} className="app-pill-dark !text-[14px] !px-3 !py-1.5">Add</button>
+                      <button type="button" onClick={() => decide(f, () => addFoundPiece(f.find_id, testMemberId), `${f.product_name} added.`)} className="app-pill-dark !text-[15px] !px-3 !py-1.5">Add</button>
                     )}
-                    <button type="button" onClick={() => decide(f, () => notMine(f.find_id, testMemberId), `${f.product_name} put aside.`)} className="ml-auto text-[14px] text-[#7C838B] underline underline-offset-4">Not mine</button>
+                    <button type="button" onClick={() => decide(f, () => notMine(f.find_id, testMemberId), `${f.product_name} put aside.`)} className="ml-auto text-[15px] text-[#7C838B] underline underline-offset-4">Not mine</button>
                   </div>
                 </div>
               </div>

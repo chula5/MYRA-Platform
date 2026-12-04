@@ -13,11 +13,11 @@ const esc = (s: string) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, 
 const TESTFLIGHT_STORE = 'https://apps.apple.com/app/testflight/id899247664'
 
 const step = (n: number, title: string, body: string) => `
-  <p style="margin:24px 0 2px 0;font-size:11px;letter-spacing:0.14em;color:#a8a8a4;">STEP ${n}</p>
+  <p style="margin:24px 0 2px 0;font-size:15px;font-weight:600;color:#5b5f66;">Step ${n}</p>
   <p style="margin:0 0 6px 0;font-size:17px;color:#0a0a0a;">${title}</p>
   ${body}`
 
-const p = (t: string, margin = '0') => `<p style="margin:${margin};font-size:14px;line-height:1.6;">${t}</p>`
+const p = (t: string, margin = '0') => `<p style="margin:${margin};font-size:15px;line-height:1.6;">${t}</p>`
 
 export function appReadyEmailHtml(name: string, tf: string): string {
   const who = esc((name ?? '').trim().split(/\s+/)[0] || 'there')
@@ -32,14 +32,14 @@ export function appReadyEmailHtml(name: string, tf: string): string {
 
   ${step(2, 'Install MYRA', p('Come back to this email on your iPhone and press the button below. It opens in TestFlight: press <strong>Accept</strong>, then <strong>Install</strong>.') +
     `<p style="margin:14px 0 8px 0;">${emailButton(link, 'Install MYRA')}</p>` +
-    `<p style="margin:0;font-size:12px;color:#7c838b;">If the button does nothing, copy this link into Safari: <a href="${link}" style="color:#2b2b2b;text-decoration:underline;">${link}</a></p>`)}
+    `<p style="margin:0;font-size:14px;color:#5b5f66;">If the button does nothing, copy this link into Safari: <a href="${link}" style="color:#2b2b2b;text-decoration:underline;">${link}</a></p>`)}
 
   ${step(3, 'Open MYRA and sign in', p('MYRA is now on your home screen, like any other app. Open it and sign in with your email and the password you chose. Everything is already there waiting for you.'))}
 
   ${p(`Optional, for later: MYRA can also tidy every shop you visit in Safari. Go to <strong>Settings &rsaquo; Apps &rsaquo; Safari &rsaquo; Extensions</strong>, turn on <strong>MYRA Mirror</strong> and choose <strong>All Websites</strong>. It works on your computer too, at <a href="${siteUrl('/signin')}" style="color:#0a0a0a;">www.myraassistant.co.uk</a>.`, '24px 0 0 0')}
   ${p('If anything is unclear, just reply to this email or ring me. I would much rather talk you through it than have you stuck.', '24px 0 0 0')}
   ${p('With love,<br>Chloe', '24px 0 0 0')}`
-  return emailShell('YOUR ACCOUNT IS READY', body, 'MYRA &middot; YOUR STYLIST')
+  return emailShell('Your account is ready', body, 'MYRA &middot; Your stylist')
 }
 
 export const APP_READY_SUBJECT = 'Your MYRA account is ready: getting the app on your iPhone'

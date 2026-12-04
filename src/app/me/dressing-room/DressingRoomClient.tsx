@@ -25,7 +25,7 @@ import SavedSearches from './SavedSearches'
 import StyledOutfits from './StyledOutfits'
 import { loadEmailPanel } from './email-actions'
 import { useScrollTo } from '@/lib/smooth-scroll'
-import { MailIcon, InstagramIcon, ImageIcon } from '@/components/me/AppIcons'
+import { MailIcon, InstagramIcon, ImageIcon, PersonIcon } from '@/components/me/AppIcons'
 
 const TYPES: { id: string; label: string; slots: string[] }[] = [
   { id: 'all', label: 'Everything', slots: [] },
@@ -64,15 +64,6 @@ function tabFromUrl(): DressingTab {
   if (q.get('piece') || window.location.hash === '#saved-pieces') return 'saved'
   if (window.location.hash === '#email-finds') return 'email'
   return 'wardrobe'
-}
-// Her avatar: a head and shoulders, the mark on the MY AVATAR button and on every tile.
-function PersonIcon({ className = 'w-6 h-6' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden>
-      <circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  )
 }
 // Build an outfit: a hanger.
 function HangerIcon({ className = 'w-5 h-5' }: { className?: string }) {
@@ -159,7 +150,7 @@ export default function DressingRoomClient({
     await styleNow(p)
   }
 
-  /** What the avatar room can wear (lib/avatar/wardrobe families): the SEE ON MY AVATAR mark is only on those. */
+  /** What the avatar room can wear (lib/avatar/wardrobe families): the Try it on mark is only on those. */
   const avatarWears = (p: DressingRoomPiece) =>
     ['top', 'bottom', 'dress', 'outerwear', 'shoe'].includes(p.slot ?? '') || ['belt', 'scarf'].includes(String(p.item_type ?? ''))
 
@@ -206,10 +197,10 @@ export default function DressingRoomClient({
     const on = picked?.item_id === p.item_id
     const under = on ? tileLooks(p) : []
     return (
-      <div key={p.item_id} className={`relative bg-white rounded-[22px] overflow-hidden transition-shadow ${on ? 'ring-2 ring-[#0B0C0E]' : 'shadow-[0_1px_2px_rgba(20,22,26,0.04),0_8px_22px_-14px_rgba(20,22,26,0.25)]'} ${cls}`}>
+      <div key={p.item_id} className={`relative bg-white rounded-[22px] overflow-hidden transition-[transform,box-shadow] ${on ? '-translate-y-1 shadow-[0_16px_32px_-12px_rgba(20,22,26,0.5)]' : 'shadow-[0_1px_2px_rgba(20,22,26,0.04),0_8px_22px_-14px_rgba(20,22,26,0.25)]'} ${cls}`}>
         <button onClick={() => pick(p)} className="block w-full text-left" aria-label={`${p.product_name}: see its looks`}>
-          <div className="relative aspect-[4/5] bg-white overflow-hidden">
-            {p.image_url && <FallbackImage src={p.image_url} thumbWidth={600} alt={p.product_name} className="absolute inset-[8%] w-[84%] h-[84%] object-contain" />}
+          <div className="relative aspect-[4/5] bg-[#DADBDE] overflow-hidden">
+            {p.image_url && <FallbackImage src={p.image_url} thumbWidth={600} alt={p.product_name} className="absolute inset-0 w-full h-full object-cover" />}
           </div>
         </button>
         <div className="absolute top-2 right-2 flex flex-col gap-1.5">
@@ -218,7 +209,7 @@ export default function DressingRoomClient({
             <HangerIcon />
           </button>
           {!testMemberId && avatarWears(p) && (
-            <Link href={`/me/avatar?item=${encodeURIComponent(p.item_id)}`} onClick={(e) => e.stopPropagation()} aria-label={`See ${p.product_name} on my avatar`} title="See it on my avatar"
+            <Link href={`/me/avatar?item=${encodeURIComponent(p.item_id)}`} onClick={(e) => e.stopPropagation()} aria-label={`Try ${p.product_name} on`} title="Try it on"
               className="grid h-9 w-9 place-items-center rounded-full bg-white/95 text-[#0B0C0E] shadow-[0_2px_8px_rgba(20,22,26,0.16)] hover:bg-[#0B0C0E] hover:text-white transition-colors">
               <PersonIcon className="w-5 h-5" />
             </Link>
@@ -228,25 +219,15 @@ export default function DressingRoomClient({
           <div className="px-2 pb-2 pt-1">
             {under.length > 0 ? (
               <div data-lenis-prevent className="flex gap-1.5 overflow-x-auto" aria-label={`Looks with ${p.product_name}`}>
-                {under.map((l, i) => (
+                {under.filter((l) => l.image_url).map((l, i) => (
                   <button key={i} type="button" onClick={() => setOpenLook({ look: l, heroId: p.item_id })} aria-label={`Open look ${i + 1}`}
-                    className="relative shrink-0 w-[48px] aspect-[3/4] rounded-[8px] overflow-hidden bg-[#F1F2F4] ring-1 ring-black/5 hover:ring-[#0B0C0E]">
-                    {l.image_url ? (
-                      <FallbackImage src={l.image_url} thumbWidth={200} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                    ) : (
-                      <div className="absolute inset-0 grid grid-cols-2 gap-px bg-[#EDEEF0]">
-                        {l.items.slice(0, 4).map((it, j) => (
-                          <div key={j} className="relative bg-white overflow-hidden">
-                            {it.image_url && <FallbackImage src={it.image_url} thumbWidth={120} alt="" className="absolute inset-0 w-full h-full object-contain" />}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    className="relative shrink-0 w-[48px] aspect-[3/4] rounded-[8px] overflow-hidden bg-[#DADBDE] [@media(hover:hover)]:hover:opacity-80">
+                    <FallbackImage src={l.image_url} thumbWidth={200} alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
                   </button>
                 ))}
               </div>
             ) : (
-              <p className="text-[15px] text-[#6B6F76] leading-snug px-1">{loadingWorn ? 'Looking…' : 'No looks yet'}</p>
+              <p className="text-[15px] text-[#5B5F66] leading-snug px-1">{loadingWorn ? 'Looking…' : 'No looks yet'}</p>
             )}
           </div>
         )}
@@ -266,21 +247,21 @@ export default function DressingRoomClient({
                   {picked && (
                     <>
                       <div className="flex gap-4 items-start">
-                        <div className="relative w-[120px] xl:w-[150px] 2xl:w-[200px] aspect-[3/4] bg-white rounded-[14px] overflow-hidden shrink-0 shadow-[0_1px_8px_rgba(43,43,43,0.06)]">
+                        <div className="relative w-[120px] xl:w-[150px] 2xl:w-[200px] aspect-[3/4] bg-[#DADBDE] rounded-[14px] overflow-hidden shrink-0">
                           {picked.image_url && (
-                            <FallbackImage src={picked.image_url} thumbWidth={400} alt={picked.product_name} className="absolute inset-0 w-full h-full object-contain" />
+                            <FallbackImage src={picked.image_url} thumbWidth={400} alt={picked.product_name} className="absolute inset-0 w-full h-full object-cover" />
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[21px] xl:text-[24px] 2xl:text-[28px] text-[#2B2B2B] leading-tight">{picked.product_name}</p>
-                          <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] text-[#6E6B65] mt-1">
+                          <p className="text-[21px] xl:text-[24px] 2xl:text-[28px] text-[#3A3D42] leading-tight">{picked.product_name}</p>
+                          <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] text-[#5B5F66] mt-1">
                             {[picked.item_type?.replace(/_/g, ' '), picked.colour_family].filter(Boolean).join(' · ')}
                           </p>
-                          <p className="text-[18px] xl:text-[21px] tracking-[0.12em] text-[#6E6B65] mt-3">ASK MYRA TO BUILD AN OUTFIT</p>
+                          <p className="text-[18px] xl:text-[21px] text-[#5B5F66] mt-3">Ask MYRA to build an outfit</p>
                           <button
                             onClick={() => styleNow(picked)}
                             disabled={styling}
-                            className="mt-3 text-[19px] xl:text-[22px] 2xl:text-[26px] px-5 py-2.5 rounded-full bg-[#2B2B2B] text-white disabled:opacity-40"
+                            className="mt-3 text-[19px] xl:text-[22px] 2xl:text-[26px] px-5 py-2.5 rounded-full bg-[#3A3D42] text-white disabled:opacity-40"
                           >
                             {styling ? 'Building…' : looks.length ? 'Build more' : 'Build outfit'}
                           </button>
@@ -288,7 +269,7 @@ export default function DressingRoomClient({
                             <button
                               onClick={() => reshuffle(picked)}
                               disabled={styling}
-                              className="mt-3 ml-3 text-[19px] xl:text-[22px] 2xl:text-[26px] px-5 py-2.5 rounded-full bg-white text-[#2B2B2B] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)] disabled:opacity-40"
+                              className="mt-3 ml-3 text-[19px] xl:text-[22px] 2xl:text-[26px] px-5 py-2.5 rounded-full bg-white text-[#3A3D42] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)] disabled:opacity-40"
                             >
                               Reshuffle
                             </button>
@@ -308,38 +289,38 @@ export default function DressingRoomClient({
                           className="myra-guide-text flex-1 min-w-[240px] rounded-full bg-white px-6 py-3 text-[19px] xl:text-[22px] 2xl:text-[26px] outline-none border-2 border-transparent focus:border-[#C9C9C9]"
                         />
                         <MicButton size="sm" onText={(t, final) => { setAsk(t); if (final && t.trim() && !styling) void styleNow(picked, { shuffle, query: t }) }} />
-                        <button type="submit" disabled={styling || !ask.trim()} className="text-[19px] xl:text-[22px] 2xl:text-[26px] px-5 py-2.5 rounded-full bg-[#2B2B2B] text-white disabled:opacity-40">
+                        <button type="submit" disabled={styling || !ask.trim()} className="text-[19px] xl:text-[22px] 2xl:text-[26px] px-5 py-2.5 rounded-full bg-[#3A3D42] text-white disabled:opacity-40">
                           Find it
                         </button>
                         {ask && (
-                          <button type="button" onClick={() => { setAsk(''); void styleNow(picked, { shuffle }) }} className="text-[19px] xl:text-[22px] text-[#6E6B65] underline underline-offset-4">
+                          <button type="button" onClick={() => { setAsk(''); void styleNow(picked, { shuffle }) }} className="text-[19px] xl:text-[22px] text-[#5B5F66] underline underline-offset-4">
                             Clear
                           </button>
                         )}
                       </form>
   
-                      {loadingWorn && <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#6E6B65]">Looking for what you wear it with…</p>}
+                      {loadingWorn && <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#5B5F66]">Looking for what you wear it with…</p>}
   
                       {worn.length > 0 && (
-                        <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] tracking-[0.12em] text-[#6E6B65]">
-                          ALREADY STYLED — {worn.length} LOOK{worn.length === 1 ? '' : 'S'}
+                        <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] text-[#5B5F66]">
+                          Already styled · {worn.length} look{worn.length === 1 ? '' : 's'}
                         </p>
                       )}
                       {!loadingWorn && !worn.length && !looks.length && !styling && (
-                        <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#4A4E57]">MYRA hasn&rsquo;t styled this one yet. Build an outfit around it.</p>
+                        <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#3A3D42]">MYRA hasn&rsquo;t styled this one yet. Build an outfit around it.</p>
                       )}
   
                       {styling && (
                         <div className="rounded-[16px] bg-white/70 px-6 py-10 text-center">
                           <img src="/myra-mirror-transparent.png" alt="" className="myra-mirror-wiggle h-24 w-auto mx-auto" />
-                          <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#4A4E57] mt-4">Building outfits around it…</p>
+                          <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#3A3D42] mt-4">Building outfits around it…</p>
                         </div>
                       )}
   
-                      {note && !styling && <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#4A4E57]">{note}</p>}
+                      {note && !styling && <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#3A3D42]">{note}</p>}
   
                       {looks.length > 0 && (
-                        <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] tracking-[0.12em] text-[#6E6B65]">NEW — BUILT JUST NOW</p>
+                        <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] text-[#5B5F66]">New — built just now</p>
                       )}
   
                       <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4">
@@ -358,7 +339,7 @@ export default function DressingRoomClient({
                               <button
                                 onClick={() => acceptLook(i, l.items, l.why)}
                                 disabled={keptIdx[i] === 'saving' || keptIdx[i] === 'done'}
-                                className="text-[19px] xl:text-[22px] px-5 py-2.5 rounded-full bg-[#2B2B2B] text-white disabled:opacity-40"
+                                className="text-[19px] xl:text-[22px] px-5 py-2.5 rounded-full bg-[#3A3D42] text-white disabled:opacity-40"
                               >
                                 {keptIdx[i] === 'saving' ? 'Sending…' : keptIdx[i] === 'done' ? 'In her looks' : 'Accept — add to her looks'}
                               </button>
@@ -369,25 +350,13 @@ export default function DressingRoomClient({
                           )}
                         </div>
                       ))}
-                      {worn.map((l, i) => (
+                      {/* Outfits show only as their model photo; one without is left out. */}
+                      {worn.filter((l) => l.image_url).map((l, i) => (
                         <div key={l.look_id ?? i} className="bg-white rounded-[16px] overflow-hidden shadow-[0_1px_8px_rgba(43,43,43,0.06)]">
-                          <div className="relative aspect-[3/4] bg-[#F3F2F0] overflow-hidden">
-                            {l.image_url ? (
-                              <FallbackImage src={l.image_url} thumbWidth={800} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                            ) : (
-                              // No shoot for a look composed just now: show its pieces.
-                              <div className="absolute inset-0 grid grid-cols-2 gap-px bg-[#EDEBE7]">
-                                {l.items.slice(0, 4).map((it, j) => (
-                                  <div key={j} className="relative bg-white overflow-hidden">
-                                    {it.image_url && (
-                                      <FallbackImage src={it.image_url} thumbWidth={400} alt={it.product_name} className="absolute inset-0 w-full h-full object-contain" />
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
+                          <div className="relative aspect-[3/4] bg-[#DADBDE] overflow-hidden">
+                            <FallbackImage src={l.image_url} thumbWidth={800} alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
                           </div>
-                          {l.why && <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] text-[#4A4E57] px-4 py-3 leading-snug">{l.why}</p>}
+                          {l.why && <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] text-[#3A3D42] px-4 py-3 leading-snug">{l.why}</p>}
                         </div>
                       ))}
                       </div>
@@ -487,7 +456,7 @@ export default function DressingRoomClient({
 
         {tab === 'wardrobe' && !view.pieces.length && (
           <section className={`${CARD} px-6 sm:px-8 py-10 text-center`}>
-            <p className="app-body text-[#4A4E57]">Nothing in your wardrobe yet.</p>
+            <p className="app-body text-[#3A3D42]">Nothing in your wardrobe yet.</p>
           </section>
         )}
 
@@ -502,7 +471,7 @@ export default function DressingRoomClient({
           <SavedPieces testMemberId={testMemberId} onCount={setSavedCount} />
           {savedCount === 0 && (
             <section className={`${CARD} px-6 sm:px-8 py-10 text-center`}>
-              <p className="app-body text-[#4A4E57]">Nothing saved yet. Tap the heart in the MYRA Mirror while you shop, or save a screenshot of a piece above, and it lands here — styled three ways.</p>
+              <p className="app-body text-[#3A3D42]">Nothing saved yet. Tap the heart in the MYRA Mirror while you shop, or save a screenshot of a piece above, and it lands here — styled three ways.</p>
             </section>
           )}
         </div>

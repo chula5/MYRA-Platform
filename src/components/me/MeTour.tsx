@@ -67,31 +67,31 @@ const LOOKS = '/me/looks'
 // went (nothing to show until she has tapped a piece); YOU and Sharing open
 // their own pages; the end leaves her on Looks, at the search.
 const STEPS: Step[] = [
-  { path: '/me', target: '[data-tour="rooms"]', title: 'YOUR ROOMS', body: 'Everything lives in these rooms. A one minute look around.' },
-  { path: '/me', room: 'for_you', target: '[data-tour="room-for_you"]', title: 'FOR YOU', body: 'What MYRA did while you shopped: more of the same, more from your brands, and your saved pieces styled.' },
-  { path: '/me/browse', room: 'browse', target: '[data-tour="browse-search"]', fallback: '[data-tour="room-browse"]', title: 'BROWSE', body: 'Search for anything in your own words. Try “a wedding in June”, typed or spoken, then style what you find with your wardrobe or with something new.' },
-  { path: LOOKS, room: 'all_looks', target: '[data-tour="room-all_looks"]', title: 'LOOKS', body: 'Every outfit MYRA made for you. Thumbs up or down and MYRA learns; the ones you loved are sorted by occasion.' },
-  { path: LOOKS, demo: 'open', title: 'A LOOK', body: 'Every outfit is a card like this one. Tap the picture to open it and flick through each piece.' },
-  { path: LOOKS, demo: 'source', title: 'SOURCE ITEMS', body: 'Every piece in the look, and where to buy it in your size.' },
-  { path: LOOKS, demo: 'similar', title: 'SIMILAR LOOKS', body: 'More looks like this one.' },
-  { path: LOOKS, demo: 'explore', title: 'EXPLORE STYLES', body: 'Other ways to dress for the same occasion: the same moment, in a different style.' },
-  { path: LOOKS, demo: 'style', title: 'STYLE ITEM', body: 'The see-through circles on the photo. Tap one to style that piece in other outfits.' },
-  { path: DRESSING, room: 'dressing_room', target: '[data-tour="room-dressing_room"]', title: 'DRESSING ROOM', body: 'Your own pieces, the ones you saved while shopping, and your latest orders.' },
-  { path: DRESSING, tab: 'wardrobe', target: '[data-tour="wardrobe"]', fallback: '[data-tour="tab-wardrobe"]', title: 'YOUR WARDROBE', body: 'Your own pieces. Tap one and MYRA styles it into outfits.' },
+  { path: '/me', target: '[data-tour="rooms"]', title: 'Your rooms', body: 'Everything lives in these rooms. A one minute look around.' },
+  { path: '/me', room: 'for_you', target: '[data-tour="room-for_you"]', title: 'For you', body: 'What MYRA did while you shopped: more of the same, more from your brands, and your saved pieces styled.' },
+  { path: '/me/browse', room: 'browse', target: '[data-tour="browse-search"]', fallback: '[data-tour="room-browse"]', title: 'Browse', body: 'Search for anything in your own words. Try “a wedding in June”, typed or spoken, then style what you find with your wardrobe or with something new.' },
+  { path: LOOKS, room: 'all_looks', target: '[data-tour="room-all_looks"]', title: 'Looks', body: 'Every outfit MYRA made for you. Thumbs up or down and MYRA learns; the ones you loved are sorted by occasion.' },
+  { path: LOOKS, demo: 'open', title: 'A look', body: 'Every outfit is a card like this one. Tap the picture to open it and flick through each piece.' },
+  { path: LOOKS, demo: 'source', title: 'Source items', body: 'Every piece in the look, and where to buy it in your size.' },
+  { path: LOOKS, demo: 'similar', title: 'Similar looks', body: 'More looks like this one.' },
+  { path: LOOKS, demo: 'explore', title: 'Explore styles', body: 'Other ways to dress for the same occasion: the same moment, in a different style.' },
+  { path: LOOKS, demo: 'style', title: 'Style item', body: 'The see-through circles on the photo. Tap one to style that piece in other outfits.' },
+  { path: DRESSING, room: 'dressing_room', target: '[data-tour="room-dressing_room"]', title: 'Dressing room', body: 'Your own pieces, the ones you saved while shopping, and your latest orders.' },
+  { path: DRESSING, tab: 'wardrobe', target: '[data-tour="wardrobe"]', fallback: '[data-tour="tab-wardrobe"]', title: 'Your wardrobe', body: 'Your own pieces. Tap one and MYRA styles it into outfits.' },
   // Added 2026-11-19 (Chloe): the avatar belongs in the first walk round, beside her wardrobe.
-  { path: DRESSING, tab: 'wardrobe', target: '[data-tour="my-avatar"]', fallback: '[data-tour="room-dressing_room"]', title: 'YOUR AVATAR', body: 'A model of you, made from a few of your photos. Try any piece on it, from your wardrobe or a shop, and see it on you before you buy.', cta: { label: 'Make my avatar', href: '/me/avatar' } },
-  { path: DRESSING, tab: 'saved', target: '[data-tour="tab-saved"]', title: 'SAVED PIECES', body: 'Pieces you kept with the MYRA Mirror while shopping, each styled three ways.' },
-  { path: DRESSING, tab: 'email', target: '[data-tour="email-sync"]', fallback: '[data-tour="tab-email"]', title: 'BRING IN YOUR PIECES', body: 'Gmail: MYRA brings your latest orders into your wardrobe by itself. Instagram and Photos: MYRA finds the pieces in your photos to add to your wardrobe.' },
-  { path: DRESSING, tab: 'email', target: '#email-finds', fallback: '[data-tour="tab-email"]', title: 'EMAIL FINDS', body: 'Pieces from your order emails. Add the ones you kept.' },
-  { path: '/me/events', room: 'events', target: '[data-tour="coming-up"]', fallback: '[data-tour="events"]', title: 'EVENTS', body: 'MYRA styles outfits ahead of everything in your diary, so there is no last-minute scramble for something to wear.' },
-  { path: PROFILE, href: PROFILE, room: 'profile', target: '[data-tour="you"]', title: 'YOU', body: 'Your sizes, your brands, your inspiration and what MYRA has learned.' },
-  { path: PROFILE, href: PROFILE, target: '[data-tour="brands"]', title: 'YOUR BRANDS', body: 'The brands you love, and what MYRA found from them. Add one any time.' },
-  { path: PROFILE, href: `${PROFILE}?tab=inspiration`, target: '[data-tour="inspiration"]', title: 'INSPIRATION', body: 'Save outfits you love. MYRA learns your taste from them.' },
-  { path: PROFILE, href: `${PROFILE}?tab=inspiration`, target: '#archival-looks', fallback: '[data-tour="inspiration"]', title: 'ARCHIVAL LOOKS', body: 'Photos of what you already wear. The pieces you still own go to your Dressing Room.' },
-  { path: PROFILE, href: `${PROFILE}?tab=threads`, target: '[data-tour="threads"]', title: 'THREADS', body: 'Everything MYRA knows about your style, and why.' },
-  { path: '/me/sharing', room: 'sharing', target: '[data-tour="sharing"]', title: 'SHARING', body: 'Friends on MYRA. Send them a look or a piece and talk it over.' },
+  { path: DRESSING, tab: 'wardrobe', target: '[data-tour="my-avatar"]', fallback: '[data-tour="room-dressing_room"]', title: 'Your avatar', body: 'A model of you, made from a few of your photos. Try any piece on it, from your wardrobe or a shop, and see it on you before you buy.', cta: { label: 'Make my avatar', href: '/me/avatar' } },
+  { path: DRESSING, tab: 'saved', target: '[data-tour="tab-saved"]', title: 'Saved pieces', body: 'Pieces you kept with the MYRA Mirror while shopping, each styled three ways.' },
+  { path: DRESSING, tab: 'email', target: '[data-tour="email-sync"]', fallback: '[data-tour="tab-email"]', title: 'Bring in your pieces', body: 'Gmail: MYRA brings your latest orders into your wardrobe by itself. Instagram and Photos: MYRA finds the pieces in your photos to add to your wardrobe.' },
+  { path: DRESSING, tab: 'email', target: '#email-finds', fallback: '[data-tour="tab-email"]', title: 'Email finds', body: 'Pieces from your order emails. Add the ones you kept.' },
+  { path: '/me/events', room: 'events', target: '[data-tour="coming-up"]', fallback: '[data-tour="events"]', title: 'Events', body: 'MYRA styles outfits ahead of everything in your diary, so there is no last-minute scramble for something to wear.' },
+  { path: PROFILE, href: PROFILE, room: 'profile', target: '[data-tour="you"]', title: 'You', body: 'Your sizes, your brands, your inspiration and what MYRA has learned.' },
+  { path: PROFILE, href: PROFILE, target: '[data-tour="brands"]', title: 'Your brands', body: 'The brands you love, and what MYRA found from them. Add one any time.' },
+  { path: PROFILE, href: `${PROFILE}?tab=inspiration`, target: '[data-tour="inspiration"]', title: 'Inspiration', body: 'Save outfits you love. MYRA learns your taste from them.' },
+  { path: PROFILE, href: `${PROFILE}?tab=inspiration`, target: '#archival-looks', fallback: '[data-tour="inspiration"]', title: 'Archival looks', body: 'Photos of what you already wear. The pieces you still own go to your Dressing Room.' },
+  { path: PROFILE, href: `${PROFILE}?tab=threads`, target: '[data-tour="threads"]', title: 'Threads', body: 'Everything MYRA knows about your style, and why.' },
+  { path: '/me/sharing', room: 'sharing', target: '[data-tour="sharing"]', title: 'Sharing', body: 'Friends on MYRA. Send them a look or a piece and talk it over.' },
   {
-    title: 'MYRA WHERE YOU SHOP',
+    title: 'MYRA where you shop',
     logos: ['chrome'],
     body: 'Shop in Chrome with MYRA. Add MYRA Mirror to Chrome, then save a piece you love to MYRA to come back to later, or style it there and then.',
     cta: MIRROR_HREF ? { label: 'Add MYRA to Chrome', href: MIRROR_HREF } : undefined,
@@ -106,11 +106,11 @@ const STEPS: Step[] = [
     href: PROFILE,
     target: '#assistant',
     logos: ['claude', 'chatgpt'],
-    title: 'MYRA IN CLAUDE & CHATGPT',
+    title: 'MYRA in Claude & ChatGPT',
     body: 'Ask MYRA for outfits inside Claude or ChatGPT. Make your link here, then add it in Claude or ChatGPT as a connector.',
     cta: { label: 'Take me to it', href: '/me/profile#assistant' },
   },
-  { path: LOOKS, room: 'all_looks', target: '[data-tour="looks-search"]', title: 'START HERE', body: 'Search for an occasion, like “dinner on Friday” or “a wedding in June”, or ask MYRA for something new. Your first looks arrive here.' },
+  { path: LOOKS, room: 'all_looks', target: '[data-tour="looks-search"]', title: 'Start here', body: 'Search for an occasion, like “dinner on Friday” or “a wedding in June”, or ask MYRA for something new. Your first looks arrive here.' },
 ]
 
 /** The marks of the apps a step sends her to. */
@@ -123,12 +123,12 @@ const LOGO_NAME: Record<Logo, string> = { safari: 'Safari', chrome: 'Chrome', cl
  * the step is about. The classes are the Looks page card's, and Source Items
  * opens the real Shop the Look panel, so it is the real thing she will see.
  */
-const DEMO_ACTION = 'pointer-events-none whitespace-nowrap text-[13px] sm:text-[clamp(15px,1.05vw,32px)] tracking-[0.1em] uppercase font-light myra-action'
+const DEMO_ACTION = 'pointer-events-none whitespace-nowrap text-[15px] sm:text-[clamp(15px,1.05vw,32px)] font-medium myra-action'
 // Placed on the pieces in the photo, clear of the buttons along the bottom.
 const DEMO_SPOTS = [
-  { label: 'BLAZER', x: 46, y: 40 },
-  { label: 'TROUSERS', x: 50, y: 66 },
-  { label: 'BAG', x: 72, y: 70 },
+  { label: 'blazer', x: 46, y: 40 },
+  { label: 'trousers', x: 50, y: 66 },
+  { label: 'bag', x: 72, y: 70 },
 ]
 // Pieces MYRA stocks that make this look: what Source Items lists for it.
 const DEMO_ITEMS = [
@@ -149,8 +149,8 @@ function DemoLook({ part }: { part: DemoPart }) {
           {part === 'style' && i === 0 && (
             // The real Hotspot's rule: the label sits on the side with room.
             <span className={`absolute top-1/2 -translate-y-1/2 ${h.x > 60 ? 'right-full mr-3' : 'left-full ml-3'} flex items-center bg-[#9B9B9B]/30 backdrop-blur-md border border-white/40 rounded-full px-2.5 py-1 whitespace-nowrap`}>
-              <span className="text-[13px] sm:text-[15px] tracking-[0.068em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
-                STYLE {h.label}{' '}
+              <span className="text-[15px] font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
+                Style {h.label}{' '}
                 <svg viewBox="0 0 12 12" className="inline-block w-2.5 h-2.5 -mt-px" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5 8.5 3.5M4.7 3.5h3.8v3.8" /></svg>
               </span>
             </span>
@@ -166,11 +166,11 @@ function DemoLook({ part }: { part: DemoPart }) {
       )}
       <div className="absolute inset-x-0 bottom-0 z-40 pt-10 pb-3.5 px-3 bg-gradient-to-t from-black/55 via-black/20 to-transparent">
         <div className="flex flex-nowrap items-center justify-center gap-x-2 sm:gap-x-3 gap-y-2">
-          <span className={DEMO_ACTION + lit('source')}>Source Items</span>
-          <span className={DEMO_ACTION + lit('similar')}>Similar Looks</span>
+          <span className={DEMO_ACTION + lit('source')}>Source items</span>
+          <span className={DEMO_ACTION + lit('similar')}>Similar looks</span>
         </div>
         <div className="flex justify-center mt-2.5">
-          <span className={DEMO_ACTION + lit('explore')}>Explore Styles</span>
+          <span className={DEMO_ACTION + lit('explore')}>Explore styles</span>
         </div>
       </div>
     </div>
@@ -362,29 +362,29 @@ export default function MeTour() {
           </div>
         )}
         <div className="flex items-center justify-between gap-4">
-          <p className="flex items-center gap-[0.6em] text-[clamp(22px,1.25vw,38px)] tracking-[0.16em] text-[#2B2B2B]">
+          <p className="flex items-center gap-[0.6em] text-[clamp(22px,1.25vw,38px)] font-semibold text-[#0B0C0E]">
             {/* The room's own icon, as on the tab bar, so she knows where it lives. */}
             {s.room && <span className="block w-[1.8em] h-[1.8em] shrink-0"><RoomIcon id={s.room} /></span>}
             <span>{s.title}</span>
           </p>
-          <p className="text-[clamp(18px,1vw,30px)] text-[#6E6B65] shrink-0">{step + 1} of {STEPS.length}</p>
+          <p className="text-[clamp(18px,1vw,30px)] text-[#5B5F66] shrink-0">{step + 1} of {STEPS.length}</p>
         </div>
-        <p className="mt-[0.5em] text-[23px] sm:text-[clamp(27px,1.6vw,48px)] leading-snug text-[#2B2B2B]">{body}</p>
+        <p className="mt-[0.5em] text-[23px] sm:text-[clamp(27px,1.6vw,48px)] leading-snug text-[#0B0C0E]">{body}</p>
         {cta && (
           <a
             href={cta.href}
             target={cta.href.startsWith('http') ? '_blank' : undefined}
             rel={cta.href.startsWith('http') ? 'noopener noreferrer' : undefined}
-            className="mt-[0.9em] inline-block whitespace-nowrap text-[18px] sm:text-[clamp(22px,1.2vw,36px)] tracking-[0.06em] px-[1.3em] py-[0.55em] rounded-full bg-white text-[#2B2B2B] shadow-[0_10px_24px_-16px_rgba(43,43,43,0.7)]"
+            className="mt-[0.9em] inline-block whitespace-nowrap text-[18px] sm:text-[clamp(22px,1.2vw,36px)] px-[1.3em] py-[0.55em] rounded-full bg-white text-[#0B0C0E] shadow-[0_10px_24px_-16px_rgba(43,43,43,0.7)]"
           >
             {cta.label} →
           </a>
         )}
         {/* One line on a phone: Skip, Back and Next never wrap into stacks. */}
         <div className="mt-[1em] flex items-center justify-between gap-3 sm:gap-4 whitespace-nowrap">
-          <button onClick={finish} className="text-[17px] sm:text-[clamp(20px,1.1vw,32px)] underline underline-offset-4 text-[#6E6B65]">{last ? 'Close' : 'Skip tour'}</button>
+          <button onClick={finish} className="text-[17px] sm:text-[clamp(20px,1.1vw,32px)] underline underline-offset-4 text-[#5B5F66]">{last ? 'Close' : 'Skip tour'}</button>
           <div className="flex items-center gap-2 sm:gap-3">
-            {step > 0 && <button onClick={() => go(step - 1)} className="text-[18px] sm:text-[clamp(22px,1.2vw,36px)] px-[1em] sm:px-[1.2em] py-[0.55em] border border-[#2B2B2B] text-[#2B2B2B] rounded-full">Back</button>}
+            {step > 0 && <button onClick={() => go(step - 1)} className="text-[18px] sm:text-[clamp(22px,1.2vw,36px)] px-[1em] sm:px-[1.2em] py-[0.55em] border border-[#0B0C0E] text-[#0B0C0E] rounded-full">Back</button>}
             <button
               onClick={() => {
                 if (!last) { go(step + 1); return }
@@ -393,7 +393,7 @@ export default function MeTour() {
                 if (pathname !== LOOKS) router.push(LOOKS)
                 else (document.querySelector('[data-tour="looks-search"] input') as HTMLInputElement | null)?.focus()
               }}
-              className="text-[18px] sm:text-[clamp(22px,1.2vw,36px)] tracking-[0.06em] px-[1em] sm:px-[1.3em] py-[0.55em] bg-[#2B2B2B] text-white rounded-full"
+              className="text-[18px] sm:text-[clamp(22px,1.2vw,36px)] px-[1em] sm:px-[1.3em] py-[0.55em] bg-[#0B0C0E] text-white rounded-full"
             >
               {last ? 'Start →' : 'Next →'}
             </button>

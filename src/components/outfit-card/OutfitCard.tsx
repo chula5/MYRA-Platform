@@ -64,12 +64,16 @@ export default function OutfitCard({
     }))
 
   // Build slide list: outfit hero first, then item product images
+  // A dead picture drops its slide; a dead outfit photo drops the card.
+  const [dead, setDead] = useState<Set<string>>(() => new Set())
+  const markDead = (src: string) => setDead((d) => (d.has(src) ? d : new Set(d).add(src)))
   const slides: Slide[] = [
     ...(outfit.image_url ? [{ src: outfit.image_url, alt: outfit.aesthetic_label ?? 'Outfit' }] : []),
     ...items
       .filter((it) => it.image_url)
       .map((it) => ({ src: it.image_url!, alt: it.product_name ?? 'Item' })),
-  ]
+  ].filter((s) => !dead.has(s.src))
+  const heroGone = !!outfit.image_url && dead.has(outfit.image_url)
 
   const total = slides.length
   const current = total > 0 ? slideIdx % total : 0
@@ -105,6 +109,8 @@ export default function OutfitCard({
 
   const hasUnique = Object.values(sizeInfo?.items ?? {}).some((i) => i.unique)
 
+  if (slides.length === 0 || heroGone) return null
+
   const actionClass = 'pointer-events-auto text-[10px] sm:text-[11px] tracking-[0.1em] uppercase font-light myra-action'
 
   return (
@@ -116,25 +122,17 @@ export default function OutfitCard({
         onTouchEnd={onTouchEnd}
         onClick={handleTap}
       >
-        {slides.length === 0 ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src="/placeholder-outfit.jpg"
-            alt="Outfit"
-            className="absolute inset-0 w-full h-full object-cover"
+        {slides.map((slide, i) => (
+          <FallbackImage
+            key={slide.src}
+            src={slide.src}
+            thumbWidth={640}
+            alt={slide.alt}
+            loading={i === 0 ? 'eager' : 'lazy'}
+            onGone={() => markDead(slide.src)}
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${i === current ? 'opacity-100' : 'opacity-0'}`}
           />
-        ) : (
-          slides.map((slide, i) => (
-            <FallbackImage
-              key={i}
-              src={slide.src}
-              thumbWidth={640}
-              alt={slide.alt}
-              loading={i === 0 ? 'eager' : 'lazy'}
-              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${i === current ? 'opacity-100' : 'opacity-0'}`}
-            />
-          ))
-        )}
+        ))}
 
         {/* Scarcity badge — a one-of-one in the look is the reason to act now. */}
         {hasUnique && (

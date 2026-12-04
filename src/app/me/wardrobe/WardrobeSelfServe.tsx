@@ -60,7 +60,7 @@ export default function WardrobeSelfServe({ data }: { data: MyWardrobe }) {
     const b = await startMyBatch()
     let sent = 0
     for (let i = 0; i < list.length; i++) {
-      setProgress(list.length > 1 ? `UPLOADING ${i + 1} OF ${list.length}…` : 'UPLOADING…')
+      setProgress(list.length > 1 ? `Uploading ${i + 1} of ${list.length}…` : 'Uploading…')
       const fd = new FormData()
       fd.append('file', list[i])
       if (b.batchId) fd.append('batch_id', b.batchId)
@@ -83,11 +83,11 @@ export default function WardrobeSelfServe({ data }: { data: MyWardrobe }) {
   return (
     <div className="space-y-10">
       <div>
-        <p className="text-[15px] tracking-[0.12em] text-[#A8A8A4] mb-2">YOUR WARDROBE</p>
-        <h1 className="text-[clamp(24px,5vw,34px)] tracking-[0.04em] text-[#4A4E57] leading-tight mb-3">
-          ADD WHAT YOU OWN
+        <p className="text-[15px] text-[#7C838B] mb-2">Your wardrobe</p>
+        <h1 className="text-[clamp(24px,5vw,34px)] text-[#3A3D42] leading-tight mb-3">
+          Add what you own
         </h1>
-        <p className="text-[17px] text-[#6B6B6B] leading-relaxed">
+        <p className="text-[17px] text-[#5B5F66] leading-relaxed">
           A piece on its own, or an outfit on you. Up to {MAX} photos at a time.
         </p>
       </div>
@@ -96,49 +96,49 @@ export default function WardrobeSelfServe({ data }: { data: MyWardrobe }) {
       <button
         disabled={busy === 'upload'}
         onClick={() => inputRef.current?.click()}
-        className="w-full bg-[#0A0A0A] text-white rounded-[12px] py-5 text-[17px] tracking-[0.12em] hover:opacity-85 transition-opacity disabled:opacity-40"
+        className="w-full bg-[#0A0A0A] text-white rounded-[12px] py-5 text-[17px] hover:opacity-85 transition-opacity disabled:opacity-40"
       >
-        {busy === 'upload' ? (progress ?? 'WORKING…') : '+ ADD PHOTOS'}
+        {busy === 'upload' ? (progress ?? 'Working…') : '+ Add photos'}
       </button>
       {!data.ready && <p className="text-[15px] text-[#7C838B] leading-relaxed">Photos are kept. Finding pieces is switched off for now.</p>}
       {error && <p className="text-[15px] text-[#B83A3A] leading-relaxed">{error}</p>}
       {(working > 0 || data.processing) && (
-        <p className="text-[15px] text-[#7C838B] tracking-[0.04em]">Finding your pieces… {working > 0 ? `${working} to go.` : `${data.queued} photo${data.queued === 1 ? '' : 's'} to go.`}</p>
+        <p className="text-[15px] text-[#7C838B]">Finding your pieces… {working > 0 ? `${working} to go.` : `${data.queued} photo${data.queued === 1 ? '' : 's'} to go.`}</p>
       )}
 
       {/* Review */}
       {review.length > 0 && (
         <section className="space-y-4">
-          <p className="text-[15px] tracking-[0.12em] text-[#A8A8A4]">FOUND IN YOUR PHOTOS</p>
+          <p className="text-[15px] text-[#7C838B]">Found in your photos</p>
           {review.map((x) => <ReviewCard key={x.extraction_id} x={x} busy={busy} act={act} />)}
         </section>
       )}
 
       {/* Wardrobe */}
       <section className="space-y-4">
-        <p className="text-[15px] tracking-[0.12em] text-[#A8A8A4]">IN YOUR WARDROBE &middot; {data.items.length}</p>
+        <p className="text-[15px] text-[#7C838B]">In your wardrobe &middot; {data.items.length}</p>
         {data.items.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => setSlot('')} className={`text-[15px] tracking-[0.06em] rounded-full px-4 py-2 border ${!slot ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]' : 'border-[#E2E0DB] text-[#6B6B6B]'}`}>All</button>
+            <button onClick={() => setSlot('')} className={`text-[15px] rounded-full px-4 py-2 border ${!slot ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]' : 'border-[#E2E0DB] text-[#5B5F66]'}`}>All</button>
             {Object.entries(slots).map(([k, n]) => (
-              <button key={k} onClick={() => setSlot(slot === k ? '' : k)} className={`text-[15px] tracking-[0.06em] rounded-full px-4 py-2 border ${slot === k ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]' : 'border-[#E2E0DB] text-[#6B6B6B]'}`}>{SLOT_LABEL[k] ?? k} · {n}</button>
+              <button key={k} onClick={() => setSlot(slot === k ? '' : k)} className={`text-[15px] rounded-full px-4 py-2 border ${slot === k ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]' : 'border-[#E2E0DB] text-[#5B5F66]'}`}>{SLOT_LABEL[k] ?? k} · {n}</button>
             ))}
           </div>
         )}
         {data.items.length === 0 ? (
-          <p className="text-[17px] text-[#A8A8A4] leading-relaxed">Nothing yet.</p>
+          <p className="text-[17px] text-[#7C838B] leading-relaxed">Nothing yet.</p>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {shown.map((it) => (
-              <div key={it.item_id} className="border border-[#E2E0DB] rounded-[12px] overflow-hidden">
+              <div key={it.item_id} className="bg-white rounded-[12px] overflow-hidden shadow-[0_1px_8px_rgba(20,22,26,0.06)]">
                 {it.image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={it.image_url} alt={it.product_name} className="w-full aspect-[3/4] object-contain bg-white" />
-                ) : <div className="w-full aspect-[3/4] bg-[#F8F8F6]" />}
+                  <img src={it.image_url} alt={it.product_name} onError={(e) => { e.currentTarget.style.display = 'none' }} className="w-full aspect-[3/4] object-cover bg-[#DADBDE]" />
+                ) : <div className="w-full aspect-[3/4] bg-[#DADBDE]" />}
                 <div className="px-3 py-3 space-y-1">
-                  <p className="text-[15px] tracking-[0.06em] text-[#A8A8A4] truncate">{it.brand_name ?? 'Yours'}</p>
+                  <p className="text-[15px] text-[#7C838B] truncate">{it.brand_name ?? 'Yours'}</p>
                   <p className="text-[17px] text-[#0A0A0A] leading-snug">{it.product_name}</p>
-                  <p className="text-[15px] text-[#6B6B6B]">{it.styled_in > 0 ? `Styled in ${it.styled_in} look${it.styled_in === 1 ? '' : 's'}` : 'Not styled yet'}</p>
+                  <p className="text-[15px] text-[#5B5F66]">{it.styled_in > 0 ? `Styled in ${it.styled_in} look${it.styled_in === 1 ? '' : 's'}` : 'Not styled yet'}</p>
                   <ValueField itemId={it.item_id} value={it.estimated_value} act={act} />
                   <button className="text-[15px] text-[#B83A3A] underline mt-1" disabled={busy === `del-${it.item_id}`} onClick={() => { if (window.confirm('Remove this piece from your wardrobe?')) act(`del-${it.item_id}`, () => deleteMyItem(it.item_id)) }}>Remove</button>
                 </div>
@@ -151,14 +151,14 @@ export default function WardrobeSelfServe({ data }: { data: MyWardrobe }) {
       {/* Photos */}
       {data.photos.length > 0 && (
         <section className="space-y-3">
-          <p className="text-[15px] tracking-[0.12em] text-[#A8A8A4]">YOUR PHOTOS &middot; PRIVATE</p>
+          <p className="text-[15px] text-[#7C838B]">Your photos &middot; private</p>
           <div className="grid grid-cols-3 gap-2">
             {data.photos.map((p) => (
               <div key={p.photo_id} className="relative">
                 {p.signed_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={p.signed_url} alt="" className="w-full aspect-[3/4] object-cover bg-[#F8F8F6] rounded-[8px]" />
-                ) : <div className="w-full aspect-[3/4] bg-[#F8F8F6] rounded-[8px]" />}
+                  <img src={p.signed_url} alt="" className="w-full aspect-[3/4] object-cover bg-[#DADBDE] rounded-[8px]" />
+                ) : <div className="w-full aspect-[3/4] bg-[#DADBDE] rounded-[8px]" />}
                 <button
                   className="absolute top-2 right-2 bg-white/90 text-[#B83A3A] text-[15px] rounded-full w-8 h-8 flex items-center justify-center"
                   disabled={busy === `ph-${p.photo_id}`}
@@ -167,7 +167,7 @@ export default function WardrobeSelfServe({ data }: { data: MyWardrobe }) {
                 >
                   ×
                 </button>
-                <p className="text-[15px] text-[#A8A8A4] mt-1">{p.garment_count} piece{p.garment_count === 1 ? '' : 's'}</p>
+                <p className="text-[15px] text-[#7C838B] mt-1">{p.garment_count} piece{p.garment_count === 1 ? '' : 's'}</p>
               </div>
             ))}
           </div>
@@ -180,10 +180,10 @@ export default function WardrobeSelfServe({ data }: { data: MyWardrobe }) {
 function ValueField({ itemId, value, act }: { itemId: string; value: number | null; act: (k: string, fn: () => Promise<any>) => Promise<void> }) {
   const [v, setV] = useState(value != null ? String(value) : '')
   return (
-    <label className="flex items-center gap-2 text-[15px] text-[#6B6B6B]">
+    <label className="flex items-center gap-2 text-[15px] text-[#5B5F66]">
       <span>Worth about £</span>
       <input
-        className="w-20 border border-[#E2E0DB] rounded-[8px] px-2 py-1 text-[15px] text-[#0A0A0A]"
+        className="w-20 border border-[#E2E0DB] rounded-[8px] px-2 py-1 text-[16px] text-[#0A0A0A]"
         value={v}
         inputMode="numeric"
         onChange={(e) => setV(e.target.value)}

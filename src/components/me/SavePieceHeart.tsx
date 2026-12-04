@@ -15,7 +15,7 @@ function savedIds(): Promise<Set<string>> {
   return savedRead
 }
 
-export default function SavePieceHeart({ itemId, className = '' }: { itemId: string; className?: string }) {
+export default function SavePieceHeart({ itemId, className = '', mini = false }: { itemId: string; className?: string; mini?: boolean }) {
   const [saved, setSaved] = useState(false)
   useEffect(() => {
     let live = true
@@ -42,9 +42,9 @@ export default function SavePieceHeart({ itemId, className = '' }: { itemId: str
       onClick={toggle}
       aria-label={saved ? 'Remove from saved' : 'Save this piece'}
       aria-pressed={saved}
-      className={`w-9 h-9 rounded-full bg-white/90 shadow-[0_2px_8px_rgba(0,0,0,0.15)] flex items-center justify-center ${className}`}
+      className={`${mini ? 'w-[22px] h-[22px]' : 'w-9 h-9'} rounded-full bg-white/90 shadow-[0_2px_8px_rgba(0,0,0,0.15)] flex items-center justify-center ${className}`}
     >
-      <span className="text-[#2B2B2B]"><HeartIcon filled={saved} /></span>
+      <span className={`text-[#2B2B2B] ${mini ? 'scale-[0.6]' : ''}`}><HeartIcon filled={saved} /></span>
     </button>
   )
 }

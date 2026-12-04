@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PRESS, pressBySlug, formatPressDate, type PressBlock } from '@/lib/press'
 import { SITE_URL } from '@/lib/site'
+import { ArrowUpRightIcon } from '@/components/me/AppIcons'
 
 export function generateStaticParams() {
   return PRESS.map((a) => ({ slug: a.slug }))
@@ -68,7 +69,7 @@ function Block({ block }: { block: PressBlock }) {
       >
         <span className={`block text-[20px] md:text-[24px] leading-[1.3] ${prose}`}>{block.title}</span>
         <span className="mt-2 block text-[15px] md:text-[17px] tracking-[0.14em] text-[#4A4E57]/70">
-          {block.source.toUpperCase()} · READ FULL STORY <span aria-hidden>↗</span>
+          {block.source.toUpperCase()} · READ FULL STORY <ArrowUpRightIcon className="inline w-4 h-4 -mt-0.5" aria-hidden="true" />
         </span>
       </a>
     )
@@ -106,7 +107,7 @@ export default async function PressArticlePage({ params }: { params: Promise<{ s
       rel="noopener noreferrer"
       className="inline-flex items-center gap-3 bg-[#1A1A1A] text-white px-7 py-5 text-[16px] md:text-[18px] tracking-[0.14em] hover:opacity-80 transition-opacity duration-300"
     >
-      READ ON {a.publication.toUpperCase()} <span aria-hidden>↗</span>
+      READ ON {a.publication.toUpperCase()} <ArrowUpRightIcon className="inline w-4 h-4 -mt-0.5" aria-hidden="true" />
     </a>
   )
 

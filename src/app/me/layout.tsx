@@ -8,6 +8,7 @@ import { resolveClientMember } from '@/lib/client-member'
 import NativeShareBridge from '@/components/me/NativeShareBridge'
 import PushSetup from '@/components/me/PushSetup'
 import HerViewBar from '@/components/me/HerViewBar'
+import HtmlClass from '@/components/me/HtmlClass'
 import { NOINDEX } from '@/lib/site'
 
 export const metadata = { ...NOINDEX }
@@ -30,6 +31,7 @@ export default async function MeLayout({ children }: { children: React.ReactNode
   return (
     <div className="min-h-screen myra-app myra-safe-top-pad">
       <div className="myra-safe-top" aria-hidden />
+      <HtmlClass />
       {asHer?.test && <HerViewBar name={asHer.name} />}
       <MeChrome />
       {/* pb-28 on a phone keeps the last of the page clear of the tab bar. */}

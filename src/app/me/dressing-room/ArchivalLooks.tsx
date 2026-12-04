@@ -134,8 +134,8 @@ export default function ArchivalLooks({ testMemberId }: { testMemberId?: string 
   if (!view) {
     return (
       <section id="archival-looks" className="w-full rounded-[18px] bg-white/85 shadow-[0_2px_14px_rgba(43,43,43,0.08)] px-5 md:px-8 py-7 scroll-mt-6">
-        <h2 className="text-[26px] xl:text-[29px] 2xl:text-[33px] tracking-[0.06em] text-[#2B2B2B]">ARCHIVAL LOOKS</h2>
-        <p className={`${T} text-[#6E6B65] mt-2`}>Looking for your photos…</p>
+        <h2 className="text-[26px] xl:text-[29px] 2xl:text-[33px] text-[#3A3D42]">Archival looks</h2>
+        <p className={`${T} text-[#5B5F66] mt-2`}>Looking for your photos…</p>
       </section>
     )
   }
@@ -150,18 +150,18 @@ export default function ArchivalLooks({ testMemberId }: { testMemberId?: string 
   return (
     <section id="archival-looks" className="w-full rounded-[18px] bg-white/85 shadow-[0_2px_14px_rgba(43,43,43,0.08)] px-5 md:px-8 py-5 space-y-4 scroll-mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[26px] xl:text-[29px] 2xl:text-[33px] tracking-[0.06em] text-[#2B2B2B]">ARCHIVAL LOOKS</h2>
-        <p className={`${T_SMALL} text-[#6E6B65]`}>Looks you wear · pieces MYRA spotted</p>
+        <h2 className="text-[26px] xl:text-[29px] 2xl:text-[33px] text-[#3A3D42]">Archival looks</h2>
+        <p className={`${T_SMALL} text-[#5B5F66]`}>Looks you wear · pieces MYRA spotted</p>
       </div>
 
       {view.error && <p className={`${T} text-[#B83A3A]`}>{view.error}</p>}
-      {msg && <p className={`${T} text-[#2B2B2B]`}>{msg}</p>}
+      {msg && <p className={`${T} text-[#3A3D42]`}>{msg}</p>}
 
       {connected.map((c) => (
         <div key={c.connection_id} className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <p className={`${T} text-[#2B2B2B]`}>Instagram{c.username ? ` · @${c.username}` : ''}{c.status === 'error' && c.error ? <span className="text-[#B83A3A]"> — {c.error}</span> : null}</p>
-          <button disabled={working('sync')} onClick={sync} className={`${T_SMALL} underline underline-offset-4 text-[#2B2B2B] disabled:opacity-40`}>{working('sync') ? 'Looking…' : 'Bring in new photos'}</button>
-          <button onClick={() => run(`dc-${c.connection_id}`, async () => { await disconnectArchivalInstagram(c.connection_id, testMemberId); await refresh() })} className={`${T_SMALL} underline underline-offset-4 text-[#6E6B65]`}>Disconnect</button>
+          <p className={`${T} text-[#3A3D42]`}>Instagram{c.username ? ` · @${c.username}` : ''}{c.status === 'error' && c.error ? <span className="text-[#B83A3A]"> — {c.error}</span> : null}</p>
+          <button disabled={working('sync')} onClick={sync} className={`${T_SMALL} underline underline-offset-4 text-[#3A3D42] disabled:opacity-40`}>{working('sync') ? 'Looking…' : 'Bring in new photos'}</button>
+          <button onClick={() => run(`dc-${c.connection_id}`, async () => { await disconnectArchivalInstagram(c.connection_id, testMemberId); await refresh() })} className={`${T_SMALL} underline underline-offset-4 text-[#5B5F66]`}>Disconnect</button>
         </div>
       ))}
 
@@ -170,16 +170,16 @@ export default function ArchivalLooks({ testMemberId }: { testMemberId?: string 
       {(
         <>
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => setImporting(true)} className="inline-flex items-center gap-2 text-[18px] xl:text-[21px] 2xl:text-[25px] px-5 py-2.5 bg-[#2B2B2B] text-white rounded-full">
+            <button onClick={() => setImporting(true)} className="inline-flex items-center gap-2 text-[18px] xl:text-[21px] 2xl:text-[25px] px-5 py-2.5 bg-[#3A3D42] text-white rounded-full">
               <img src="/instagram.svg" alt="Instagram" className="w-5 h-5 brightness-0 invert" /> Import
             </button>
-            <button disabled={working('upload')} onClick={() => fileRef.current?.click()} className="text-[18px] xl:text-[21px] 2xl:text-[25px] px-5 py-2.5 border border-[#2B2B2B] text-[#2B2B2B] rounded-full disabled:opacity-40">
+            <button disabled={working('upload')} onClick={() => fileRef.current?.click()} className="text-[18px] xl:text-[21px] 2xl:text-[25px] px-5 py-2.5 border border-[#3A3D42] text-[#3A3D42] rounded-full disabled:opacity-40">
               {working('upload') ? 'Adding…' : 'Add photos'}
             </button>
             {!connected.length && view.instagramReady && (
-              <a href={igHref} className="text-[22px] xl:text-[25px] 2xl:text-[29px] px-7 py-3.5 border border-[#2B2B2B] text-[#2B2B2B] rounded-full">Connect a Creator or Business account</a>
+              <a href={igHref} className="text-[22px] xl:text-[25px] 2xl:text-[29px] px-7 py-3.5 border border-[#3A3D42] text-[#3A3D42] rounded-full">Connect a Creator or Business account</a>
             )}
-            <button onClick={() => setMatching({ kind: 'upload' })} className="text-[18px] xl:text-[21px] 2xl:text-[25px] px-5 py-2.5 border border-[#2B2B2B] text-[#2B2B2B] rounded-full">
+            <button onClick={() => setMatching({ kind: 'upload' })} className="text-[18px] xl:text-[21px] 2xl:text-[25px] px-5 py-2.5 border border-[#3A3D42] text-[#3A3D42] rounded-full">
               Find similar
             </button>
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => upload(e.target.files)} />
@@ -207,12 +207,12 @@ export default function ArchivalLooks({ testMemberId }: { testMemberId?: string 
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h3 className={`${T} text-[#2B2B2B]`}>Your photos: pick the outfits to keep</h3>
-              <p className={`${T_SMALL} text-[#6E6B65]`}>MYRA only looks for the pieces in the ones you add.</p>
+              <h3 className={`${T} text-[#3A3D42]`}>Your photos: pick the outfits to keep</h3>
+              <p className={`${T_SMALL} text-[#5B5F66]`}>MYRA only looks for the pieces in the ones you add.</p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" onClick={() => setPicked(picked.size === waiting.length ? new Set() : new Set(waiting.map((l) => l.look_id)))}
-                className={`${T_SMALL} px-5 py-2.5 rounded-full bg-white text-[#2B2B2B] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]`}>
+                className={`${T_SMALL} px-5 py-2.5 rounded-full bg-white text-[#3A3D42] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]`}>
                 {picked.size === waiting.length ? 'Clear' : 'Select all'}
               </button>
               <button type="button" disabled={!picked.size || working('choose')} onClick={keepPicked}
@@ -227,17 +227,17 @@ export default function ArchivalLooks({ testMemberId }: { testMemberId?: string 
               return (
                 <article key={l.look_id} className="flex flex-col gap-3">
                   <button type="button" onClick={() => togglePick(l.look_id)} aria-pressed={on}
-                    className={`relative aspect-[4/5] bg-[#F3F2F0] overflow-hidden rounded-[12px] transition-shadow ${on ? 'ring-3 ring-[#2B2B2B] ring-offset-2' : ''}`}>
+                    className={`relative aspect-[4/5] bg-[#F3F2F0] overflow-hidden rounded-[12px] transition-opacity ${on ? 'opacity-80' : ''}`}>
                     {l.image_url && <FallbackImage src={l.image_url} thumbWidth={800} alt="" className="absolute inset-0 w-full h-full object-cover" />}
-                    {on && <span className="absolute top-2 left-2 w-7 h-7 rounded-full bg-[#2B2B2B] text-white grid place-content-center">✓</span>}
+                    {on && <span className="absolute top-2 left-2 w-7 h-7 rounded-full bg-[#3A3D42] text-white grid place-content-center">✓</span>}
                   </button>
                   <div className="flex items-center justify-between gap-2">
                     <button type="button" onClick={() => togglePick(l.look_id)}
-                      className={`${T_SMALL} px-5 py-2 rounded-full transition-colors ${on ? 'bg-[#2B2B2B] text-white' : 'bg-white text-[#2B2B2B] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]'}`}>
+                      className={`${T_SMALL} px-5 py-2 rounded-full transition-colors ${on ? 'bg-[#3A3D42] text-white' : 'bg-white text-[#3A3D42] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)]'}`}>
                       {on ? 'Selected' : 'Select'}
                     </button>
                     <button type="button" onClick={() => removeLook(l.look_id)} aria-label="Remove this photo"
-                      className={`${T_SMALL} px-4 py-2 rounded-full text-[#6E6B65] hover:text-[#2B2B2B]`}>Remove</button>
+                      className={`${T_SMALL} px-4 py-2 rounded-full text-[#5B5F66] hover:text-[#3A3D42]`}>Remove</button>
                   </div>
                 </article>
               )
@@ -255,16 +255,16 @@ export default function ArchivalLooks({ testMemberId }: { testMemberId?: string 
               <article key={l.look_id} className="relative bg-white rounded-[12px] overflow-hidden shadow-[0_1px_8px_rgba(43,43,43,0.06)]">
                 <div className="relative aspect-[4/5] bg-[#F3F2F0] overflow-hidden">
                   {l.image_url && <FallbackImage src={l.image_url} thumbWidth={800} alt="" className="absolute inset-0 w-full h-full object-cover" />}
-                  <button onClick={() => removeLook(l.look_id)} aria-label="Remove this photo" className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[rgba(255,255,255,0.9)] text-[18px] leading-none text-[#2B2B2B]">×</button>
-                  <button type="button" onClick={() => setMatching({ kind: 'archival', id: l.look_id, imageUrl: l.image_url })} className="absolute bottom-2 left-2 rounded-full bg-white/95 px-2.5 py-1 text-[13px] text-[#2B2B2B]">Find similar</button>
+                  <button onClick={() => removeLook(l.look_id)} aria-label="Remove this photo" className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[rgba(255,255,255,0.9)] text-[18px] leading-none text-[#3A3D42]">×</button>
+                  <button type="button" onClick={() => setMatching({ kind: 'archival', id: l.look_id, imageUrl: l.image_url })} className="absolute bottom-2 left-2 rounded-full bg-white/95 px-3 py-1.5 text-[15px] font-medium text-[#3A3D42]">Find similar</button>
                   <div className="absolute inset-x-2 bottom-2 flex flex-col gap-1.5 pointer-events-none">
-                    {looking && <span className="self-end rounded-full bg-white/95 px-2 py-1 text-[12px] text-[#6E6B65]">Finding pieces…</span>}
+                    {looking && <span className="self-end rounded-full bg-white/95 px-2 py-1 text-[15px] text-[#5B5F66]">Finding pieces…</span>}
                     {offered.slice(0, 3).map((p) => (
                       <div key={p.extraction_id} className="pointer-events-auto flex items-center gap-1.5 rounded-lg bg-white/95 p-1.5">
-                        <div className="relative w-7 h-8 bg-[#F3F2F0] rounded overflow-hidden shrink-0">{p.image_url && <FallbackImage src={p.image_url} thumbWidth={100} alt="" className="absolute inset-0 w-full h-full object-contain" />}</div>
-                        <span className="min-w-0 flex-1 truncate text-[12px] text-[#2B2B2B]">{p.name}</span>
-                        {p.status === 'approved' ? <span className="text-[11px] text-[#6E6B65]">Added</span> : p.status === 'review' ? <button disabled={working(p.extraction_id)} onClick={() => run(p.extraction_id, async () => { const r = await addArchivalPiece(p.extraction_id, testMemberId); setMsg(r.error ?? `${p.name} is on your rail.`); await refresh(); if (!r.error) router.refresh() })} className="shrink-0 rounded-full bg-[#2B2B2B] px-2 py-1 text-[11px] text-white disabled:opacity-40">{working(p.extraction_id) ? '…' : 'Add'}</button> : <span className="text-[11px] text-[#6E6B65]">…</span>}
-                        {p.status === 'review' && <button disabled={working(p.extraction_id)} onClick={() => run(p.extraction_id, async () => { await dismissArchivalPiece(p.extraction_id, testMemberId); await refresh() })} aria-label={`Remove ${p.name}`} className="text-[14px] text-[#6E6B65]">×</button>}
+                        <div className="relative w-7 h-8 bg-[#DADBDE] rounded overflow-hidden shrink-0">{p.image_url && <FallbackImage src={p.image_url} thumbWidth={100} alt="" className="absolute inset-0 w-full h-full object-cover" />}</div>
+                        <span className="min-w-0 flex-1 truncate text-[15px] text-[#3A3D42]">{p.name}</span>
+                        {p.status === 'approved' ? <span className="text-[15px] text-[#5B5F66]">Added</span> : p.status === 'review' ? <button disabled={working(p.extraction_id)} onClick={() => run(p.extraction_id, async () => { const r = await addArchivalPiece(p.extraction_id, testMemberId); setMsg(r.error ?? `${p.name} is on your rail.`); await refresh(); if (!r.error) router.refresh() })} className="shrink-0 rounded-full bg-[#3A3D42] px-2 py-1 text-[15px] text-white disabled:opacity-40">{working(p.extraction_id) ? '…' : 'Add'}</button> : <span className="text-[15px] text-[#5B5F66]">…</span>}
+                        {p.status === 'review' && <button disabled={working(p.extraction_id)} onClick={() => run(p.extraction_id, async () => { await dismissArchivalPiece(p.extraction_id, testMemberId); await refresh() })} aria-label={`Remove ${p.name}`} className="text-[18px] leading-none text-[#5B5F66]">×</button>}
                       </div>
                     ))}
                   </div>

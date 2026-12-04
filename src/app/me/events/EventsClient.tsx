@@ -72,7 +72,7 @@ function readDay(iso: string): { month: string; day: string; full: string } {
   const [y, m, d] = (iso ?? '').split('-')
   const name = MONTHS[Number(m) - 1] ?? ''
   return {
-    month: name.slice(0, 3).toUpperCase(),
+    month: name.slice(0, 3),
     day: d ? String(Number(d)) : '',
     full: [d ? Number(d) : null, name, y].filter(Boolean).join(' '),
   }
@@ -151,18 +151,18 @@ function PicksRow({ picks, onOpen, onDismiss, busy }: {
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 pt-1">
       {picks.map((p) => (
         <div key={p.event_pick_id} className="flex gap-4 rounded-[20px] bg-white/80 p-3">
-          <button type="button" onClick={() => onOpen(p)} className="shrink-0 w-[96px] md:w-[120px] aspect-[3/4] overflow-hidden rounded-[14px] bg-white" aria-label={`Outfits around ${p.product_name}`}>
+          <button type="button" onClick={() => onOpen(p)} className="shrink-0 w-[96px] md:w-[120px] aspect-[3/4] overflow-hidden rounded-[14px] bg-[#DADBDE]" aria-label={`Outfits around ${p.product_name}`}>
             <FallbackImage src={p.image_url} alt="" className="w-full h-full object-cover" loading="lazy" />
           </button>
           <div className="min-w-0 flex-1 flex flex-col gap-1">
             {p.brand && <p className={`${SMALL} text-[#5B5F66]`}>{p.brand}</p>}
-            <p className={`${T} text-[#2B2B2B] leading-tight`}>{p.product_name}{p.price_gbp != null ? <span className="text-[#6E6B65]"> · £{Math.round(p.price_gbp)}</span> : null}</p>
-            <p className={`${SMALL} text-[#6E6B65] leading-snug`}>{p.why}</p>
+            <p className={`${T} text-[#3A3D42] leading-tight`}>{p.product_name}{p.price_gbp != null ? <span className="text-[#5B5F66]"> · £{Math.round(p.price_gbp)}</span> : null}</p>
+            <p className={`${SMALL} text-[#5B5F66] leading-snug`}>{p.why}</p>
             <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
               <button type="button" onClick={() => onOpen(p)} className="app-chip-on">
                 {p.ways.length ? `${p.ways.length} ${p.ways.length === 1 ? 'outfit' : 'outfits'}` : 'See outfits'}
               </button>
-              <button type="button" disabled={busy(p.event_pick_id)} onClick={() => onDismiss(p)} className={`${SMALL} underline underline-offset-4 text-[#6E6B65] disabled:opacity-40`}>Not this one</button>
+              <button type="button" disabled={busy(p.event_pick_id)} onClick={() => onDismiss(p)} className={`${SMALL} underline underline-offset-4 text-[#5B5F66] disabled:opacity-40`}>Not this one</button>
             </div>
           </div>
         </div>
@@ -194,19 +194,19 @@ function BriefLine({ eventId, brief, reading, onSave, busy }: {
           autoFocus
           placeholder="A cocktail dress, probably long"
           aria-label="What are you looking for?"
-          className={`${SMALL} w-full sm:max-w-[32em] min-h-[6em] resize-y bg-white border border-white rounded-[18px] px-5 py-[0.6em] text-[#2B2B2B] leading-snug placeholder:text-[#8C8A85] focus:outline-none focus:border-[#2B2B2B]`}
+          className={`${SMALL} w-full sm:max-w-[32em] min-h-[6em] resize-y bg-white border border-white rounded-[18px] px-5 py-[0.6em] text-[#3A3D42] leading-snug placeholder:text-[#8C8A85] focus:outline-none focus:border-[#3A3D42]`}
         />
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" disabled={busy} onClick={async () => { await onSave(eventId, text); setEditing(false) }} className="app-chip-on disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
-          <button type="button" onClick={() => { setText(brief ?? ''); setEditing(false) }} className={`${SMALL} underline underline-offset-4 text-[#6E6B65]`}>Cancel</button>
+          <button type="button" onClick={() => { setText(brief ?? ''); setEditing(false) }} className={`${SMALL} underline underline-offset-4 text-[#5B5F66]`}>Cancel</button>
         </div>
       </div>
     )
   }
   return (
-    <p className={`${SMALL} text-[#6E6B65]`}>
-      {brief ? <>Looking for: <span className="text-[#2B2B2B]">“{brief}”</span></> : <>What are you looking for?{reading ? <span> MYRA is going on: {reading}.</span> : null}</>}
-      {' '}<button type="button" onClick={() => setEditing(true)} className="underline underline-offset-4 text-[#2B2B2B]">{brief ? 'Change' : 'Tell MYRA'}</button>
+    <p className={`${SMALL} text-[#5B5F66]`}>
+      {brief ? <>Looking for: <span className="text-[#3A3D42]">“{brief}”</span></> : <>What are you looking for?{reading ? <span> MYRA is going on: {reading}.</span> : null}</>}
+      {' '}<button type="button" onClick={() => setEditing(true)} className="underline underline-offset-4 text-[#3A3D42]">{brief ? 'Change' : 'Tell MYRA'}</button>
     </p>
   )
 }
@@ -432,7 +432,7 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
               <div key={`${u.kind}:${u.id}`} id={`event-${u.id}`} className="app-card overflow-hidden">
                 <button type="button" onClick={() => toggle(u.id)} aria-expanded={isOpen} className="w-full flex items-center gap-4 px-4 sm:px-6 py-4 text-left">
                   <div className="text-center shrink-0 w-[52px]">
-                    <p className="text-[15px] text-[#5B5F66] uppercase">{u.day.weekday}</p>
+                    <p className="text-[15px] text-[#5B5F66]">{u.day.weekday}</p>
                     <p className="text-[32px] sm:text-[38px] leading-none font-extrabold tracking-[-0.03em] text-[#0B0C0E]">{u.day.dayNum}</p>
                     <p className="text-[15px] text-[#5B5F66] mt-0.5">{u.day.month}</p>
                   </div>
@@ -442,9 +442,9 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
                     <p className="text-[15px] sm:text-[17px] text-[#5B5F66] mt-0.5 line-clamp-2">{status}</p>
                   </div>
                   {pics.length > 0 && (
-                    <div className="flex -space-x-3 shrink-0">
+                    <div className="flex gap-1.5 shrink-0">
                       {pics.slice(0, 3).map((p, i) => (
-                        <span key={p.event_pick_id} className={`${i === 2 ? 'hidden sm:block' : 'block'} w-[44px] h-[58px] sm:w-[54px] sm:h-[70px] rounded-[12px] overflow-hidden bg-white ring-2 ring-white`}>
+                        <span key={p.event_pick_id} className={`${i === 2 ? 'hidden sm:block' : 'block'} w-[44px] h-[58px] sm:w-[54px] sm:h-[70px] rounded-[12px] overflow-hidden bg-[#DADBDE]`}>
                           <FallbackImage src={p.image_url} alt="" className="w-full h-full object-cover" loading="lazy" />
                         </span>
                       ))}
@@ -539,7 +539,7 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
           return (
             <div key={t.task_id} className={`${ROW} flex flex-wrap items-center gap-x-5 gap-y-3`}>
               <div className="text-center shrink-0 w-[52px]">
-                <p className="text-[15px] text-[#5B5F66] uppercase">{day.month}</p>
+                <p className="text-[15px] text-[#5B5F66]">{day.month}</p>
                 <p className="text-[30px] leading-none font-extrabold tracking-[-0.03em] text-[#0B0C0E]">{day.day}</p>
               </div>
               <div className="min-w-0 flex-1">

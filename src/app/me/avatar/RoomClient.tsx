@@ -10,8 +10,8 @@ import type { RoomView, RoomPiece } from '@/lib/avatar/wardrobe'
 import { loadMyRoom, nudgeMyWardrobe, finishMyLook, retryMyLayers, deleteMyLook, shootMyWay, reshootMyPiece } from './room-actions'
 
 const STAGE = '#E4E2DD'
-const EYEBROW = 'text-[13px] tracking-[0.22em] uppercase text-[#7C838B]'
-const PILL = 'rounded-full border px-4 py-2 text-[14px] tracking-[0.08em] uppercase whitespace-nowrap disabled:opacity-40'
+const EYEBROW = 'text-[15px] font-medium text-[#5B5F66]'
+const PILL = 'rounded-full border px-4 py-2 text-[15px] whitespace-nowrap disabled:opacity-40'
 const PILL_ON = 'bg-[#141414] text-[#F7F6F3] border-[#141414]'
 const PILL_OFF = 'border-[#DCDAD4] text-[#141414] bg-transparent'
 
@@ -182,7 +182,7 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
   return (
     <div className="space-y-5 pb-20">
       {/* progress: a quiet line, not a bar */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-[#7C838B]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-[#5B5F66]">
         {shooting > 0 ? (
           <span className="inline-flex items-center gap-2"><span className="inline-block h-2 w-2 rounded-full bg-[#141414] animate-pulse" />MYRA is shooting your pieces · {view.progress.ready} of {view.progress.total} ready</span>
         ) : view.progress.total > 0 ? (
@@ -199,7 +199,7 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
       <div className="lg:grid lg:grid-cols-[minmax(0,auto)_minmax(0,1fr)] lg:items-start lg:gap-8 space-y-5 lg:space-y-0">
       {/* the stage */}
       <div className="flex justify-center lg:justify-start">
-        <div className="relative w-full max-w-[min(100%,calc((100dvh-260px)*2/3))] lg:w-[calc((100dvh-180px)*2/3)] lg:max-w-[560px]">
+        <div className="relative w-full max-w-[min(100%,calc((100vh-260px)*2/3))] supports-[height:100dvh]:max-w-[min(100%,calc((100dvh-260px)*2/3))] lg:w-[calc((100vh-180px)*2/3)] supports-[height:100dvh]:lg:w-[calc((100dvh-180px)*2/3)] lg:max-w-[560px]">
           <div className="relative overflow-hidden rounded-[18px]" style={{ background: STAGE, aspectRatio: '2 / 3' }}>
             <img src={view.avatar.base_url} alt="Your avatar" className="absolute inset-0 h-full w-full" draggable={false} />
             {worn.filter((w) => w.layer).sort((a, b) => a.z - b.z).map((w) => {
@@ -218,19 +218,19 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
             <Dock side="left" items={docked('left')} waysByKey={waysByKey} takeOff={takeOff} />
             <Dock side="right" items={docked('right')} waysByKey={waysByKey} takeOff={takeOff} />
             {worn.length === 0 && (
-              <p className="absolute left-1/2 top-3 z-20 -translate-x-1/2 whitespace-nowrap rounded-full bg-white/80 px-3 py-1.5 text-[13px] text-[#141414]">Pick a shelf below, then tap a piece</p>
+              <p className="absolute left-1/2 top-3 z-20 -translate-x-1/2 w-max max-w-[90%] text-center rounded-full bg-white/85 px-3.5 py-1.5 text-[15px] text-[#0B0C0E]">Pick a shelf below, then tap a piece</p>
             )}
             {worn.some((w) => !w.layer) && (
-              <p className="absolute left-1/2 top-3 z-20 -translate-x-1/2 whitespace-nowrap rounded-full bg-white/80 px-3 py-1.5 text-[13px] text-[#141414]">Still shooting that one · it appears when ready</p>
+              <p className="absolute left-1/2 top-3 z-20 -translate-x-1/2 w-max max-w-[90%] text-center rounded-full bg-white/85 px-3.5 py-1.5 text-[15px] text-[#0B0C0E]">Still shooting that one · it appears when ready</p>
             )}
             {(showFinish || finishing) && (
               <div className="absolute inset-0 z-30 grid grid-rows-[auto_1fr] bg-[#F7F6F3]">
                 <div className="flex items-center justify-between px-4 py-3">
-                  <span className="text-[13px] tracking-[0.2em] uppercase">{finishing ? 'Finishing' : 'Finished'}</span>
+                  <span className="text-[15px] font-medium">{finishing ? 'Putting it on you…' : 'On you'}</span>
                   <button type="button" onClick={() => { setShowFinish(null); setFinishing(null) }} className="text-[22px] leading-none" aria-label="Close">×</button>
                 </div>
                 {showFinish ? (
-                  <img src={showFinish} alt="Your finished look" className="h-full w-full object-contain" style={{ background: STAGE }} />
+                  <img src={showFinish} alt="Your finished look" className="h-full w-full object-cover object-top" style={{ background: STAGE }} />
                 ) : (
                   <div className="grid place-items-center text-[16px] text-[#7C838B]"><span className="inline-flex items-center gap-3"><span className="inline-block h-2 w-2 rounded-full bg-[#141414] animate-pulse" />About a minute</span></div>
                 )}
@@ -255,14 +255,14 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
           const ready = anyReady(p)
           const failed = allFailed(p)
           return (
-            <button key={p.item_id} type="button" aria-pressed={isOn} onClick={() => putOn(p)} className={`relative flex-none w-[112px] sm:w-[128px] snap-start rounded-[14px] border p-2 text-left ${isOn ? 'border-[#141414] shadow-[inset_0_0_0_1px_#141414]' : 'border-[#DCDAD4]'}`}>
-              <div className="relative h-[120px] sm:h-[140px] overflow-hidden rounded-[9px] bg-white">
-                {p.image_url && <img src={p.image_url} alt="" className={`h-full w-full object-contain ${ready ? '' : 'opacity-50'}`} />}
-                {!ready && <span className="absolute inset-x-0 bottom-0 bg-[#141414]/80 py-1 text-center text-[11px] tracking-[0.12em] uppercase text-white">{failed ? 'Didn’t come out' : 'Shooting'}</span>}
-                {isOn && <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-[#141414] text-[12px] text-white">✓</span>}
+            <button key={p.item_id} type="button" aria-pressed={isOn} onClick={() => putOn(p)} className="relative flex-none w-[112px] sm:w-[128px] snap-start text-left">
+              <div className="relative h-[140px] sm:h-[160px] overflow-hidden rounded-[14px] bg-[#DADBDE]">
+                {p.image_url && <img src={p.image_url} alt="" onError={(e) => { const tile = e.currentTarget.closest('button'); if (tile) tile.style.display = 'none' }} className={`h-full w-full object-cover ${ready ? '' : 'opacity-50'}`} />}
+                {!ready && <span className="absolute inset-x-0 bottom-0 bg-[#141414]/80 py-1 text-center text-[15px] text-white">{failed ? 'Didn’t come out' : 'Shooting'}</span>}
+                {isOn && <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-[#141414] text-[15px] text-white">✓</span>}
               </div>
-              <p className="mt-2 line-clamp-2 text-[13px] leading-[1.25] text-[#141414]">{p.name}</p>
-              {p.brand && <p className="mt-0.5 truncate text-[11px] tracking-[0.1em] uppercase text-[#7C838B]">{p.brand}</p>}
+              <p className="mt-2 line-clamp-2 text-[15px] leading-[1.25] text-[#0B0C0E]">{p.name}</p>
+              {p.brand && <p className="mt-0.5 truncate text-[15px] text-[#7C838B]">{p.brand}</p>}
             </button>
           )
         })}
@@ -280,7 +280,7 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
               const cur = ready && effectiveWay(wayPiece, on[wayPiece.item_id]) === w.way_key
               const waiting = !ready && (asked || requested.has(`${wayPiece.item_id}|${w.way_key}`))
               return (
-                <button key={w.way_key} type="button" aria-pressed={cur} title={ready ? undefined : 'Not shot yet · tap to shoot it now'} onClick={() => pickWay(wayPiece, w.way_key)} className={`${PILL} !px-3 !py-1.5 !text-[12px] ${cur ? PILL_ON : PILL_OFF} ${ready || waiting ? '' : 'border-dashed text-[#7C838B]'}`}>
+                <button key={w.way_key} type="button" aria-pressed={cur} title={ready ? undefined : 'Not shot yet · tap to shoot it now'} onClick={() => pickWay(wayPiece, w.way_key)} className={`${PILL} !px-3 !py-1.5 !text-[15px] ${cur ? PILL_ON : PILL_OFF} ${ready || waiting ? '' : 'border-dashed text-[#7C838B]'}`}>
                   {w.label}{waiting ? ' · shooting' : ''}
                 </button>
               )
@@ -288,7 +288,7 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
           </>
         )}
         {shownPiece && (
-          <button type="button" onClick={() => reshoot(shownPiece)} disabled={requested.has(`${shownPiece.item_id}|*`)} className="ml-auto text-[13px] tracking-[0.1em] uppercase text-[#7C838B] underline underline-offset-4 disabled:no-underline disabled:opacity-60">
+          <button type="button" onClick={() => reshoot(shownPiece)} disabled={requested.has(`${shownPiece.item_id}|*`)} className="ml-auto text-[15px] text-[#5B5F66] underline underline-offset-4 disabled:no-underline disabled:opacity-60">
             {requested.has(`${shownPiece.item_id}|*`) ? 'Shooting again' : 'Shoot again'}
           </button>
         )}
@@ -308,13 +308,13 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
           <p className={EYEBROW}>Your looks</p>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {view.looks.filter((l) => l.finish_url).map((l) => (
-              <article key={l.look_id} className="overflow-hidden rounded-[16px] border border-[#DCDAD4] bg-white">
+              <article key={l.look_id} className="overflow-hidden rounded-[16px] bg-white">
                 <img src={l.finish_url!} alt="" className="w-full object-cover" style={{ aspectRatio: '2 / 3', background: STAGE }} />
                 <div className="space-y-2 p-3">
-                  <p className="text-[13px] text-[#7C838B]">{l.items.length} pieces · {new Date(l.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</p>
+                  <p className="text-[15px] text-[#5B5F66]">{l.items.length} pieces · {new Date(l.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</p>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => wear(l.items)} className={`${PILL} ${PILL_ON} flex-1 !px-3 !py-2 !text-[12px]`}>Wear it</button>
-                    <button type="button" onClick={() => start(async () => { await deleteMyLook(l.look_id); await refresh() })} className={`${PILL} ${PILL_OFF} !px-3 !py-2 !text-[12px]`} aria-label="Delete look">×</button>
+                    <button type="button" onClick={() => wear(l.items)} className={`${PILL} ${PILL_ON} flex-1 !px-3 !py-2 !text-[15px]`}>Wear it</button>
+                    <button type="button" onClick={() => start(async () => { await deleteMyLook(l.look_id); await refresh() })} className={`${PILL} ${PILL_OFF} !px-3 !py-2 !text-[15px]`} aria-label="Delete look">×</button>
                   </div>
                 </div>
               </article>
@@ -324,7 +324,7 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
       )}
 
       {onDelete && (
-        <p className="pt-6 text-[14px] text-[#7C838B]">
+        <p className="pt-6 text-[15px] text-[#5B5F66]">
           <button type="button" className="underline underline-offset-4" onClick={onDelete}>Delete my avatar</button> · removes the avatar and every picture made from it.
         </p>
       )}
@@ -341,10 +341,10 @@ function Dock({ side, items, waysByKey, takeOff }: {
   return (
     <div className={`absolute top-10 bottom-3 z-20 flex flex-col gap-6 ${side === 'left' ? 'left-2' : 'right-2'}`}>
       {items.map((w) => (
-        <div key={w.piece.item_id} className="relative h-[76px] w-[62px] rounded-[12px] bg-white shadow-[0_6px_18px_rgba(0,0,0,0.18)]">
-          {w.piece.image_url && <img src={w.piece.image_url} alt={w.piece.name} className="h-full w-full rounded-[12px] object-contain" />}
-          <button type="button" onClick={() => takeOff(w.piece.item_id)} aria-label={`Take off ${w.piece.name}`} className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-[#141414] text-[12px] leading-none text-white">×</button>
-          <span className="absolute -bottom-4 left-[-6px] right-[-6px] whitespace-nowrap text-center text-[10px] tracking-[0.1em] uppercase text-[#141414]">{w.layer ? waysByKey.get(w.way)?.label ?? '' : 'shooting'}</span>
+        <div key={w.piece.item_id} className="relative h-[76px] w-[62px] rounded-[12px] bg-[#DADBDE] shadow-[0_6px_18px_rgba(0,0,0,0.18)]">
+          {w.piece.image_url && <img src={w.piece.image_url} alt={w.piece.name} className="h-full w-full rounded-[12px] object-cover" />}
+          <button type="button" onClick={() => takeOff(w.piece.item_id)} aria-label={`Take off ${w.piece.name}`} className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-[#141414] text-[15px] leading-none text-white">×</button>
+          <span className="absolute -bottom-4 left-[-6px] right-[-6px] whitespace-nowrap text-center text-[15px] text-[#141414]">{w.layer ? waysByKey.get(w.way)?.label ?? '' : 'Shooting'}</span>
         </div>
       ))}
     </div>

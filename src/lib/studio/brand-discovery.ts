@@ -180,16 +180,16 @@ export function discoveryHtml(member: DiscoveryMember, d: BrandDiscovery, site?:
   const parts: string[] = []
   parts.push(p(`${first ? `${esc(first)}, ` : ''}${d.brands.length === 1 ? 'a label' : `${d.brands.length === 3 ? 'three' : 'two'} labels`} you have not named yet. Each sits next to the brands you love, and every piece below is in your size and at your prices.`))
   for (const b of d.brands) {
-    parts.push(h(esc(b.name.toUpperCase())))
+    parts.push(h(esc(b.name)))
     parts.push(p(esc(b.why), 'margin-top:8px;'))
     parts.push(rows(b.pieces.map((pc) => ({
       href: pieceLink(pc.item_id, base), image_url: pc.image_url, brand: null, name: pc.name,
-      priceHtml: pc.price_gbp != null ? price(pc.price_gbp) : '', action: 'SEE THE PIECE',
+      priceHtml: pc.price_gbp != null ? price(pc.price_gbp) : '', action: 'See the piece',
     }))))
   }
-  parts.push(h('YOUR BRANDS'))
+  parts.push(h('Your brands'))
   parts.push(p('Love one of these? Add it to your brands and MYRA styles with it from now on. Not for you? Say so there and it will not come back.'))
-  parts.push(sectionLink(`${base}/me/profile`, 'YOUR BRANDS'))
+  parts.push(sectionLink(`${base}/me/profile`, 'Your brands'))
   parts.push(p('Reply to this email and it comes straight to Chloe.', 'margin-top:26px;'))
   return memberCardShell('Brands to discover', parts.join('\n'))
 }

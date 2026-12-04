@@ -13,7 +13,7 @@ import { matchMyPicture, matchUploadedPhoto, type MatchView } from './match-acti
 
 const T = 'text-[clamp(20px,1.1vw,28px)]'
 const T_SMALL = 'text-[clamp(18px,1vw,24px)]'
-const PILL = `${T_SMALL} px-5 py-2.5 rounded-full bg-white text-[#2B2B2B] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)] disabled:opacity-40`
+const PILL = `${T_SMALL} px-5 py-2.5 rounded-full bg-white text-[#3A3D42] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)] disabled:opacity-40`
 
 export default function MatchPanel({
   source, testMemberId, onClose,
@@ -68,30 +68,25 @@ export default function MatchPanel({
 
   const close = (n: number) => `${Math.round(n * 100)}%`
 
+  // The blur sits on its own sibling layer: a backdrop-filter (or a scrolling
+  // parent) around WaysToWear breaks its position:fixed sheet in Safari, so
+  // the sheet renders beside the panel, never inside it.
   return createPortal(
-    <div className="fixed inset-0 z-[90] bg-[rgba(43,43,43,0.4)] backdrop-blur-[3px] overflow-y-auto" data-lenis-prevent>
-      {opened && (
-        <WaysToWear
-          itemId={opened.item_id}
-          piece={{ item_id: opened.item_id, product_name: opened.product_name, brand: opened.brand, image_url: opened.image_url, url: opened.retailer_url, price_gbp: opened.price_gbp }}
-          testMemberId={testMemberId}
-          autoStart={false}
-          startLabel="Build outfits with it"
-          onClose={() => setOpened(null)}
-        />
-      )}
+    <>
+    <div aria-hidden className="fixed inset-0 z-[90] bg-[rgba(43,43,43,0.4)] backdrop-blur-[3px]" />
+    <div className="fixed inset-0 z-[90] overflow-y-auto" data-lenis-prevent>
       <div className="min-h-full flex items-start justify-center px-4 py-8" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
         <div role="dialog" aria-modal="true" aria-label="Find pieces like this"
           className="w-full max-w-[clamp(680px,72vw,1600px)] bg-white rounded-[28px] shadow-[0_30px_60px_-30px_rgba(43,43,43,0.55)] px-[clamp(22px,2.2vw,52px)] py-[clamp(22px,2vw,48px)] space-y-7">
           <div className="flex items-start justify-between gap-5">
             <div>
               <h2 className="text-[clamp(28px,2.2vw,52px)] leading-none text-[#1a1a1a]">Pieces like this</h2>
-              <p className={`${T_SMALL} myra-guide-text text-[#6E6B65] mt-2`}>
+              <p className={`${T_SMALL} myra-guide-text text-[#5B5F66] mt-2`}>
                 {view?.read ? view.read : 'MYRA reads the picture and finds what it holds nearest to it.'}
               </p>
             </div>
             <button type="button" onClick={onClose} aria-label="Close"
-              className="shrink-0 w-[52px] h-[52px] rounded-full bg-[#F4F4F2] text-[26px] text-[#2B2B2B] hover:bg-[#E9E9E6]">×</button>
+              className="shrink-0 w-[52px] h-[52px] rounded-full bg-[#F4F4F2] text-[26px] text-[#3A3D42] hover:bg-[#E9E9E6]">×</button>
           </div>
 
           <div className="flex flex-wrap items-start gap-6">
@@ -118,11 +113,11 @@ export default function MatchPanel({
                     className="group block w-full text-left">
                     <div className="relative aspect-[3/4] rounded-[14px] overflow-hidden bg-[#F3F2F0]">
                       {it.image_url && <FallbackImage src={it.image_url} thumbWidth={500} alt={it.product_name} className="absolute inset-0 w-full h-full object-cover" />}
-                      <span className="absolute top-2 left-2 rounded-full bg-[rgba(255,255,255,0.92)] px-3 py-1 text-[16px] text-[#2B2B2B]">{close(it.closeness)}</span>
-                      {it.owned && <span className="absolute top-2 right-2 rounded-full bg-[#2B2B2B] text-white px-3 py-1 text-[15px]">Yours</span>}
+                      <span className="absolute top-2 left-2 rounded-full bg-[rgba(255,255,255,0.92)] px-3 py-1 text-[16px] text-[#3A3D42]">{close(it.closeness)}</span>
+                      {it.owned && <span className="absolute top-2 right-2 rounded-full bg-[#3A3D42] text-white px-3 py-1 text-[15px]">Yours</span>}
                     </div>
-                    <p className={`${T_SMALL} myra-guide-text text-[#2B2B2B] mt-2 leading-tight line-clamp-2`}>{it.product_name}</p>
-                    <p className={`${T_SMALL} text-[#6E6B65]`}>{[it.brand, it.price_gbp ? `£${Math.round(it.price_gbp)}` : null].filter(Boolean).join(' · ')}</p>
+                    <p className={`${T_SMALL} myra-guide-text text-[#3A3D42] mt-2 leading-tight line-clamp-2`}>{it.product_name}</p>
+                    <p className={`${T_SMALL} text-[#5B5F66]`}>{[it.brand, it.price_gbp ? `£${Math.round(it.price_gbp)}` : null].filter(Boolean).join(' · ')}</p>
                   </button>
                 ))}
               </div>
@@ -136,7 +131,7 @@ export default function MatchPanel({
                 {view.outfits.map((o) => (
                   <div key={o.outfit_id} className="relative aspect-[3/4] rounded-[14px] overflow-hidden bg-[#F3F2F0]">
                     {o.image_url && <FallbackImage src={o.image_url} thumbWidth={500} alt="" className="absolute inset-0 w-full h-full object-cover" />}
-                    <span className="absolute top-2 left-2 rounded-full bg-[rgba(255,255,255,0.92)] px-3 py-1 text-[16px] text-[#2B2B2B]">{close(o.closeness)}</span>
+                    <span className="absolute top-2 left-2 rounded-full bg-[rgba(255,255,255,0.92)] px-3 py-1 text-[16px] text-[#3A3D42]">{close(o.closeness)}</span>
                   </div>
                 ))}
               </div>
@@ -150,7 +145,18 @@ export default function MatchPanel({
           </div>
         </div>
       </div>
-    </div>,
+    </div>
+    {opened && (
+      <WaysToWear
+        itemId={opened.item_id}
+        piece={{ item_id: opened.item_id, product_name: opened.product_name, brand: opened.brand, image_url: opened.image_url, url: opened.retailer_url, price_gbp: opened.price_gbp }}
+        testMemberId={testMemberId}
+        autoStart={false}
+        startLabel="Build outfits with it"
+        onClose={() => setOpened(null)}
+      />
+    )}
+    </>,
     document.body,
   )
 }

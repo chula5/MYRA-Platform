@@ -71,7 +71,7 @@ function buildRows(outfits: Outfit[]): { mode: 'A' | 'B'; items: Outfit[] }[] {
 function ThreePanelRow({ items }: { items: Outfit[] }) {
   return (
     <div className="grid grid-cols-3 gap-[6px]">
-      {items.map((outfit) => (
+      {items.filter((outfit) => outfit.image_url).map((outfit) => (
         <Link
           key={outfit.outfit_id}
           href={`/outfit/${outfit.outfit_id}`}
@@ -79,7 +79,7 @@ function ThreePanelRow({ items }: { items: Outfit[] }) {
         >
           <div className="relative w-full aspect-[3/4] overflow-hidden">
             <Image
-              src={outfit.image_url || '/placeholder-outfit.jpg'}
+              src={outfit.image_url as string}
               alt={outfit.aesthetic_label}
               fill
               className="object-cover object-top transition-transform duration-500 group-hover:scale-[1.02]"
@@ -100,7 +100,7 @@ function ThreePanelRow({ items }: { items: Outfit[] }) {
 function DualPanelRow({ items }: { items: Outfit[] }) {
   return (
     <div className="grid grid-cols-2 gap-[6px]">
-      {items.map((outfit) => (
+      {items.filter((outfit) => outfit.image_url).map((outfit) => (
         <Link
           key={outfit.outfit_id}
           href={`/outfit/${outfit.outfit_id}`}
@@ -108,7 +108,7 @@ function DualPanelRow({ items }: { items: Outfit[] }) {
         >
           <div className="relative w-full aspect-[3/4] overflow-hidden">
             <Image
-              src={outfit.image_url || '/placeholder-outfit.jpg'}
+              src={outfit.image_url as string}
               alt={outfit.aesthetic_label}
               fill
               className="object-cover object-top transition-transform duration-500 group-hover:scale-[1.02]"

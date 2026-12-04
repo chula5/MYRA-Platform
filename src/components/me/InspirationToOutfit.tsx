@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import FallbackImage from '@/components/FallbackImage'
+import { CloseIcon } from '@/components/me/AppIcons'
 import type { InspirationStatusView } from '@/lib/member-inspiration'
 
 const T = 'text-[clamp(19px,1.1vw,27px)]'
@@ -112,7 +113,7 @@ export default function InspirationToOutfit({
     : 'Inspiration to outfit'
   const line = busy ? 'The pieces, the cloths, the colours — a few seconds.'
     : failed(reply) ? reply.error
-    : done ? `From pieces in your size and price range. They are on your looks page, on the FROM YOUR INSPIRATION shelf.`
+    : done ? `From pieces in your size and price range. They are on your looks page, on the From your inspiration shelf.`
     : gaveUp ? (reply!.error ?? 'MYRA could not style this picture.')
     : working ? `MYRA is finding pieces like these in your size and price range and checking each outfit — a minute or two. You can close this; they land on your looks page.`
     : ''
@@ -133,15 +134,15 @@ export default function InspirationToOutfit({
             className={`w-[60px] h-[60px] rounded-full border-[1.5px] border-dashed flex flex-col items-center justify-center gap-0.5 transition-colors ${dragOver ? 'border-[#0B0C0E] bg-[#0B0C0E] text-white' : 'border-[#9A9EA5] bg-white/40 text-[#0B0C0E] hover:bg-white'}`}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5" aria-hidden><rect x="4" y="4.5" width="16" height="15" rx="2.5" /><circle cx="9.5" cy="9.5" r="1.6" /><path d="m5 18 5-5 3 3 2.5-2.5L20 18" /></svg>
-            <span className="text-[12px] font-semibold leading-none">Inspo</span>
+            <span className="text-[13px] font-semibold leading-none">Inspo</span>
           </button>
         ) : (
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className={`w-full h-full border border-dashed px-4 md:px-6 py-4 myra-field tracking-[0.14em] rounded-full transition-colors ${dragOver ? 'border-[#2B2B2B] bg-[#2B2B2B] text-white' : 'border-[#2B2B2B] bg-[rgba(255,255,255,0.18)] text-[#2B2B2B] hover:bg-[#2B2B2B] hover:text-white'}`}
+          className={`w-full h-full border border-dashed px-4 md:px-6 py-4 myra-field normal-case tracking-normal text-[16px] font-medium rounded-full transition-colors ${dragOver ? 'border-[#0B0C0E] bg-[#0B0C0E] text-white' : 'border-[#0B0C0E] bg-[rgba(255,255,255,0.18)] text-[#0B0C0E] hover:bg-[#0B0C0E] hover:text-white'}`}
         >
-          {testMemberId ? `INSPO TO OUTFIT — TEST AS ${firstName.toUpperCase()}` : 'INSPO TO OUTFIT'}
+          {testMemberId ? `Inspo to outfit — test as ${firstName}` : 'Inspo to outfit'}
         </button>
         )}
       </div>
@@ -154,15 +155,15 @@ export default function InspirationToOutfit({
               className="w-full sm:max-w-[760px] bg-white rounded-t-[28px] sm:rounded-[28px] shadow-[0_30px_60px_-30px_rgba(43,43,43,0.55)] px-6 sm:px-10 pt-7 pb-[calc(28px+env(safe-area-inset-bottom))] sm:pb-9 space-y-6">
               <div className="flex items-start justify-between gap-5">
                 <div>
-                  <h2 className="text-[clamp(26px,2vw,42px)] leading-none text-[#1a1a1a]">{heading}</h2>
-                  <p className={`${T_SMALL} myra-guide-text normal-case text-[#6E6B65] mt-2`}>{line}</p>
+                  <h2 className="text-[clamp(26px,2vw,42px)] leading-none text-[#0B0C0E]">{heading}</h2>
+                  <p className={`${T_SMALL} myra-guide-text normal-case text-[#5B5F66] mt-2`}>{line}</p>
                 </div>
                 <button type="button" onClick={() => !busy && setOpenSheet(false)} aria-label="Close" disabled={busy}
-                  className="shrink-0 w-[48px] h-[48px] rounded-full bg-[#F4F4F2] text-[24px] text-[#2B2B2B] hover:bg-[#E9E9E6] disabled:opacity-40">×</button>
+                  className="shrink-0 w-[48px] h-[48px] rounded-full bg-[#EEEFF1] text-[#0B0C0E] hover:bg-[#E4E2DD] disabled:opacity-40 flex items-center justify-center"><CloseIcon className="w-6 h-6" /></button>
               </div>
 
               <div className="flex items-start gap-5">
-                <div className="w-[clamp(120px,24vw,200px)] aspect-[3/4] rounded-[18px] overflow-hidden bg-[#F3F2F0] relative shrink-0">
+                <div className="w-[clamp(120px,24vw,200px)] aspect-[3/4] rounded-[18px] overflow-hidden bg-[#E4E2DD] relative shrink-0">
                   {picture && (
                     <FallbackImage src={picture} thumbWidth={600} alt="" className={`absolute inset-0 w-full h-full object-cover ${busy || working ? 'animate-pulse' : ''}`} />
                   )}
@@ -170,12 +171,12 @@ export default function InspirationToOutfit({
                 <div className="min-w-0 flex-1 space-y-3">
                   {!failed(reply) && reply && (
                     <>
-                      <p className={`${T} text-[#1a1a1a] leading-tight`}>{reply.title}</p>
+                      <p className={`${T} text-[#0B0C0E] leading-tight`}>{reply.title}</p>
                       {reply.summary && <p className={`${T_SMALL} text-[#7C838B] normal-case`}>MYRA read: {reply.summary}</p>}
                       {reply.pieces.length > 0 && (
                         <div className="flex flex-wrap gap-2">
                           {reply.pieces.map((p, i) => (
-                            <span key={i} className="px-3 py-1.5 text-[13px] sm:text-[15px] tracking-[0.08em] uppercase rounded-full border border-[#E2E0DB] text-[#4A4E57]">{p}</span>
+                            <span key={i} className="px-3 py-1.5 text-[15px] rounded-full bg-[#EEEFF1] text-[#3A3D42]">{p}</span>
                           ))}
                         </div>
                       )}
@@ -183,7 +184,7 @@ export default function InspirationToOutfit({
                   )}
                   {busy && <p className={`${T_SMALL} text-[#7C838B]`}>A few seconds.</p>}
                   {failed(reply) && reply.read && <p className={`${T_SMALL} text-[#7C838B] normal-case`}>MYRA read: {reply.read}</p>}
-                  {failed(reply) && <p className={`${T_SMALL} text-[#9B3A3A]`}>Try a picture that shows the whole outfit clearly.</p>}
+                  {failed(reply) && <p className={`${T_SMALL} text-[#B83A3A]`}>Try a picture that shows the whole outfit clearly.</p>}
                 </div>
               </div>
 
@@ -191,13 +192,13 @@ export default function InspirationToOutfit({
                 <div className="flex flex-wrap gap-3">
                   {done && !failed(reply) && reply.delivery_id && (
                     <button type="button" onClick={() => { setOpenSheet(false); onLanded(reply.delivery_id!) }}
-                      className="inline-block text-[15px] sm:text-[19px] tracking-[0.06em] rounded-full bg-[#2B2B2B] text-white px-7 py-3">
-                      SEE THE OUTFITS
+                      className="inline-block text-[16px] sm:text-[19px] font-medium rounded-full bg-[#0B0C0E] text-white px-7 py-3">
+                      See the outfits
                     </button>
                   )}
                   <button type="button" onClick={() => fileRef.current?.click()}
-                    className="inline-block text-[15px] sm:text-[19px] tracking-[0.06em] rounded-full border border-[#2B2B2B] text-[#2B2B2B] px-7 py-3">
-                    {done || working ? 'ANOTHER PICTURE' : 'TRY ANOTHER'}
+                    className="inline-block text-[16px] sm:text-[19px] font-medium rounded-full border border-[#0B0C0E] text-[#0B0C0E] px-7 py-3">
+                    {done || working ? 'Another picture' : 'Try another'}
                   </button>
                 </div>
               )}

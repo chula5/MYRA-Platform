@@ -110,13 +110,13 @@ export function noteEmailHtml(note: Pick<NewBrandsNote, 'title' | 'email_intro'>
   const byGroup = new Map<string, string[]>()
   for (const b of brands) byGroup.set(b.group_name, [...(byGroup.get(b.group_name) ?? []), b.name])
   const groups = Array.from(byGroup.entries()).map(([g, names]) =>
-    `<p style="margin:0 0 14px 0;"><span style="font-size:11px;letter-spacing:0.08em;color:#a8a8a4;text-transform:uppercase;">${esc(g)}</span><br/><span style="font-size:15px;color:#2b2b2b;">${names.map(esc).join(' · ')}</span></p>`).join('')
+    `<p style="margin:0 0 14px 0;"><span style="font-size:14px;font-weight:600;color:#5b5f66;">${esc(g)}</span><br/><span style="font-size:15px;color:#2b2b2b;">${names.map(esc).join(' · ')}</span></p>`).join('')
   const body = `
 <p style="margin:0 0 16px 0;font-size:15px;">${firstName ? `Hi ${esc(firstName)},` : 'Hello,'}</p>
 <p style="margin:0 0 20px 0;font-size:15px;">${esc(note.email_intro)}</p>
 ${groups}
 <p style="margin:24px 0 0 0;">${emailButton(siteUrl(NEW_BRANDS_PATH), 'Add your brands')}</p>`
-  return emailShell(note.title, body, 'MYRA · YOUR PRIVATE STYLIST')
+  return emailShell(note.title, body, 'MYRA · Your private stylist')
 }
 
 /**

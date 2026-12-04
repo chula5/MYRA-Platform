@@ -51,18 +51,18 @@ export function findsHtml(member: FindsMember, f: BlackFridayFinds, site?: strin
   parts.push(p(f.favourites
     ? `${first ? `${esc(first)}, ` : ''}${f.onSale === 1 ? 'one of your brands is' : `${f.onSale} of your brands are`} in the Black Friday sale. Your favourites first.`
     : `${first ? `${esc(first)}, ` : ''}your own brands have not started their Black Friday yet, so here is what is on at the brands nearest yours.`))
-  parts.push(sectionLink(`${base}/me?door=sale`, 'SEE YOUR WHOLE BLACK FRIDAY EDIT'))
+  parts.push(sectionLink(`${base}/me?door=sale`, 'See your whole Black Friday edit'))
   for (const fb of f.brands) {
-    parts.push(h(`${esc(fb.name.toUpperCase())} &middot; ${esc(fb.line.toUpperCase())}`))
+    parts.push(h(`${esc(fb.name)} &middot; ${esc(fb.line)}`))
     parts.push(rows(fb.pieces.map((sp) => ({
       href: pieceLink(sp.item_id, base), image_url: sp.image_url, brand: null, name: sp.product_name,
-      priceHtml: salePriceHtml(sp), note: sp.reason, action: 'SEE IT',
+      priceHtml: salePriceHtml(sp), note: sp.reason, action: 'See it',
     }))))
   }
-  parts.push(sectionLink(`${base}/me?door=sale`, 'SEE YOUR WHOLE BLACK FRIDAY EDIT'))
+  parts.push(sectionLink(`${base}/me?door=sale`, 'See your whole Black Friday edit'))
   parts.push(h('NOT ON SALE YET?'))
   parts.push(p('Save the piece you are waiting for and tap WAIT FOR SALE. MYRA watches the price and tells you the day it drops, in your size.'))
-  parts.push(sectionLink(`${base}/me/dressing-room?tab=saved`, 'YOUR SAVED PIECES'))
+  parts.push(sectionLink(`${base}/me/dressing-room?tab=saved`, 'Your saved pieces'))
   parts.push(p('Reply to this email and it comes straight to Chloe.', 'margin-top:26px;'))
   return memberCardShell('Black Friday at your brands', parts.join('\n'))
 }

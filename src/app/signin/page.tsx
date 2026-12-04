@@ -37,10 +37,10 @@ export default async function SignInPage({
       {/* The website's page — white ground and form — is invisible in the app
           from the first paint (WebOnly), so the wait is the door's pearl. */}
       <WebOnly>
-        <main className="min-h-screen bg-white flex flex-col items-center justify-center px-6">
+        <main className="normal-case [&_*]:normal-case min-h-screen bg-white flex flex-col items-center justify-center px-6">
           <AuthForm initialMode={mode === 'signup' ? 'signup' : 'signin'} error={error} next={back} />
-          <Link href="/" className="mt-10 text-[9px] tracking-[0.12em] text-[#A8A8A4] hover:text-[#4A4E57] transition-colors">
-            ← BACK TO MYRA
+          <Link href="/" className="mt-10 text-[15px] font-medium text-[#5B5F66] hover:text-[#0B0C0E] transition-colors">
+            ← Back to MYRA
           </Link>
         </main>
       </WebOnly>

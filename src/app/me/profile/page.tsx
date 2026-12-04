@@ -17,6 +17,7 @@ export const dynamic = 'force-dynamic'
 const OCCASION_LABEL = new Map(OCCASION_OPTIONS.map((o) => [o.value, o.label]))
 const HEEL_LABEL = new Map(HEEL_OPTIONS.map((o) => [o.value, o.label]))
 const NO_GO_LABEL = new Map(LENGTH_NO_GO_OPTIONS.map((o) => [o.value, o.label]))
+const sentence = (s: string) => { const l = String(s).replace(/_/g, ' ').toLowerCase(); return l.charAt(0).toUpperCase() + l.slice(1) }
 
 export default async function ProfilePage({ searchParams }: { searchParams?: { tab?: string } }) {
   const supabase = await createServerClient()
@@ -84,62 +85,62 @@ export default async function ProfilePage({ searchParams }: { searchParams?: { t
   return (
     <div className="space-y-10">
       <div>
-        <p className="text-[10px] tracking-[0.16em] text-[#A8A8A4] mb-2">YOUR PROFILE</p>
-        <h1 className="text-[clamp(24px,5vw,34px)] tracking-[0.04em] text-[#4A4E57] leading-tight">
-          {name ? name.toUpperCase() : 'WELCOME'}
+        <p className="text-[15px] font-medium text-[#5B5F66] mb-2">Your profile</p>
+        <h1 className="text-[clamp(24px,5vw,34px)] text-[#3A3D42] leading-tight">
+          {name ? name : 'Welcome'}
         </h1>
       </div>
 
       {/* Assigned stylist */}
       <section>
-        <p className="text-[10px] tracking-[0.16em] text-[#A8A8A4] mb-2">YOUR STYLIST</p>
+        <p className="text-[15px] font-medium text-[#5B5F66] mb-2">Your stylist</p>
         {persona ? (
           <div className="border border-[#E2E0DB] rounded-[12px] px-5 py-4">
-            <p className="text-[16px] tracking-[0.06em] text-[#0A0A0A]">{String(persona.name).toUpperCase()}</p>
+            <p className="text-[16px] text-[#0A0A0A]">{String(persona.name)}</p>
             {persona.voice_notes && (
-              <p className="text-[12px] tracking-[0.03em] text-[#6B6B6B] leading-relaxed mt-2">{persona.voice_notes}</p>
+              <p className="text-[15px] text-[#5B5F66] leading-relaxed mt-2">{persona.voice_notes}</p>
             )}
-            <p className="text-[10px] tracking-[0.08em] text-[#A8A8A4] mt-3 leading-relaxed">
+            <p className="text-[15px] font-medium text-[#5B5F66] mt-3 leading-relaxed">
               A starting point, not a box. The more you use MYRA, the more this becomes yours.
             </p>
           </div>
         ) : (
-          <p className="text-[12px] tracking-[0.03em] text-[#6B6B6B]">No stylist assigned yet.</p>
+          <p className="text-[15px] text-[#5B5F66]">No stylist assigned yet.</p>
         )}
       </section>
 
       {/* Occasion mix */}
       <section>
-        <p className="text-[10px] tracking-[0.16em] text-[#A8A8A4] mb-2">WHERE YOUR CLOTHES GO</p>
+        <p className="text-[15px] font-medium text-[#5B5F66] mb-2">Where your clothes go</p>
         {mix && Object.keys(mix).length ? (
           <div className="space-y-2">
             {Object.entries(mix).map(([k, f]) => (
               <div key={k} className="flex items-center justify-between border border-[#E2E0DB] rounded-[12px] px-4 py-3">
-                <span className="text-[13px] tracking-[0.04em] text-[#4A4E57]">{OCCASION_LABEL.get(k as any) ?? k}</span>
-                <span className="text-[10px] tracking-[0.12em] text-[#A8A8A4]">{String(f).toUpperCase()}</span>
+                <span className="text-[16px] text-[#3A3D42]">{sentence(OCCASION_LABEL.get(k as any) ?? k)}</span>
+                <span className="text-[15px] font-medium text-[#5B5F66]">{String(f)}</span>
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-[12px] tracking-[0.03em] text-[#6B6B6B]">Not set yet.</p>
+          <p className="text-[15px] text-[#5B5F66]">Not set yet.</p>
         )}
         {(profile?.colour_never?.length || profile?.length_no_go?.length || profile?.heel_preference || spend) && (
           <div className="mt-3 border-l-2 border-[#E2E0DB] pl-3 space-y-1">
-            <p className="text-[9px] tracking-[0.14em] text-[#A8A8A4]">WHAT WE KEEP OUT</p>
+            <p className="text-[15px] font-medium text-[#5B5F66]">What we keep out</p>
             {profile?.colour_never?.length ? (
-              <p className="text-[11px] tracking-[0.03em] text-[#6B6B6B]">Never: {profile.colour_never.join(', ')}</p>
+              <p className="text-[15px] text-[#5B5F66]">Never: {profile.colour_never.join(', ')}</p>
             ) : null}
             {profile?.length_no_go?.length ? (
-              <p className="text-[11px] tracking-[0.03em] text-[#6B6B6B]">
+              <p className="text-[15px] text-[#5B5F66]">
                 {profile.length_no_go.map((v) => (NO_GO_LABEL.get(v) ?? v).toLowerCase()).join(', ')}
               </p>
             ) : null}
             {profile?.heel_preference && profile.heel_preference !== 'any' ? (
-              <p className="text-[11px] tracking-[0.03em] text-[#6B6B6B]">
+              <p className="text-[15px] text-[#5B5F66]">
                 Heels: {(HEEL_LABEL.get(profile.heel_preference) ?? '').toLowerCase()}
               </p>
             ) : null}
-            {spend && <p className="text-[11px] tracking-[0.03em] text-[#6B6B6B]">Spend: {spend}</p>}
+            {spend && <p className="text-[15px] text-[#5B5F66]">Spend: {spend}</p>}
           </div>
         )}
       </section>
@@ -147,16 +148,16 @@ export default async function ProfilePage({ searchParams }: { searchParams?: { t
       {/* Inspiration collection */}
       <section>
         <div className="flex items-center justify-between mb-2">
-          <p className="text-[10px] tracking-[0.16em] text-[#A8A8A4]">YOUR INSPIRATION</p>
-          <Link href="/me/inspiration" className="text-[10px] tracking-[0.12em] text-[#0A0A0A] underline">
-            ADD MORE →
+          <p className="text-[15px] font-medium text-[#5B5F66]">Your inspiration</p>
+          <Link href="/me/inspiration" className="text-[15px] text-[#0A0A0A] underline">
+            Add more →
           </Link>
         </div>
         {images?.length ? (
           <div className="grid grid-cols-3 gap-2">
             {images.map((i: any) => (
               // eslint-disable-next-line @next/next/no-img-element
-              <img key={i.image_id} src={i.image_url} alt="" className="w-full aspect-[3/4] object-cover bg-[#F8F8F6] rounded-[8px]" />
+              <img key={i.image_id} src={i.image_url} alt="" className="w-full aspect-[3/4] object-cover bg-[#DADBDE] rounded-[8px]" />
             ))}
           </div>
         ) : (
@@ -164,8 +165,8 @@ export default async function ProfilePage({ searchParams }: { searchParams?: { t
             href="/me/inspiration"
             className="block border border-dashed border-[#D8D5CE] rounded-[12px] px-5 py-8 text-center"
           >
-            <p className="text-[13px] tracking-[0.04em] text-[#4A4E57]">Add the first outfit you love</p>
-            <p className="text-[11px] tracking-[0.03em] text-[#A8A8A4] mt-1">
+            <p className="text-[16px] text-[#3A3D42]">Add the first outfit you love</p>
+            <p className="text-[15px] font-medium text-[#5B5F66] mt-1">
               A screenshot, a photo, anything you&rsquo;d wear
             </p>
           </Link>

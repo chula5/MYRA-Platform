@@ -138,6 +138,19 @@ export function askWhenFor(kindId: string, text: string): string {
   return byKind[kindId] ?? 'Day'
 }
 
+/** The name of an ask, in her words: "A birthday · Day into night · 40th
+ *  birthday celebration" → "40th birthday celebration". The time of day and
+ *  the weather MYRA added are dropped; with nothing of hers, the occasion. */
+export function askTitle(requestText: string | null | undefined): string | null {
+  const parts = String(requestText ?? '').split(' · ').map((p) => p.trim()).filter(Boolean)
+  const added = new Set(['late', 'day', 'evening', 'day into night', 'somewhere hot', 'cold weather'])
+  const kept = parts.filter((p) => !added.has(p.toLowerCase()))
+  const t = kept[kept.length - 1]
+  if (!t) return null
+  const short = t.length > 48 ? `${t.slice(0, 46).replace(/\s+\S*$/, '')}…` : t
+  return short.charAt(0).toUpperCase() + short.slice(1)
+}
+
 /** Climate from a place or season in her words; null when they say nothing about it. */
 export function askClimateFromWords(text: string): 'hot' | 'cold' | 'temperate' | null {
   const t = text.toLowerCase()

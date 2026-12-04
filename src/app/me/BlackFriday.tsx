@@ -11,7 +11,7 @@
 //
 // Redesign 2026-11-29: a big count for a heading, the brands as one picker
 // plus a sliding row of chips (never a wall of names — Chloe, 2026-11-22),
-// and the pieces two across in a masonry of rounded photos.
+// and the pieces two across in fixed columns of rounded photos.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -47,6 +47,7 @@ export default function BlackFriday({ testMemberId, standalone = false, initial,
   const gridRef = useRef<HTMLDivElement>(null)
   const pickerRef = useRef<HTMLSelectElement>(null)
   const scrollTo = useScrollTo()
+  const cols = useSaleColumns()
   const siteFor = (name: string): string | null => {
     const p = (view?.pieces ?? []).find((x) => x.brand === name && x.url)
     try { return p?.url ? new URL(p.url).origin : null } catch { return null }
@@ -144,9 +145,15 @@ export default function BlackFriday({ testMemberId, standalone = false, initial,
           {siteFor(brand) && <> · <a href={siteFor(brand) as string} target="_blank" rel="noreferrer" className="app-link inline-flex items-center gap-1">Go to {brand} <ArrowUpRightIcon className="w-3.5 h-3.5" /></a></>}
         </p>
       )}
-      {/* Two across on a phone, the photos at their own heights. */}
-      <div ref={gridRef} className="columns-2 sm:columns-3 xl:columns-4 2xl:columns-6 gap-3 sm:gap-4 mt-5 scroll-mt-28">
-        {(all || standalone ? shown : shown.slice(0, FIRST)).map((p) => <SaleCard key={p.item_id} piece={p} onOpen={setOpened} />)}
+      {/* Two across on a phone, the photos at their own heights — real columns
+          filled in a fixed order (piece i → column i % n), not CSS `columns`,
+          which Safari misaligned and reshuffled as more pieces came in. */}
+      <div ref={gridRef} className="flex items-start gap-3 sm:gap-4 mt-5 scroll-mt-28">
+        {Array.from({ length: cols }, (_, c) => (all || standalone ? shown : shown.slice(0, FIRST)).filter((_, i) => i % cols === c)).map((col, c) => (
+          <div key={c} className="flex-1 min-w-0 flex flex-col">
+            {col.map((p) => <SaleCard key={p.item_id} piece={p} onOpen={setOpened} />)}
+          </div>
+        ))}
       </div>
       {!all && !standalone && shown.length > FIRST && (
         <div className="text-center mt-8">
@@ -168,12 +175,27 @@ export default function BlackFriday({ testMemberId, standalone = false, initial,
   )
 }
 
+/** Columns for the sale wall: 2 on a phone, 3 from sm, 4 from xl, 6 from 2xl. */
+function useSaleColumns(): number {
+  const [n, setN] = useState(2)
+  useEffect(() => {
+    const qs = [window.matchMedia('(min-width: 640px)'), window.matchMedia('(min-width: 1280px)'), window.matchMedia('(min-width: 1536px)')]
+    const read = () => setN(qs[2].matches ? 6 : qs[1].matches ? 4 : qs[0].matches ? 3 : 2)
+    read()
+    qs.forEach((q) => q.addEventListener?.('change', read))
+    return () => qs.forEach((q) => q.removeEventListener?.('change', read))
+  }, [])
+  return n
+}
+
 function SaleCard({ piece: p, onOpen }: { piece: SalePiece; onOpen: (p: SalePiece) => void }) {
+  const [gone, setGone] = useState(false)
+  if (!p.image_url || gone) return null
   return (
-    <div className="relative break-inside-avoid mb-5">
+    <div className="relative mb-5">
       <button type="button" onClick={() => onOpen(p)} className="block w-full text-left group" aria-label={`Open ${p.product_name}`}>
-        <div className="app-photo relative bg-white min-h-[160px]">
-          {p.image_url && <FallbackImage src={p.image_url} thumbWidth={500} alt={p.product_name} className="block w-full h-auto transition-transform duration-500 group-hover:scale-[1.03]" />}
+        <div className="app-photo isolate relative bg-[#DADBDE] min-h-[160px]">
+          <FallbackImage src={p.image_url} thumbWidth={500} alt={p.product_name} onGone={() => setGone(true)} className="block w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
           <span className="absolute top-2.5 left-2.5 rounded-full bg-[#0B0C0E] text-white px-2.5 py-1 text-[13.5px] font-bold">−{p.off}%</span>
         </div>
         <p className="mt-2.5 text-[15px] sm:text-[17px] text-[#0B0C0E] leading-[1.25] line-clamp-1">{p.product_name}</p>
