@@ -90,6 +90,20 @@ const STRICT_POOL = 160
 
 const CLOTHING_CATS = new Set(['tops', 'bottoms', 'outerwear'])
 export const EMPTY_FACETS: BrowseFacets = { brands: [], colours: [], types: [] }
+
+/** The piece chip a row answers to in Browse's filter. A skirt carries its
+ *  length when the name or description says it — "mini skirt", "midi skirt",
+ *  "maxi skirt" — so "checked skirt" offers lengths, not just "Skirt"
+ *  (Chloe, 2026-12-04). Everything else is its item_type. */
+export function pieceKind(it: { item_type?: string | null; product_name?: string | null; description?: string | null }): string {
+  const type = String(it.item_type ?? '')
+  if (type !== 'skirt') return type
+  const t = `${it.product_name ?? ''} ${it.description ?? ''}`.toLowerCase()
+  if (/\bmini\b|\bshort\b/.test(t)) return 'mini skirt'
+  if (/\bmidi\b|knee|mid-?length|mid-?calf/.test(t)) return 'midi skirt'
+  if (/\bmaxi\b|\blong\b|ankle|floor/.test(t)) return 'maxi skirt'
+  return type
+}
 export const EMPTY_SIZES: BrowseSizes = {
   clothing: [...CLOTHING_LADDER], shoes: [...SHOE_LADDER],
   mineClothing: [], mineShoes: [], hasClothing: true, hasShoes: true,
@@ -614,7 +628,7 @@ export async function searchForMember(
   const facetsOut: BrowseFacets = {
     brands: Array.from(brandCount.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([n]) => n).slice(0, 24),
     colours: dedupe(facetSource.map((it) => it.colour_family).filter(Boolean)),
-    types: dedupe(facetSource.map((it) => it.item_type).filter(Boolean)),
+    types: dedupe(facetSource.map((it) => pieceKind(it)).filter(Boolean)),
   }
   const hasClothing = !facetSource.length || facetSource.some((it) => CLOTHING_CATS.has(sizeCategoryFor(it.item_type) ?? ''))
   const hasShoes = !facetSource.length || facetSource.some((it) => sizeCategoryFor(it.item_type) === 'shoes')
@@ -643,7 +657,7 @@ export async function searchForMember(
   const narrow = (list: Scored<any>[]) => list.filter((k) => {
     if (brandSel.size && !brandSel.has(String(k.it.brand?.name ?? '').toLowerCase())) return false
     if (colourSel.size && !colourSel.has(String(k.it.colour_family ?? ''))) return false
-    if (typeSel.size && !typeSel.has(String(k.it.item_type ?? ''))) return false
+    if (typeSel.size && !typeSel.has(pieceKind(k.it))) return false
     return true
   })
   let exactN = narrow(ranked.exact)

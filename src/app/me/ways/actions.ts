@@ -12,7 +12,7 @@
 import { createAdminClient } from '@/lib/supabase-server'
 import { pieceGallery, type PieceGallery } from '@/lib/piece-gallery'
 import { resolveClientMember } from '@/lib/client-member'
-import { getStyledWays, heroSoldOut, waysForSoldOutHero, type StyledWayLook, type WayMode } from '@/lib/styled-ways'
+import { adoptSharedWays, getStyledWays, heroSoldOut, waysForSoldOutHero, type StyledWayLook, type WayMode } from '@/lib/styled-ways'
 import { WAYS } from '@/lib/styled-ways-core'
 import {
   requestStyledWays, enqueueWarmups, openJobFor, lastJobFor, kickStyledWaysDrain, jobAliveAt, RUNNING_STALE_MS, type JobReason,
@@ -123,13 +123,18 @@ export async function openWaysToWear(
   const admin = createAdminClient() as any
   const mode: WayMode = opts.mode ?? 'blend'
   try {
-    const [piece, looks, studio] = await Promise.all([
+    let [piece, looks, studio] = await Promise.all([
       pieceFor(admin, itemId),
       getStyledWays(admin, me.memberId, itemId, mode),
       // What the studio already made with it comes first, whatever MYRA has kept.
       studioLooksWithPiece(admin, itemId).catch(() => [] as StudioLook[]),
     ])
     if (!piece) return { looks: [], status: 'none', piece: null, error: 'That piece is no longer here', test: me.test }
+    // Short of three: outfits already shot for this piece for someone else
+    // come first, so a tap answers at once (Chloe, 2026-12-04).
+    if (!opts.more && looks.length < WAYS && (await adoptSharedWays(admin, me.memberId, itemId, mode, WAYS - looks.length).catch(() => 0)) > 0) {
+      looks = await getStyledWays(admin, me.memberId, itemId, mode)
+    }
     // A tap is counted on the ledger with whether the memory answered it whole.
     if (!opts.passive && !opts.more) after(recordTap(admin, me.memberId, itemId, mode, looks.length >= WAYS))
     if (!opts.more && looks.length >= WAYS) return { looks, status: 'ready', piece, studio, test: me.test }
@@ -249,7 +254,12 @@ export async function warmUpShopBrain(asMemberId?: string): Promise<{ looks: Rec
     const looks: Record<string, StyledWayLook[]> = {}
     const working: string[] = []
     await Promise.all(ids.map(async (id) => {
-      const l = await getStyledWays(admin, me.memberId, id, 'blend')
+      let l = await getStyledWays(admin, me.memberId, id, 'blend')
+      // Fewer than three of her own: borrow what MYRA already shot for this
+      // piece for someone else, so the outfits are there before she taps.
+      if (l.length < WAYS && (await adoptSharedWays(admin, me.memberId, id, 'blend', WAYS - l.length).catch(() => 0)) > 0) {
+        l = await getStyledWays(admin, me.memberId, id, 'blend')
+      }
       if (l.length) looks[id] = l
       if (l.length < WAYS && (await openJobFor(admin, me.memberId, id, 'blend'))) working.push(id)
     }))

@@ -26,7 +26,7 @@ import type { MirrorMember } from '@/lib/mirror/auth'
 import type { StyledLook } from '@/app/admin/private-stylist/actions'
 import { newInForMember, NEW_IN_DAYS } from '@/lib/new-in'
 import {
-  searchForMember, blankView, pieceOf, dedupe, SHOWABLE, EMPTY_FACETS, EMPTY_SIZES,
+  searchForMember, blankView, pieceOf, pieceKind, dedupe, SHOWABLE, EMPTY_FACETS, EMPTY_SIZES,
   type BrowsePiece, type BrowseFilters, type BrowseFacets, type BrowseView,
 } from '@/lib/member-search'
 
@@ -149,7 +149,7 @@ export async function browseNewIn(since: string, filters: BrowseFilters = {}, as
   const facets: BrowseFacets = {
     brands: found.brands.map((b) => b.name),
     colours: dedupe(all.map((it) => it.colour_family).filter(Boolean)),
-    types: dedupe(all.map((it) => it.item_type).filter(Boolean)),
+    types: dedupe(all.map((it) => pieceKind(it)).filter(Boolean)),
   }
   const brandSel = new Set((filters.brands ?? []).map((b) => b.toLowerCase()))
   const colourSel = new Set(filters.colours ?? [])
@@ -157,7 +157,7 @@ export async function browseNewIn(since: string, filters: BrowseFilters = {}, as
   const pieces = all.filter((it) => {
     if (brandSel.size && !brandSel.has(String(it.brand?.name ?? '').toLowerCase())) return false
     if (colourSel.size && !colourSel.has(String(it.colour_family ?? ''))) return false
-    if (typeSel.size && !typeSel.has(String(it.item_type ?? ''))) return false
+    if (typeSel.size && !typeSel.has(pieceKind(it))) return false
     return true
   })
   return view(pieces.slice(0, 96).map(pieceOf), facets, ['New in', ...found.brands.slice(0, 4).map((b) => b.name)])

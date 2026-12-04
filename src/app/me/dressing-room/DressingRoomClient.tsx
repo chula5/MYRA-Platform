@@ -221,7 +221,7 @@ export default function DressingRoomClient({
               <div data-lenis-prevent className="flex gap-1.5 overflow-x-auto" aria-label={`Looks with ${p.product_name}`}>
                 {under.filter((l) => l.image_url).map((l, i) => (
                   <button key={i} type="button" onClick={() => setOpenLook({ look: l, heroId: p.item_id })} aria-label={`Open look ${i + 1}`}
-                    className="relative shrink-0 w-[48px] aspect-[3/4] rounded-[8px] overflow-hidden bg-[#DADBDE] [@media(hover:hover)]:hover:opacity-80">
+                    className="relative shrink-0 w-[72%] aspect-[3/4] rounded-[12px] overflow-hidden bg-[#DADBDE] [@media(hover:hover)]:hover:opacity-80">
                     <FallbackImage src={l.image_url} thumbWidth={200} alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
                   </button>
                 ))}
@@ -246,22 +246,14 @@ export default function DressingRoomClient({
                 <aside ref={paneRef} data-tour="styling-pane" className="app-card p-5 sm:p-7 space-y-4 mt-3">
                   {picked && (
                     <>
-                      <div className="flex gap-4 items-start">
-                        <div className="relative w-[120px] xl:w-[150px] 2xl:w-[200px] aspect-[3/4] bg-[#DADBDE] rounded-[14px] overflow-hidden shrink-0">
-                          {picked.image_url && (
-                            <FallbackImage src={picked.image_url} thumbWidth={400} alt={picked.product_name} className="absolute inset-0 w-full h-full object-cover" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[21px] xl:text-[24px] 2xl:text-[28px] text-[#3A3D42] leading-tight">{picked.product_name}</p>
-                          <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] text-[#5B5F66] mt-1">
-                            {[picked.item_type?.replace(/_/g, ' '), picked.colour_family].filter(Boolean).join(' · ')}
-                          </p>
-                          <p className="text-[18px] xl:text-[21px] text-[#5B5F66] mt-3">Ask MYRA to build an outfit</p>
+                      {/* Just the button and the box (Chloe, 2026-12-04): the piece is
+                          already on screen above, so no second picture or words. */}
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <div className="contents">
                           <button
                             onClick={() => styleNow(picked)}
                             disabled={styling}
-                            className="mt-3 text-[19px] xl:text-[22px] 2xl:text-[26px] px-5 py-2.5 rounded-full bg-[#3A3D42] text-white disabled:opacity-40"
+                            className="text-[17px] xl:text-[20px] px-5 py-2.5 rounded-full bg-[#0B0C0E] text-white font-semibold disabled:opacity-40"
                           >
                             {styling ? 'Building…' : looks.length ? 'Build more' : 'Build outfit'}
                           </button>
@@ -269,7 +261,7 @@ export default function DressingRoomClient({
                             <button
                               onClick={() => reshuffle(picked)}
                               disabled={styling}
-                              className="mt-3 ml-3 text-[19px] xl:text-[22px] 2xl:text-[26px] px-5 py-2.5 rounded-full bg-white text-[#3A3D42] shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)] disabled:opacity-40"
+                              className="text-[17px] xl:text-[20px] px-5 py-2.5 rounded-full bg-white text-[#3A3D42] font-semibold shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)] disabled:opacity-40"
                             >
                               Reshuffle
                             </button>
@@ -351,13 +343,14 @@ export default function DressingRoomClient({
                         </div>
                       ))}
                       {/* Outfits show only as their model photo; one without is left out. */}
+                      {/* The picture only — no line beneath; tap it to open the look. */}
                       {worn.filter((l) => l.image_url).map((l, i) => (
-                        <div key={l.look_id ?? i} className="bg-white rounded-[16px] overflow-hidden shadow-[0_1px_8px_rgba(43,43,43,0.06)]">
-                          <div className="relative aspect-[3/4] bg-[#DADBDE] overflow-hidden">
+                        <button key={l.look_id ?? i} type="button" onClick={() => setOpenLook({ look: l, heroId: picked.item_id })} aria-label={`Open look ${i + 1}`}
+                          className="block w-full rounded-[16px] overflow-hidden shadow-[0_1px_8px_rgba(43,43,43,0.06)]">
+                          <span className="relative block aspect-[3/4] bg-[#DADBDE] overflow-hidden">
                             <FallbackImage src={l.image_url} thumbWidth={800} alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
-                          </div>
-                          {l.why && <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] text-[#3A3D42] px-4 py-3 leading-snug">{l.why}</p>}
-                        </div>
+                          </span>
+                        </button>
                       ))}
                       </div>
                     </>

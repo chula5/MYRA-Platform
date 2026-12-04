@@ -65,6 +65,43 @@ export async function getStyledWays(
   return orderWays(keep).slice(0, opts.limit ?? WAYS).map(toStyledLook)
 }
 
+/**
+ * SHARED WAYS (Chloe, 2026-12-04: "as more users are on the site the app will
+ * benefit from model images having already been styled"). When she has fewer
+ * than WAYS outfits of her own for a piece, outfits MYRA already judged AND
+ * shot on the model for the same piece, for another member, are copied onto
+ * her shelf as her own rows — so she can react, save and teach with them, and
+ * never waits on a composer for a piece someone has already been styled in.
+ * Never a way that holds anyone's owned piece (their wardrobe is theirs), and
+ * only while every piece can still be bought. Returns how many were added.
+ */
+export async function adoptSharedWays(admin: any, memberId: string, heroId: string, mode: WayMode = 'blend', want: number = WAYS): Promise<number> {
+  if (want <= 0) return 0
+  const { data } = await admin.from('styled_way').select(COLS)
+    .eq('hero_item_id', heroId).eq('mode', mode).eq('stale', false).neq('member_id', memberId)
+    .not('image_url', 'is', null).order('judged_at', { ascending: false }).limit(16)
+  const rows = ((data ?? []) as StyledWayRow[]).filter((r) => !(r.items ?? []).some((i: any) => i?.owned))
+  if (!rows.length) return 0
+  const ids = Array.from(new Set(rows.flatMap((r) => r.item_ids)))
+  const { data: items } = await admin.from('item').select('item_id, stock_status, status, ownership').in('item_id', ids)
+  const facts = ((items ?? []) as any[])
+  const owned = new Set(facts.filter((i) => i.ownership === 'owned').map((i) => i.item_id))
+  const stock = new Map<string, { stock_status: string | null; status: string | null }>(
+    facts.map((i) => [i.item_id, { stock_status: i.stock_status ?? null, status: i.status ?? null }]),
+  )
+  const { keep } = sellableWays(rows.filter((r) => !r.item_ids.some((id) => owned.has(id))), stock)
+  const seen = new Set<string>()
+  const pick = orderWays(keep).filter((r) => (seen.has(r.items_signature) ? false : (seen.add(r.items_signature), true))).slice(0, want)
+  if (!pick.length) return 0
+  const { error } = await admin.from('styled_way').upsert(pick.map((r: any) => ({
+    member_id: memberId, hero_item_id: heroId, mode, items: r.items, item_ids: r.item_ids, items_signature: r.items_signature,
+    verdict: r.verdict, confidence: r.confidence ?? null, why: r.why ?? '', occasion_id: r.occasion_id ?? null,
+    occasion_label: r.occasion_label ?? null, source: 'warmup', image_url: r.image_url,
+  })), { onConflict: 'member_id,hero_item_id,mode,items_signature', ignoreDuplicates: true })
+  if (error) { console.error('[adoptSharedWays]', error.message); return 0 }
+  return pick.length
+}
+
 /** Can the piece itself still be bought? Read the way a kept way is judged (sellableWays). */
 export async function heroSoldOut(admin: any, heroId: string): Promise<boolean> {
   const { data } = await admin.from('item').select('item_id, stock_status, status').eq('item_id', heroId).maybeSingle()

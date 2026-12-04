@@ -267,12 +267,12 @@ export default function WaysToWear({
   const [sizeOpen, setSizeOpen] = useState(false)
   const [pickedSize, setPickedSize] = useState<string | null>(null)
   const shownSize = pickedSize ?? extras?.her_size ?? extras?.sizes.find((z) => z.in_stock)?.label ?? null
-  const pill = (on: boolean) => `${on ? 'app-pill-dark' : 'app-pill'} !px-1.5 !py-3 !text-[15px] sm:!text-[16px] !whitespace-normal leading-tight w-full disabled:opacity-40`
+  const pill = (on: boolean) => `${on ? 'app-pill-dark' : 'app-pill'} !px-3.5 !py-2 !text-[14px] sm:!text-[16px] !gap-1 whitespace-nowrap leading-tight disabled:opacity-40`
   // THE PIECE, as her Product mockup draws it: the picture big, the circles on
   // it, and a white panel under it with everything she can do with the piece.
   const hero = (
     <div className="sm:grid sm:grid-cols-2 sm:gap-8 sm:items-start">
-      <div className="relative h-[50vh] sm:h-auto sm:aspect-[4/5] sm:rounded-[28px] overflow-hidden bg-[#E4E2DD]">
+      <div className="relative h-[64vh] supports-[height:100dvh]:h-[64dvh] sm:h-auto sm:aspect-[4/5] sm:rounded-[28px] overflow-hidden bg-[#E4E2DD]">
         {shownPhoto && !dead.has(shownPhoto) && (
           <button type="button" onClick={() => setZoom(true)} className="absolute inset-0" aria-label="See the picture full screen">
             <FallbackImage src={shownPhoto} thumbWidth={1000} alt={p.product_name ?? ''} onGone={() => bury(shownPhoto)} className="absolute inset-0 w-full h-full object-cover object-top" />
@@ -302,28 +302,12 @@ export default function WaysToWear({
         )}
       </div>
 
-      <div className="relative -mt-7 sm:mt-0 rounded-t-[28px] sm:rounded-[28px] bg-white px-5 sm:px-7 pt-3 sm:pt-6 pb-6 shadow-[0_-8px_30px_-18px_rgba(0,0,0,0.3)]">
+      <div className="relative -mt-5 sm:mt-0 rounded-t-[28px] sm:rounded-[28px] bg-white px-5 sm:px-7 pt-2.5 sm:pt-6 pb-6 shadow-[0_-8px_30px_-18px_rgba(0,0,0,0.3)]">
         <div className="mx-auto w-10 h-1.5 rounded-full bg-[#D6D8DC] sm:hidden" aria-hidden />
         <div className="mt-3 sm:mt-0 flex items-start justify-between gap-4">
           <h2 className="text-[24px] sm:text-[30px] font-extrabold tracking-[-0.02em] leading-[1.1] text-[#0B0C0E]">{p.product_name ?? ''}</h2>
-          {typeof p.price_gbp === 'number' && <span className="shrink-0 text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em]">£{Math.round(p.price_gbp)}</span>}
-        </div>
-        <div className="mt-1.5 flex items-center justify-between gap-3">
-        <p className="min-w-0 flex items-center gap-2 flex-wrap text-[15px] sm:text-[16px] text-[#5B5F66]">
-          {extras?.brand_logo
-            ? (extras.brand_site
-              ? <a href={extras.brand_site} target="_blank" rel="noopener noreferrer" aria-label={`${p.brand ?? 'The brand'}'s website`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={extras.brand_logo} alt={p.brand ?? ''} className="h-5 w-auto max-w-[140px] object-contain" />
-                </a>
-              // eslint-disable-next-line @next/next/no-img-element
-              : <img src={extras.brand_logo} alt={p.brand ?? ''} className="h-5 w-auto max-w-[140px] object-contain" />)
-            : p.brand && (extras?.brand_site
-              ? <a href={extras.brand_site} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0B0C0E] underline-offset-4 hover:underline">{p.brand}</a>
-              : <span className="font-semibold text-[#0B0C0E]">{p.brand}</span>)}
-          {extras?.details && <span>· {extras.details}</span>}
-        </p>
-            {/* One size, hers, on the brand line; tap it to pick another (Chloe, 2026-12-02). */}
+          <span className="shrink-0 flex items-center gap-2.5">
+            {/* Her size, left of the price; tap it to pick another (Chloe, 2026-12-04). */}
             {!!extras?.sizes.length && (
               <span className="relative shrink-0">
                 <button type="button" onClick={() => setSizeOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={sizeOpen}
@@ -343,12 +327,30 @@ export default function WaysToWear({
                 )}
               </span>
             )}
+          {typeof p.price_gbp === 'number' && <span className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em]">£{Math.round(p.price_gbp)}</span>}
+          </span>
+        </div>
+        <div className="mt-1.5 flex items-center justify-between gap-3">
+        <p className="min-w-0 flex items-center gap-2 flex-wrap text-[15px] sm:text-[16px] text-[#5B5F66]">
+          {extras?.brand_logo
+            ? (extras.brand_site
+              ? <a href={extras.brand_site} target="_blank" rel="noopener noreferrer" aria-label={`${p.brand ?? 'The brand'}'s website`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={extras.brand_logo} alt={p.brand ?? ''} className="h-5 w-auto max-w-[140px] object-contain" />
+                </a>
+              // eslint-disable-next-line @next/next/no-img-element
+              : <img src={extras.brand_logo} alt={p.brand ?? ''} className="h-5 w-auto max-w-[140px] object-contain" />)
+            : p.brand && (extras?.brand_site
+              ? <a href={extras.brand_site} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0B0C0E] underline-offset-4 hover:underline">{p.brand}</a>
+              : <span className="font-semibold text-[#0B0C0E]">{p.brand}</span>)}
+          {extras?.details && <span>· {extras.details}</span>}
+        </p>
         </div>
 
 
         <div className="mt-5 space-y-2.5">
           <TryOnAvatarButton itemId={itemId} wide label="Try it on" />
-          <div className="grid grid-cols-3 gap-2">
+          <div className="flex flex-nowrap justify-center gap-1.5 sm:gap-2">
             <button type="button" onClick={() => styleWith('blend')} disabled={busy && wayMode === 'wardrobe'} aria-pressed={wayMode !== 'wardrobe' && status !== 'idle'} className={pill(wayMode !== 'wardrobe' && status !== 'idle')}>
               Style it
             </button>

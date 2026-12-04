@@ -192,13 +192,14 @@ function StyledPiece({ piece, looks, working, note, active, onPick }: {
     >
       {/* No card, no frame: the piece sits on the page the way it does in
           every other grid, and only its own picture holds the eye. */}
-      <div className="relative aspect-[3/4] bg-[#DADBDE] rounded-[20px] overflow-hidden [perspective:1000px]">
+      <div className="relative aspect-[3/4] bg-[#DADBDE] rounded-[20px] overflow-hidden">
         {piece.image_url && <FallbackImage src={piece.image_url} thumbWidth={600} alt={piece.product_name} className="absolute inset-0 w-full h-full object-cover" />}
-        <div className={`absolute inset-0 bg-[#F2F2F2] p-3 flex flex-col justify-center origin-bottom [transform:rotateX(-90deg)]
-          group-hover:[transform:rotateX(0deg)] group-focus-visible:[transform:rotateX(0deg)] motion-reduce:transition-none ${FLIP}`}>
-          <ThreeLooks looks={looks} heroId={piece.item_id} working={working} note={note} />
-        </div>
       </div>
+      {/* Its outfits sit right under it, already there — no loader to flip
+          over, nothing to wait for (Chloe, 2026-12-04). */}
+      {!!looks?.some((l) => l.image_url) && (
+        <div className="mt-2"><ThreeLooks looks={looks} heroId={piece.item_id} /></div>
+      )}
       {/* The piece whose outfits are open below says so in its name — there is
           no card left to shade. */}
       <p className={`mt-2.5 text-[16px] xl:text-[19px] font-semibold text-[#0B0C0E] leading-[1.2] ${active ? 'underline underline-offset-4' : ''}`}>{piece.brand ?? piece.product_name}</p>
@@ -496,14 +497,13 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
           // Each outfit shows the moment it is judged; the rest keep their place.
           <>
             {shown.map((l, i) => <ComposedLookCard key={i} look={l} heroId={current?.item_id} saveable testMemberId={testMemberId} />)}
-            {currentWorking && Array.from({ length: Math.max(0, WAYS - shown.length) }).map((_, i) => (
-              <div key={`w${i}`} className="h-[260px] rounded-[18px] bg-gradient-to-r from-[#EFEFED] via-[#F7F7F5] to-[#EFEFED] animate-pulse" />
-            ))}
+            {/* More on the way: a quiet line, never grey boxes standing in for outfits. */}
+            {currentWorking && shown.length < WAYS && (
+              <p className="text-[16px] text-[#5B5F66] animate-pulse self-center">More on the way…</p>
+            )}
           </>
-        ) : current && !failed[current.item_id] ? (
-          [0, 1, 2].map((i) => (
-            <div key={i} className="h-[260px] rounded-[18px] bg-gradient-to-r from-[#EFEFED] via-[#F7F7F5] to-[#EFEFED]" />
-          ))
+        ) : current && currentWorking && !failed[current.item_id] ? (
+          <p className="text-[17px] xl:text-[19px] text-[#5B5F66] animate-pulse">MYRA is styling it…</p>
         ) : (
           <p className="text-[19px] xl:text-[21px] text-[#5B5F66]">{(current && failed[current.item_id]) ?? 'Tap a piece to see it styled.'}</p>
         )}
