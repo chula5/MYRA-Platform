@@ -123,8 +123,8 @@ function Working({ step, job }: { step: 'portrait' | 'body'; job: { status: stri
 // Vercel refuses a request over 4.5MB, and a few phone photos are far more than that, so each
 // photo is made smaller here before it leaves her phone. 1800px is ample for the face and body
 // models. A format the browser can't draw (HEIC on desktop Chrome) goes up as it is.
-const UPLOAD_LIMIT_BYTES = 4 * 1024 * 1024
-async function shrinkPhoto(file: File, longEdge: number, quality: number): Promise<File> {
+export const UPLOAD_LIMIT_BYTES = 4 * 1024 * 1024
+export async function shrinkPhoto(file: File, longEdge: number, quality: number): Promise<File> {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
@@ -144,7 +144,7 @@ async function shrinkPhoto(file: File, longEdge: number, quality: number): Promi
     URL.revokeObjectURL(url)
   }
 }
-async function shrinkAll(files: File[]): Promise<File[]> {
+export async function shrinkAll(files: File[]): Promise<File[]> {
   const first = await Promise.all(files.map((f) => shrinkPhoto(f, 1800, 0.86)))
   if (first.reduce((n, f) => n + f.size, 0) <= UPLOAD_LIMIT_BYTES) return first
   return Promise.all(files.map((f) => shrinkPhoto(f, 1400, 0.8)))
