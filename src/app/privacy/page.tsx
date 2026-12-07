@@ -15,7 +15,7 @@ export default function PrivacyPage() {
         </Link>
 
         <h1 className="text-[clamp(26px,4vw,38px)] tracking-[0.04em] text-[#4A4E57] mt-8 mb-2">PRIVACY POLICY</h1>
-        <p className="text-[11px] tracking-[0.10em] text-[#A8A8A4] mb-10">LAST UPDATED: NOVEMBER 2026</p>
+        <p className="text-[11px] tracking-[0.10em] text-[#A8A8A4] mb-10">LAST UPDATED: DECEMBER 2026</p>
 
         <div className="space-y-8 text-[12px] sm:text-[13px] tracking-[0.03em] leading-[1.8] text-[#4A4E57] normal-case [text-transform:none]">
           <section>
@@ -49,14 +49,20 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-[14px] tracking-[0.06em] text-[#4A4E57] mb-3">MYRA AND YOUR GOOGLE ACCOUNT (GMAIL)</h2>
             <p className="mb-3">
-              Connecting your Gmail is optional. You choose it in MYRA, Google asks you to approve the permission,
-              and you can disconnect at any time from MYRA or from your Google Account&rsquo;s security page. The
-              connection is read-only. MYRA asks Google for nothing else.
+              Connecting your Gmail is optional. You choose it in MYRA (Dressing Room &rarr; Email Finds &rarr; Gmail),
+              Google asks you to approve the permission, and you can disconnect at any time from MYRA or from your
+              Google Account&rsquo;s security page. MYRA asks Google for two things only: read-only access to Gmail
+              (<code>gmail.readonly</code>) and your Google account&rsquo;s email address (<code>userinfo.email</code>),
+              so we can show you which inbox is connected.
             </p>
             <ul className="list-disc pl-5 space-y-2">
-              <li><strong>Gmail (read-only)</strong> — MYRA searches your inbox only for order confirmations, receipts, dispatch and delivery emails from fashion brands and retailers, and reads those messages to find the clothes you have bought: the garment name, brand, colour, size, price, product image and link. It uses this to add the piece to your MYRA wardrobe so outfits can be built around what you own. No other mail is opened. The emails themselves are not stored; only the garment details are. MYRA never sends, modifies, labels or deletes mail.</li>
-              <li><strong>What we do with it</strong> — Google data is used solely to style you. It is never used for advertising, never sold, never shared with anyone except the processors that run MYRA (listed below), and never read by a human except with your permission, for support or security, or as the law requires. Disconnecting removes the connection and the Google tokens; you can ask us to delete the garment details at any time.</li>
-              <li><strong>Limited Use</strong> — MYRA&rsquo;s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" className="underline underline-offset-2" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</li>
+              <li><strong>What MYRA accesses</strong> — MYRA searches your inbox only for order confirmations, receipts, dispatch and delivery emails from fashion brands and retailers, and reads those messages. No other mail is opened. MYRA never sends, modifies, labels or deletes mail.</li>
+              <li><strong>How it is used</strong> — from each order email MYRA takes the garment name, brand, colour, size, price, product image and product link, and adds the piece to your MYRA wardrobe so outfits can be built around what you own. That is the only use. Google data is never used for advertising, never used to judge creditworthiness or for lending, never sold, and never read by a human except with your permission, for support or security, or as the law requires.</li>
+              <li><strong>Who it is shared with</strong> — only the service providers that run this feature for MYRA, under contract and only to provide it to you: <strong>Anthropic</strong> (the Claude AI model reads the order email to pick out the garment details), <strong>OpenAI</strong> (for a second-hand marketplace photo, places the garment on a clean white background), <strong>Cloudinary</strong> (stores the piece&rsquo;s picture), <strong>Supabase</strong> (our database) and <strong>Vercel</strong> (our hosting). Nothing is shared with advertisers, data brokers or anyone else.</li>
+              <li><strong>No AI training</strong> — Google user data is never used to develop, improve or train general AI or machine-learning models, by MYRA or by anyone else; it only shapes your own styling (the taste MYRA learns for you alone). Anthropic and OpenAI do not train their models on data sent through their business APIs, and MYRA does not opt in to any such use.</li>
+              <li><strong>How it is protected</strong> — every connection to and from MYRA is encrypted (HTTPS/TLS). The key Google gives MYRA to read your inbox is stored encrypted (AES-256-GCM), is used only by MYRA&rsquo;s servers, and is never shown in the app or sent to your device. Access to MYRA&rsquo;s systems is limited to the people who run it.</li>
+              <li><strong>How long it is kept</strong> — the emails themselves are never stored; MYRA keeps only the garment details it found. Disconnecting Gmail revokes MYRA&rsquo;s access with Google and deletes the connection and its key straight away. The garment details stay in your wardrobe until you remove them, ask us to delete them, or delete your account (YOU &rarr; Delete your account), which deletes them and everything else we hold about you.</li>
+              <li><strong>Limited Use</strong> — MYRA&rsquo;s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" className="underline underline-offset-2" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements. The use of raw or derived user data received from Google Workspace APIs will adhere to the Google User Data Policy, including the Limited Use requirements.</li>
             </ul>
             <p className="mt-3">
               <strong>Your iPhone calendar</strong> is separate and does not go through Google. If you allow it in the
@@ -78,8 +84,12 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-[14px] tracking-[0.06em] text-[#4A4E57] mb-3">HOW IT&rsquo;S STORED &amp; SHARED</h2>
             <p>
-              Your data is stored using <strong>Supabase</strong> (our database and authentication provider) and
-              hosting infrastructure that process data on our behalf. When you click through to shop an item you are
+              Your data is stored using <strong>Supabase</strong> (our database and authentication provider) and{' '}
+              <strong>Vercel</strong> (our hosting), with pictures on <strong>Cloudinary</strong>. To build and check
+              looks we use AI service providers (<strong>Anthropic</strong> and <strong>OpenAI</strong>), which
+              process data on our behalf and do not train their models on it. All of them act only on our
+              instructions. Data is encrypted in transit, and you can delete your account at any time from YOU in the
+              app, which deletes your data. When you click through to shop an item you are
               taken to a third-party retailer, whose own privacy policy then applies. We do <strong>not</strong> sell
               your personal information.
             </p>
