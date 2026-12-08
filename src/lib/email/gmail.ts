@@ -26,7 +26,9 @@ export function googleAuthUrl(state: string): string {
     scope: SCOPES,
     access_type: 'offline', // a refresh token, so later scans need no sign-in
     prompt: 'consent',
-    include_granted_scopes: 'true',
+    // No include_granted_scopes: the consent screen and the token carry exactly
+    // the two scopes above, never an older grant (Google verification needs a
+    // strict match with the scopes submitted in Cloud Console).
     state,
   })
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
