@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase'
 import CodeSignIn from '@/app/signin/CodeSignIn'
 
 const INPUT =
-  'w-full border border-[#E2E0DB] bg-white rounded-[14px] px-4 py-3 text-[12px] tracking-[0.054em] text-[#4A4E57] placeholder:text-[#A8A8A4] focus:outline-none focus:border-[#0A0A0A] transition-colors'
+  'w-full border border-[#E2E0DB] bg-white rounded-[clamp(14px,1vw,28px)] px-[clamp(20px,1.5vw,40px)] py-[clamp(16px,1.1vw,30px)] text-[clamp(17px,1.3vw,34px)] tracking-[0.03em] text-[#2B2B2B] placeholder:text-[#A8A8A4] focus:outline-none focus:border-[#0A0A0A] transition-colors'
 
 // ENTER, and then the mirror: from the press until her page arrives the
 // mirror wiggles here, the way it does everywhere else in the house, so the
@@ -19,7 +19,7 @@ function EnterButton({ pending }: { pending: boolean }) {
         type="submit"
         disabled={pending}
         aria-busy={pending}
-        className="mt-2 bg-[#0A0A0A] text-white rounded-[14px] py-3 text-[11px] tracking-[0.099em] hover:bg-[#333] transition-colors duration-300 disabled:opacity-80"
+        className="mt-2 bg-[#0A0A0A] text-white rounded-[clamp(14px,1vw,28px)] py-[clamp(16px,1.2vw,32px)] text-[clamp(15px,1.2vw,30px)] tracking-[0.12em] hover:bg-[#333] transition-colors duration-300 disabled:opacity-80"
       >
         {pending ? 'OPENING YOUR WARDROBE…' : 'ENTER'}
       </button>
@@ -77,16 +77,16 @@ export default function AuthForm({ initialMode = 'signin', error, next, appDoor 
   }
 
   return (
-    <div className="w-full max-w-[360px]">
-      <div className="text-center mb-8">
+    <div className="w-full max-w-[clamp(460px,32vw,880px)]">
+      <div className="text-center mb-[clamp(36px,2.6vw,70px)]">
         {!appDoor && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src="/myra-mirror-transparent.png" alt="MYRA" className="h-14 w-auto mx-auto mb-4" />
+          <img src="/myra-mirror-transparent.png" alt="MYRA" className="h-[clamp(80px,7vw,190px)] w-auto mx-auto mb-[clamp(24px,1.8vw,48px)]" />
         )}
-        <h1 className="text-[clamp(20px,4vw,28px)] tracking-[0.05em] text-[#4A4E57]">
+        <h1 className="text-[clamp(26px,2.6vw,66px)] tracking-[0.05em] text-[#4A4E57]">
           {mode === 'reset' ? 'RESET PASSWORD' : isSignup ? 'CREATE YOUR LOGIN' : codeMode ? 'SIGN IN' : 'WELCOME BACK'}
         </h1>
-        <p className="mt-3 text-[11px] tracking-[0.081em] text-[#6B6B6B] leading-relaxed">
+        <p className="mt-[clamp(16px,1.1vw,30px)] text-[clamp(16px,1.25vw,30px)] tracking-[0.03em] text-[#6B6B6B] leading-relaxed">
           {mode === 'reset'
             ? 'Enter your email and we’ll send you a link to reset your password.'
             : isSignup
@@ -100,11 +100,11 @@ export default function AuthForm({ initialMode = 'signin', error, next, appDoor 
       {mode === 'reset' ? (
         <>
           {resetSent ? (
-            <p className="text-[11px] tracking-[0.06em] text-[#4A4E57] leading-relaxed text-center py-4">
+            <p className="text-[clamp(16px,1.25vw,30px)] tracking-[0.03em] text-[#4A4E57] leading-relaxed text-center py-4">
               If an account exists for <span className="text-[#0A0A0A]">{resetEmail.toUpperCase()}</span>, a reset link is on its way. Check your inbox.
             </p>
           ) : (
-            <form onSubmit={sendReset} className="flex flex-col gap-3">
+            <form onSubmit={sendReset} className="flex flex-col gap-[clamp(12px,0.9vw,24px)]">
               <input
                 type="email"
                 value={resetEmail}
@@ -114,11 +114,11 @@ export default function AuthForm({ initialMode = 'signin', error, next, appDoor 
                 placeholder="EMAIL"
                 className={INPUT}
               />
-              {resetErr && <p className="text-[10px] tracking-[0.068em] text-[#B83A3A]">{resetErr.toUpperCase()}</p>}
+              {resetErr && <p className="text-[clamp(15px,1.1vw,26px)] tracking-[0.04em] text-[#B83A3A]">{resetErr.toUpperCase()}</p>}
               <button
                 type="submit"
                 disabled={resetBusy}
-                className="mt-2 bg-[#0A0A0A] text-white rounded-[14px] py-3 text-[11px] tracking-[0.099em] hover:bg-[#333] transition-colors duration-300 disabled:opacity-50"
+                className="mt-2 bg-[#0A0A0A] text-white rounded-[clamp(14px,1vw,28px)] py-[clamp(16px,1.2vw,32px)] text-[clamp(15px,1.2vw,30px)] tracking-[0.12em] hover:bg-[#333] transition-colors duration-300 disabled:opacity-50"
               >
                 {resetBusy ? 'SENDING…' : 'SEND RESET LINK'}
               </button>
@@ -126,7 +126,7 @@ export default function AuthForm({ initialMode = 'signin', error, next, appDoor 
           )}
           <button
             onClick={() => { setMode('signin'); setResetSent(false); setResetErr(null) }}
-            className="mt-5 w-full text-center text-[10px] tracking-[0.1em] text-[#6B6B6B] hover:text-[#4A4E57]"
+            className="mt-6 w-full text-center text-[clamp(15px,1.1vw,26px)] tracking-[0.1em] text-[#6B6B6B] hover:text-[#4A4E57]"
           >
             ← BACK TO SIGN IN
           </button>
@@ -134,13 +134,13 @@ export default function AuthForm({ initialMode = 'signin', error, next, appDoor 
       ) : (
         <>
           {/* Tabs */}
-          {!appDoor && <div className="flex gap-1 p-1 bg-[#F2F2F2] rounded-full mb-5">
+          {!appDoor && <div className="flex gap-1 p-1 bg-[#F2F2F2] rounded-full mb-[clamp(24px,1.6vw,44px)]">
             {(['signin', 'signup'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setMode(m)}
-                className={`flex-1 py-2 text-[10px] tracking-[0.1em] rounded-full transition-colors ${
+                className={`flex-1 py-[clamp(12px,0.9vw,24px)] text-[13px] sm:text-[clamp(15px,1.1vw,26px)] tracking-[0.04em] sm:tracking-[0.06em] whitespace-nowrap rounded-full transition-colors ${
                   mode === m ? 'bg-white text-[#4A4E57] shadow-sm' : 'text-[#A8A8A4]'
                 }`}
               >
@@ -150,37 +150,37 @@ export default function AuthForm({ initialMode = 'signin', error, next, appDoor 
           </div>}
 
           {isSignup ? (
-            <form action={publicSignUp} className="flex flex-col gap-3">
+            <form action={publicSignUp} className="flex flex-col gap-[clamp(12px,0.9vw,24px)]">
               <input type="hidden" name="ref" value={refCode} readOnly />
               <input type="hidden" name="next" value={next ?? ''} readOnly />
               <input type="email" name="email" required autoComplete="email" placeholder="EMAIL" className={INPUT} />
               <input type="password" name="password" required autoComplete="new-password" placeholder="PASSWORD (MIN 8 CHARS)" className={INPUT} />
               <input type="password" name="confirm" required autoComplete="new-password" placeholder="CONFIRM PASSWORD" className={INPUT} />
-              {error && <p className="text-[10px] tracking-[0.068em] text-[#B83A3A]">{error.toUpperCase()}</p>}
-              <button type="submit" className="mt-2 bg-[#0A0A0A] text-white rounded-[14px] py-3 text-[11px] tracking-[0.099em] hover:bg-[#333] transition-colors duration-300">
+              {error && <p className="text-[clamp(15px,1.1vw,26px)] tracking-[0.04em] text-[#B83A3A]">{error.toUpperCase()}</p>}
+              <button type="submit" className="mt-2 bg-[#0A0A0A] text-white rounded-[clamp(14px,1vw,28px)] py-[clamp(16px,1.2vw,32px)] text-[clamp(15px,1.2vw,30px)] tracking-[0.12em] hover:bg-[#333] transition-colors duration-300">
                 CREATE ACCOUNT
               </button>
             </form>
           ) : codeMode ? (
             <CodeSignIn next={next} onPassword={() => setCodeMode(false)} />
           ) : (
-            <form action={earlyAccessSignIn} onSubmit={() => setEntering(true)} className="flex flex-col gap-3">
+            <form action={earlyAccessSignIn} onSubmit={() => setEntering(true)} className="flex flex-col gap-[clamp(12px,0.9vw,24px)]">
               <input type="hidden" name="next" value={next ?? ''} readOnly />
               <input type="email" name="email" required autoComplete="email" placeholder="EMAIL" className={INPUT} />
               <input type="password" name="password" required autoComplete="current-password" placeholder="PASSWORD" className={INPUT} />
-              {error && <p className="text-[10px] tracking-[0.068em] text-[#B83A3A]">{error.toUpperCase()}</p>}
+              {error && <p className="text-[clamp(15px,1.1vw,26px)] tracking-[0.04em] text-[#B83A3A]">{error.toUpperCase()}</p>}
               <EnterButton pending={entering} />
               <button
                 type="button"
                 onClick={() => { setMode('reset'); setResetErr(null) }}
-                className="mt-1 text-center text-[10px] tracking-[0.09em] text-[#A8A8A4] hover:text-[#4A4E57]"
+                className="mt-2 text-center text-[clamp(15px,1.1vw,26px)] tracking-[0.09em] text-[#7C838B] hover:text-[#4A4E57]"
               >
                 FORGOT PASSWORD?
               </button>
               <button
                 type="button"
                 onClick={() => setCodeMode(true)}
-                className="mt-1 text-center text-[15px] tracking-[0.1em] text-[#7C838B] hover:text-[#4A4E57]"
+                className="mt-1 text-center text-[clamp(15px,1.1vw,26px)] tracking-[0.1em] text-[#7C838B] hover:text-[#4A4E57]"
               >
                 EMAIL ME A CODE INSTEAD
               </button>

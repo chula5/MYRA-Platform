@@ -53,7 +53,7 @@ export default function ManifestoReveal() {
             )
           })}
         </p>
-        <ApplyButton label="APPLY FOR ACCESS" className={`mt-12 sm:mt-16 ${BIG_APPLY_CLASS}`} />
+        <ApplyButton label="TRY MYRA" opens="try" className={`mt-12 sm:mt-16 ${BIG_APPLY_CLASS}`} />
       </div>
     </section>
   )

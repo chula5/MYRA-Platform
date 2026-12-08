@@ -9,7 +9,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 const OCCASIONS = ['THE WEEKEND AWAY', 'THE WEDDING', 'DATE NIGHT', 'DINNER WITH THE GIRLS']
 const HOLD_MS = 2200
 
-export default function StylesFor() {
+// `compact`: the same line inside the TRY MYRA pop-up, above the email box —
+// no section padding, and a size that fits the pop-up rather than the page.
+export default function StylesFor({ compact = false }: { compact?: boolean }) {
   const [i, setI] = useState(0)
   const [widths, setWidths] = useState<number[]>([])
   const spanRefs = useRef<(HTMLSpanElement | null)[]>([])
@@ -34,9 +36,9 @@ export default function StylesFor() {
   const prev = (i - 1 + OCCASIONS.length) % OCCASIONS.length
 
   return (
-    <section className="relative flex justify-center px-4 sm:px-6 pt-[14vh] pb-[4vh]">
+    <section className={compact ? 'relative flex justify-center' : 'relative flex justify-center px-4 sm:px-6 pt-[14vh] pb-[4vh]'}>
       <p
-        className="flex items-start justify-center whitespace-nowrap text-[#0A0A0A] font-semibold uppercase tracking-[0.01em] leading-[1.2] text-[clamp(15px,4.2vw,40px)] sm:text-[clamp(30px,4vw,96px)]"
+        className={`flex items-start justify-center whitespace-nowrap text-[#0A0A0A] font-semibold uppercase tracking-[0.01em] leading-[1.2] ${compact ? 'text-[clamp(15px,4.4vw,30px)] sm:text-[clamp(28px,2.7vw,70px)]' : 'text-[clamp(15px,4.2vw,40px)] sm:text-[clamp(30px,4vw,96px)]'}`}
         aria-live="polite"
       >
         <span className="block h-[1.2em]">MYRA STYLES FOR&nbsp;</span>

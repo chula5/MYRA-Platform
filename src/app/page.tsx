@@ -8,6 +8,7 @@ import StyledPiece from '@/components/StyledPiece'
 import OccasionsSection from '@/components/OccasionsSection'
 import StylingAssistant from '@/components/StylingAssistant'
 import ApplyModal from '@/components/ApplyModal'
+import TryModal from '@/components/TryModal'
 import SignupPrompt from '@/components/SignupPrompt'
 import LandingFeedback from '@/components/LandingFeedback'
 import LandingTracker from '@/components/analytics/LandingTracker'
@@ -89,6 +90,8 @@ export default async function LandingPage({
 
       {/* The pop-out questionnaire every APPLY NOW opens. */}
       <ApplyModal />
+      {/* TRY MYRA: her email, a code, and she is in. A signed-in member goes straight to her rooms. */}
+      <TryModal signedIn={doorState === 'member'} />
 
       {/* Pageview analytics (no more waitlist popup) */}
       <LandingTracker initialRef={ref ?? null} />

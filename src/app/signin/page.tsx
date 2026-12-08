@@ -37,9 +37,13 @@ export default async function SignInPage({
       {/* The website's page — white ground and form — is invisible in the app
           from the first paint (WebOnly), so the wait is the door's pearl. */}
       <WebOnly>
-        <main className="normal-case [&_*]:normal-case min-h-screen bg-white flex flex-col items-center justify-center px-6">
-          <AuthForm initialMode={mode === 'signup' ? 'signup' : 'signin'} error={error} next={back} />
-          <Link href="/" className="mt-10 text-[15px] font-medium text-[#5B5F66] hover:text-[#0B0C0E] transition-colors">
+        {/* The same silver ground as the landing page, the form on the house's
+            soft white card (as on the invite login). */}
+        <main className="normal-case [&_*]:normal-case min-h-screen myra-texture flex flex-col items-center justify-center px-5 py-12">
+          <div className="myra-silver-card w-full max-w-[clamp(600px,42vw,1100px)] flex justify-center px-4 sm:px-[clamp(56px,4vw,110px)] py-10 sm:py-[clamp(56px,4vw,110px)]">
+            <AuthForm initialMode={mode === 'signup' ? 'signup' : 'signin'} error={error} next={back} />
+          </div>
+          <Link href="/" className="mt-[clamp(40px,2.6vw,70px)] text-[clamp(15px,1.2vw,30px)] font-medium text-[#5B5F66] hover:text-[#0B0C0E] transition-colors">
             ← Back to MYRA
           </Link>
         </main>

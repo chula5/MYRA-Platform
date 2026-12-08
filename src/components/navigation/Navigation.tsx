@@ -19,7 +19,9 @@ export default function Navigation({ transparent = false, authed = false, showAu
   // white logo; scrolling flips it to white with black text and the black
   // logo. Hero pages (transparent) stay see-through at the top instead.
   const atTop = !scrolled
-  const textColor = atTop ? 'text-white' : 'text-[#4A4E57]'
+  // The ground is the app's pale silver now, so the words and the logo are
+  // dark from the first paint (white lettering vanished on it).
+  const textColor = 'text-[#2B2B2B]'
 
   return (
     <nav
@@ -47,20 +49,20 @@ export default function Navigation({ transparent = false, authed = false, showAu
             <img
               src="/myra-logo-white.png"
               alt="MYRA"
-              className={`h-full w-auto transition-opacity duration-500 ${atTop ? 'opacity-100' : 'opacity-0'}`}
+              className="h-full w-auto opacity-0"
             />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/myra-logo-black.png"
               alt=""
               aria-hidden="true"
-              className={`absolute inset-0 h-full w-auto transition-opacity duration-500 ${atTop ? 'opacity-0' : 'opacity-100'}`}
+              className="absolute inset-0 h-full w-auto"
             />
           </Link>
         </div>
 
         {/* Right — social links */}
-        <div className="flex-1 flex items-center justify-end gap-3 sm:gap-5 md:gap-6">
+        <div className="flex-1 flex items-center justify-end gap-[clamp(14px,1.6vw,44px)] text-[clamp(15px,1.5vw,38px)]">
           <a
             href="https://www.instagram.com/myraassistant/"
             target="_blank"
@@ -131,7 +133,7 @@ function SiteMenu({ textColor }: { textColor: string }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className={`flex items-center gap-2 sm:gap-3 whitespace-nowrap text-[15px] sm:text-[17px] lg:text-[20px] leading-none tracking-[0.12em] hover:opacity-60 transition-colors duration-500 ${textColor}`}
+        className={`flex items-center gap-2 sm:gap-3 whitespace-nowrap text-[clamp(15px,1.5vw,38px)] leading-none tracking-[0.12em] hover:opacity-60 transition-colors duration-500 ${textColor}`}
       >
         <MenuIcon open={open} />
         <span className="hidden sm:inline">MENU</span>
@@ -140,14 +142,14 @@ function SiteMenu({ textColor }: { textColor: string }) {
       {open && (
         <div
           role="menu"
-          className="absolute left-0 top-full mt-4 md:mt-6 min-w-[220px] sm:min-w-[260px] bg-white border border-[#E2E0DB] shadow-[0_12px_40px_rgba(0,0,0,0.08)] py-2"
+          className="absolute left-0 top-full mt-4 md:mt-6 min-w-[clamp(220px,16vw,440px)] bg-white border border-[#E2E0DB] shadow-[0_12px_40px_rgba(0,0,0,0.08)] py-2"
         >
           {SITE_PAGES.map((p) => (
             <Link
               key={p.href}
               href={p.href}
               role="menuitem"
-              className={`flex items-center justify-between gap-6 px-6 py-4 text-[17px] sm:text-[19px] lg:text-[20px] tracking-[0.14em] transition-colors duration-300 hover:bg-[#F4F3F0] ${
+              className={`flex items-center justify-between gap-6 px-[1.4em] py-[0.9em] text-[clamp(17px,1.3vw,34px)] tracking-[0.14em] transition-colors duration-300 hover:bg-[#F4F3F0] ${
                 isCurrent(p.href) ? 'text-[#4A4E57]' : 'text-[#7C838B]'
               }`}
             >
@@ -163,7 +165,7 @@ function SiteMenu({ textColor }: { textColor: string }) {
 
 function MenuIcon({ open }: { open: boolean }) {
   return (
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <svg className="w-[1.7em] h-[1.7em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
       {open ? (
         <>
           <line x1="5" y1="5" x2="19" y2="19" />
@@ -182,7 +184,7 @@ function MenuIcon({ open }: { open: boolean }) {
 
 function InstagramIcon() {
   return (
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <svg className="w-[1.7em] h-[1.7em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
       <rect x="3" y="3" width="18" height="18" rx="4.5" />
       <circle cx="12" cy="12" r="4" />
       <circle cx="17.5" cy="6.5" r="0.9" fill="currentColor" stroke="none" />
@@ -192,7 +194,7 @@ function InstagramIcon() {
 
 function TikTokIcon() {
   return (
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+    <svg className="w-[1.7em] h-[1.7em]" viewBox="0 0 24 24" fill="currentColor">
       <path d="M19.6 6.8a5.7 5.7 0 01-3.3-1.1 5.7 5.7 0 01-2-3.2h-3.1v12.1a2.7 2.7 0 11-2-2.6V8.9a5.8 5.8 0 104.9 5.7V9.3a8.7 8.7 0 005.5 1.9z" />
     </svg>
   )

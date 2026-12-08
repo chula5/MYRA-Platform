@@ -19,7 +19,8 @@ const LOOKS = [
   { src: '/styled-piece/look-3.webp', name: 'EVENING DO' },
 ]
 
-const openApply = () => window.dispatchEvent(new Event('myra:open-apply'))
+// Anyone can try MYRA now: these open the quick email sign-up (TryModal).
+const openApply = () => window.dispatchEvent(new Event('myra:open-try'))
 
 export default function StyledPiece() {
   return (

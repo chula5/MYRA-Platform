@@ -22,6 +22,50 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 const NOT_LISTED = "That email isn't on our list yet. APPLY and we'll come back to you."
 const NOT_READY = 'Codes are not switched on yet — sign in with your password.'
 
+// THE OPEN DOOR (Chloe, 2026-12-08): anyone can try MYRA. An email nobody has
+// written down is no longer turned away to APPLY — it is sent a code like any
+// other, and once the code has proved the email is hers she is given a member
+// record of her own (no brands yet; /me/welcome asks her for them). The record
+// is only ever made AFTER the code, so nobody can fill the books with other
+// people's addresses. Set to false and the door is by invitation again.
+const OPEN_DOOR = true
+
+/** A name to greet her by until she gives one: the first word of her email. */
+function nameFromEmail(email: string): string {
+  const first = (email.split('@')[0] ?? '').split(/[^a-zA-Z]+/).find(Boolean) ?? ''
+  return first ? first[0].toUpperCase() + first.slice(1).toLowerCase() : 'Friend'
+}
+
+/** A member record for a login that has just proved its email and has none. True when she has one at the end. */
+async function openMemberFor(user: { id: string; user_metadata?: Record<string, unknown> | null }, email: string): Promise<boolean> {
+  const admin = createAdminClient() as any
+  const { data: mine } = await admin.from('pilot_member').select('member_id').eq('auth_user_id', user.id).limit(1)
+  if (mine?.length) return true
+  const name = nameFromEmail(email)
+  // The one way a member is made (Chloe's base underneath, the catch-up on studio looks).
+  const { createMember } = await import('@/app/admin/private-stylist/actions')
+  const made = await createMember({
+    name,
+    brands: [],
+    brands_input_only: [],
+    occasions: {},
+    work_dress_code: null,
+    notes: 'Joined from TRY MYRA (open door, no application).',
+  })
+  if (!made.member_id) return false
+  const { error } = await admin.from('pilot_member')
+    .update({ auth_user_id: user.id, email, invite_email: email })
+    .eq('member_id', made.member_id)
+  if (error) return false
+  await admin.auth.admin.updateUserById(user.id, { user_metadata: { ...(user.user_metadata ?? {}), role: 'client', name } })
+  try { await admin.from('client_profile').upsert({ user_id: user.id, name, email }, { onConflict: 'user_id' }) } catch { /* optional table */ }
+  try {
+    const { recordLandingEvent } = await import('@/app/actions/landing-analytics')
+    await recordLandingEvent('account_signup')
+  } catch { /* analytics never blocks the door */ }
+  return true
+}
+
 type Door = { member_id: string; name: string; auth_user_id: string | null; user_id: string | null; has_password: boolean }
 
 type Lookup = { door: Door | null } | { notReady: true }
@@ -71,21 +115,23 @@ export async function requestSignInCode(input: { email: string }): Promise<CodeR
   }
   // Logged with no member: an address that matches nobody is most often a
   // member typing a different one, and it shows on the JOURNEY tab as such.
-  if (!found.door) {
+  if (!found.door && !OPEN_DOOR) {
     await recordSignOn({ step: 'code_refused', ok: false, email, detail: 'not on the list' })
     return { ok: false, message: NOT_LISTED }
   }
-  const memberId = found.door.member_id
+  const memberId = found.door?.member_id
 
   // A member Chloe has written down but who has no login yet is created by
   // the code itself; anyone who already has a login just gets the code.
-  const shouldCreateUser = !found.door.user_id
+  // With the door open, an email nobody knows is treated the same way: the
+  // code makes the login, and the member record follows once it is typed.
+  const shouldCreateUser = !found.door?.user_id
   const supabase = await createServerClient()
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
       shouldCreateUser,
-      data: shouldCreateUser ? { role: 'client', name: found.door.name } : undefined,
+      data: shouldCreateUser ? { role: 'client', name: found.door?.name ?? nameFromEmail(email) } : undefined,
     },
   })
   if (error) {
@@ -94,7 +140,7 @@ export async function requestSignInCode(input: { email: string }): Promise<CodeR
     if (limited) return { ok: false, message: 'Too many codes just now — wait a few minutes and try again' }
     return { ok: false, message: 'Could not send the code — please try again' }
   }
-  await recordSignOn({ step: 'code_sent', memberId, email, detail: shouldCreateUser ? 'first code — login made by it' : null })
+  await recordSignOn({ step: 'code_sent', memberId, email, detail: !found.door ? 'open door — an email new to MYRA' : shouldCreateUser ? 'first code — login made by it' : null })
   return { ok: true, email }
 }
 
@@ -141,6 +187,10 @@ export async function verifySignInCode(input: { email: string; code: string; nex
       } else if (door.auth_user_id === user.id) {
         await admin.from('pilot_member').update({ email }).eq('member_id', door.member_id).is('email', null)
       }
+    } else if ('door' in found && OPEN_DOOR) {
+      // Nobody's email until now: she has proved it is hers, so she is a member.
+      hasPassword = false
+      if (await openMemberFor(user, email)) await supabase.auth.refreshSession()
     }
   } catch { /* she is signed in either way; the member area resolves her from auth_user_id */ }
 

@@ -111,12 +111,10 @@ export default function ScatterHero() {
             OUTFITS, NOT ITEMS
           </h1>
           <ApplyButton
-            label="APPLY FOR ACCESS"
+            label="TRY MYRA"
+            opens="try"
             className={`mt-[clamp(40px,4.5vw,120px)] ${BIG_APPLY_CLASS}`}
           />
-          <p className="mt-[clamp(16px,1.6vw,40px)] text-[clamp(14px,1.05vw,28px)] tracking-[0.18em] text-[#2B2B2B]">
-            MEMBERSHIP IS BY APPLICATION
-          </p>
         </div>
       </div>
     </section>
