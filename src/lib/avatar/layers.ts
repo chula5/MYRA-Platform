@@ -12,7 +12,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase-server'
 import { AVATAR_CONFIG } from './config'
 import { generateGoogleImage, googleCostGbp, GoogleImageError, type ImageRef, type GenResult } from './google'
-import { dressPrompt, magentaPrompt, finishPrompt } from './prompts'
+import { dressPrompt, magentaPrompt, finishPrompt, quickLookPrompt } from './prompts'
 import { toJpeg, toRaw, cutLayer, openingMask } from './image-ops'
 import { getAvatar, keepPicture, addCost } from './store'
 import { fitNoteFor } from './fit-note'
@@ -26,15 +26,31 @@ const jpg = (bytes: Buffer): ImageRef => ({ bytes, mime: 'image/jpeg' })
  * own quota untouched, seen 2026-11-09) the Pro model takes the shot at about three times the
  * price rather than leaving her waiting. Returns the result and the model that made it.
  */
-async function dressCall(prompt: string, images: ImageRef[]): Promise<{ r: GenResult; model: string }> {
+async function dressCall(prompt: string, images: ImageRef[], size?: '1K' | '2K'): Promise<{ r: GenResult; model: string }> {
   const first = AVATAR_CONFIG.dressModel
   try {
-    return { r: await generateGoogleImage({ model: first, prompt, images }), model: first }
+    return { r: await generateGoogleImage({ model: first, prompt, images, size }), model: first }
   } catch (e) {
     if (!(e instanceof GoogleImageError) || e.status !== 429 || !AVATAR_CONFIG.fallbackToPro) throw e
     const second = AVATAR_CONFIG.bodyModel
-    return { r: await generateGoogleImage({ model: second, prompt, images }), model: second }
+    return { r: await generateGoogleImage({ model: second, prompt, images, size }), model: second }
   }
+}
+
+/**
+ * THE QUICK LOOK (Chloe, 2026-12-08: "should be like 5 seconds", it was five
+ * minutes). A whole outfit on her in ONE call: her base plus each piece's
+ * product photo, no layers cut first. The layered route is nine calls one
+ * after another (shoot + mask per piece, then the finish); this is one.
+ */
+/** "barely there sweater, worn tucked"; a way that is only called Worn adds nothing. */
+const wornAs = (piece: string, label?: string | null) => { const l = (label ?? '').trim().toLowerCase(); return l && l !== 'worn' ? `${piece}, worn ${l}` : piece }
+
+export async function shootLookDirect(basePng: Buffer, pieces: { image_url: string; worn: string }[], size: '1K' | '2K' = AVATAR_CONFIG.quickLookSize): Promise<{ r: GenResult; model: string }> {
+  const use = pieces.slice(0, 6)
+  const refs = await Promise.all(use.map(async (p) => jpg(await toJpeg(await fetchBytes(p.image_url), 768, 85))))
+  const arrangement = use.map((p, i) => `image ${i + 2} is the ${p.worn}`).join('; ')
+  return dressCall(quickLookPrompt(arrangement, use.length), [png(basePng), ...refs], size)
 }
 
 export interface AvatarWay {
@@ -209,6 +225,22 @@ export async function runFinishStep(lookId: string, heartbeat?: () => void): Pro
   const pieceById = new Map<string, any>((pieces ?? []).map((p: any) => [p.item_id, p]))
   heartbeat?.()
   const base = await fetchBytes(avatar.base_url)
+  // Not every piece has been cut into a layer: photograph the look in one call rather than wait for them.
+  const allCut = items.every((it) => (layers ?? []).some((l: any) => l.item_id === it.item_id && l.way_key === it.way_key && l.layer_url))
+  if (!allCut) {
+    const worn = items.map((it) => {
+      const p = pieceById.get(it.item_id)
+      return p?.image_url ? { image_url: p.image_url as string, worn: wornAs(pieceDescription(p), wayZ.get(it.way_key)?.label) } : null
+    }).filter((x): x is { image_url: string; worn: string } => !!x)
+    if (!worn.length) throw new Error('no pictures of the pieces to work from')
+    const quick = await shootLookDirect(base, worn)
+    const quickCost = googleCostGbp(quick.r, quick.model)
+    await addCost(avatar.avatar_id, quickCost)
+    const quickUrl = await keepPicture(avatar.member_id, `finish-${lookId.slice(0, 8)}`, await toJpeg(quick.r.png, 1600, 90), 'image/jpeg')
+    await a.from('avatar_look').update({ finish_status: 'done', finish_url: quickUrl }).eq('look_id', lookId)
+    await a.from('avatar_look').update({ cost_gbp: Number(look.cost_gbp ?? 0) + quickCost }).eq('look_id', lookId).then(() => undefined, () => undefined)
+    return
+  }
   const stack: { webp: Buffer; z: number; family: string }[] = []
   let clip: Buffer | undefined
   const arrangement: string[] = []

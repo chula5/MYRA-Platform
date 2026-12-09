@@ -59,34 +59,34 @@ export default function ForYouClient({ view, testMemberId, shopBrain, studioCove
         <h1 className="app-h1 mt-1.5">Find it. Try it.<br />Style it. <span className="app-soft">Save.</span></h1>
 
         {/* THE FOUR DOORS */}
-        <div className="mt-6 sm:mt-8 grid grid-cols-2 gap-3 sm:gap-4 max-w-[980px]">
+        <div className="mt-6 sm:mt-8 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {/* TRY IT — tall, the picture filling it. */}
-          <Link href="/me/avatar" className="app-photo group relative row-span-2 min-h-[330px] sm:min-h-[420px] block">
-            {tryCover && <FallbackImage src={tryCover} thumbWidth={700} alt="" className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-700 [@media(hover:hover)]:group-hover:scale-[1.03]" />}
+          <Link href="/me/avatar" className="app-photo group relative row-span-2 lg:col-span-2 min-h-[330px] sm:min-h-[420px] lg:min-h-[560px] 2xl:min-h-[680px] block">
+            {tryCover && <FallbackImage src={tryCover} thumbWidth={1400} alt="" className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-700 [@media(hover:hover)]:group-hover:scale-[1.03]" />}
             <span className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" aria-hidden />
             <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur px-3 py-1.5 text-[15px] font-semibold text-[#0B0C0E]">
               <PersonIcon className="w-4 h-4" />Try it on
             </span>
             <span className="absolute left-4 right-4 bottom-4 text-white">
-              <span className="block text-[20px] sm:text-[24px] font-extrabold tracking-[-0.02em] leading-[1.1]">See it on you before you buy</span>
+              <span className="block text-[20px] sm:text-[24px] lg:text-[clamp(24px,2.2vw,40px)] font-extrabold tracking-[-0.02em] leading-[1.1]">See it on you before you buy</span>
             </span>
           </Link>
 
           {/* FIND IT — ask in her own words. */}
-          <Link href="/me/browse" className="app-card flex flex-col p-4 sm:p-5 min-h-[160px]">
+          <Link href="/me/browse" className="app-card flex flex-col p-4 sm:p-5 lg:p-7 min-h-[160px]">
             <span className="flex items-center gap-1.5 text-[15px] font-semibold text-[#3A3D42]"><SearchIcon className="w-4 h-4" />Find it</span>
-            <span className="block mt-2.5 text-[18px] sm:text-[21px] font-bold tracking-[-0.02em] leading-[1.15]">Ask in your own words</span>
+            <span className="block mt-2.5 text-[18px] sm:text-[21px] lg:text-[clamp(21px,1.7vw,34px)] font-bold tracking-[-0.02em] leading-[1.15]">Ask in your own words</span>
             <span className="mt-auto pt-3 flex items-center justify-between gap-2 rounded-full bg-white px-3 py-2 text-[15px] text-[#3A3D42] shadow-[0_2px_8px_-4px_rgba(0,0,0,0.25)]">
               <span className="truncate">“silk skirt for dinner”</span><MicIcon className="w-4 h-4 shrink-0" />
             </span>
           </Link>
 
           {/* SAVE — her price drops, in ink. */}
-          <Link href="/me/sale" className="app-card-dark flex flex-col p-4 sm:p-5 min-h-[160px]">
+          <Link href="/me/sale" className="app-card-dark flex flex-col p-4 sm:p-5 lg:p-7 min-h-[160px]">
             <span className="flex items-center gap-1.5 text-[15px] font-semibold text-white/85"><TagIcon className="w-4 h-4" />Save</span>
             {drops ? (
               <>
-                <span className="block mt-auto pt-3 text-[44px] sm:text-[56px] font-extrabold tracking-[-0.04em] leading-none">{drops}</span>
+                <span className="block mt-auto pt-3 text-[44px] sm:text-[56px] lg:text-[clamp(56px,5vw,96px)] font-extrabold tracking-[-0.04em] leading-none">{drops}</span>
                 <span className="block mt-1.5 text-[15px] leading-snug text-white/85">price {drops === 1 ? 'drop' : 'drops'} in your size{saleBrands > 0 ? `, across ${saleBrands} of your brands` : ' today'}</span>
               </>
             ) : (
@@ -97,15 +97,15 @@ export default function ForYouClient({ view, testMemberId, shopBrain, studioCove
           </Link>
 
           {/* STYLE IT — outfits built around what she owns. */}
-          <Link href="/me/dressing-room" className="app-card col-span-2 flex items-center gap-4 p-4 sm:p-5 min-h-[150px]">
+          <Link href="/me/dressing-room" className="app-card col-span-2 flex items-center gap-4 p-4 sm:p-5 lg:p-7 min-h-[150px]">
             <span className="flex-1 min-w-0">
               <span className="flex items-center gap-1.5 text-[15px] font-semibold text-[#3A3D42]"><SparkleIcon className="w-4 h-4" />Style it</span>
-              <span className="block mt-2.5 text-[18px] sm:text-[21px] font-bold tracking-[-0.02em] leading-[1.15]">Outfits built around what you already own</span>
+              <span className="block mt-2.5 text-[18px] sm:text-[21px] lg:text-[clamp(21px,1.7vw,34px)] font-bold tracking-[-0.02em] leading-[1.15]">Outfits built around what you already own</span>
             </span>
             {stylePieces.length > 0 && (
               <span className="flex shrink-0">
                 {stylePieces.map((p, i) => (
-                  <span key={i} className={`relative w-[62px] h-[96px] sm:w-[84px] sm:h-[124px] rounded-[16px] overflow-hidden bg-white shadow-[0_6px_16px_-8px_rgba(0,0,0,0.3)] ${i ? '-ml-3' : ''}`}>
+                  <span key={i} className={`relative w-[62px] h-[96px] sm:w-[84px] sm:h-[124px] lg:w-[clamp(110px,8vw,170px)] lg:h-[clamp(160px,11.5vw,250px)] rounded-[16px] overflow-hidden bg-white shadow-[0_6px_16px_-8px_rgba(0,0,0,0.3)] ${i ? '-ml-3' : ''}`}>
                     <FallbackImage src={p.image_url as string} thumbWidth={240} alt="" className="absolute inset-0 w-full h-full object-cover" />
                   </span>
                 ))}

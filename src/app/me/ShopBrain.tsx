@@ -76,8 +76,8 @@ function Tile({ kicker, icon, count, line, note, image, onClick, hero = false, d
 }) {
   if (hero) {
     return (
-      <button type="button" onClick={onClick} className="app-photo relative col-span-2 lg:row-span-2 aspect-[4/3.4] lg:aspect-auto lg:min-h-[520px] text-left group">
-        {image && <FallbackImage src={image} thumbWidth={900} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
+      <button type="button" onClick={onClick} className="app-photo relative col-span-2 lg:row-span-2 aspect-[4/3.4] lg:aspect-auto lg:min-h-[640px] 2xl:min-h-[min(78vh,900px)] text-left group">
+        {image && <FallbackImage src={image} thumbWidth={1600} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
         <span className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/5 to-transparent" aria-hidden />
         <span className="absolute left-4 top-4 rounded-full bg-white/85 backdrop-blur px-3.5 py-1.5 text-[15px] font-semibold text-[#0B0C0E]">{kicker}</span>
         <span className="absolute left-5 right-5 bottom-5 text-white">
@@ -109,8 +109,8 @@ function Tile({ kicker, icon, count, line, note, image, onClick, hero = false, d
   // on top of them").
   if (cutout && image) {
     return (
-      <button type="button" onClick={onClick} className="app-photo relative flex flex-col justify-between text-left min-h-[280px] sm:min-h-[340px] overflow-hidden group !bg-[#DADBDE]">
-        <FallbackImage src={image} thumbWidth={600} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 [@media(hover:hover)]:group-hover:scale-[1.04]" />
+      <button type="button" onClick={onClick} className="app-photo relative lg:row-span-2 flex flex-col justify-between text-left min-h-[280px] sm:min-h-[340px] overflow-hidden group !bg-[#DADBDE]">
+        <FallbackImage src={image} thumbWidth={1000} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 [@media(hover:hover)]:group-hover:scale-[1.04]" />
         <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
         <span className="relative self-start m-3 inline-flex items-center gap-1.5 rounded-full bg-white/85 backdrop-blur px-3 py-1.5 text-[14px] font-semibold text-[#0B0C0E]">{icon}{kicker}</span>
         <span className="relative px-4 pb-4 text-white">

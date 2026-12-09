@@ -23,6 +23,8 @@ export const AVATAR_CONFIG = {
   portraitModels: (process.env.AVATAR_PORTRAIT_MODELS || process.env.AVATAR_PORTRAIT_MODEL || 'gpt-image-2.6-flare,gpt-image-2.6-sunburst').split(',').map((s) => s.trim()).filter(Boolean),
   imageSize: '2K' as const,          // 1696 × 2528 at 2:3 — the size every layer shares
   aspect: '2:3' as const,
+  // a look shot in one call for ON YOU: the smaller size comes back sooner and fills a phone
+  quickLookSize: (process.env.AVATAR_QUICK_LOOK_SIZE === '2K' ? '2K' : '1K') as '1K' | '2K',
   storageBucket: 'avatar-photos',
   cloudinaryFolder: 'avatar',
   signedUrlSeconds: 60 * 60,
