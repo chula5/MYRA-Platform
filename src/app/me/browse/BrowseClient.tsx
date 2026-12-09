@@ -488,7 +488,7 @@ export default function BrowseClient() {
         </div>
       )}
       <div>
-        <form onSubmit={(e) => { e.preventDefault(); void ask(draft) }} className="app-search w-full max-w-[1100px]">
+        <form onSubmit={(e) => { e.preventDefault(); void ask(draft) }} className="app-search w-full">
           <button type="submit" aria-label="Search" className="shrink-0 text-[#3A3D42] hover:text-[#0B0C0E]">
             <SearchIcon className="w-[22px] h-[22px]" />
           </button>
@@ -531,7 +531,7 @@ export default function BrowseClient() {
         {!started && (
           <>
             <p className="text-[15px] text-[#5B5F66] mt-7">Try asking</p>
-            <ul className="mt-1 max-w-[1100px]">
+            <ul className="mt-1 grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-4 lg:gap-x-10">
               {PROMPTS.map((p) => (
                 <li key={p} className="border-b border-[rgba(11,12,14,0.1)]">
                   <button
@@ -550,11 +550,11 @@ export default function BrowseClient() {
             {searches.length > 0 && (
               <section className="mt-8">
                 <p className="text-[15px] text-[#5B5F66] mb-3">Your recent searches</p>
-                <div className="app-row -mx-6 px-6 sm:mx-0 sm:px-0">
+                <div className="app-row -mx-6 px-6 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 lg:gap-5 lg:overflow-visible">
                   {searches.map((s) => {
                     const pic = s.pieces.find((p) => p.image_url)?.image_url
                     return (
-                      <button key={s.id} type="button" onClick={() => void openSearch(s.id)} className="shrink-0 w-[120px] sm:w-[170px] text-left">
+                      <button key={s.id} type="button" onClick={() => void openSearch(s.id)} className="shrink-0 w-[120px] sm:w-[170px] lg:w-auto text-left">
                         <span className="relative block app-photo aspect-[4/5] bg-[#DADBDE]">
                           {pic
                             // eslint-disable-next-line @next/next/no-img-element

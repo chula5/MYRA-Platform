@@ -90,7 +90,8 @@ export async function tryOnPiece(memberId: string, itemId: string, opts: { start
   if (!item.image_url) return { state: 'failed', message: 'No picture of this piece to work from' }
   const layer = await layerFor(avatar, itemId, way.way_key, !!opts.start)
   if (!layer) return { state: 'idle' }
-  if (layer.status === 'ready' && layer.shot_url) return { state: 'ready', image_url: layer.shot_url }
+  // The photograph lands before the layer is cut (layers.runLayerStep): show it the moment it exists.
+  if ((layer.status === 'ready' || layer.status === 'masking') && layer.shot_url) return { state: 'ready', image_url: layer.shot_url }
   if (layer.status === 'failed') return { state: 'failed', message: layer.error ?? 'That did not work — try again' }
   kickAvatarDrain()
   return { state: 'making', done: layer.status === 'masking' ? 1 : 0, total: 2 }
@@ -138,28 +139,26 @@ export async function tryOnLook(memberId: string, itemIds: string[], opts: { sta
   let look = found?.[0] as { look_id: string; finish_url: string | null; finish_status: string | null } | undefined
   if (look?.finish_status === 'done' && look.finish_url) return { state: 'ready', image_url: look.finish_url }
   if (!look && !opts.start) return { state: 'idle' }
-  const total = worn.length + 1
-
-  const layers = await Promise.all(worn.map((w) => layerFor(avatar, w.item_id, w.way_key, !!opts.start)))
+  // ONE PHOTOGRAPH, ONE CALL (2026-12-08). This used to cut every piece into
+  // a layer first (two calls a piece, one after another) and only then take the
+  // picture: five minutes for a four-piece look. Now the look row is made and
+  // its picture queued at once; the finish step shoots it straight from the
+  // product photos (layers.shootLookDirect), about twenty seconds.
   if (!look) {
     const { data: made, error } = await a.from('avatar_look')
       .insert({ avatar_id: avatar.avatar_id, member_id: avatar.member_id, items: worn, source: 'styled_way', source_id: signature }).select('look_id, finish_url, finish_status').maybeSingle()
     if (error || !made) return { state: 'failed', message: error?.message ?? 'Could not start it' }
     look = made
   }
-  const failed = layers.find((l) => l?.status === 'failed')
-  if (failed) return { state: 'failed', message: failed.error ?? 'One of the pieces would not go on — try again' }
-  const ready = layers.filter((l) => l?.status === 'ready').length
-  if (ready < worn.length) {
-    kickAvatarDrain()
-    return { state: 'making', done: ready, total }
-  }
-  // Every piece is on: one real photograph of the lot.
   if (look!.finish_status === 'failed' && !opts.start) return { state: 'failed', message: 'The picture did not come out — try again' }
   if (!look!.finish_status || look!.finish_status === 'failed') {
     await a.from('avatar_look').update({ finish_status: 'queued' }).eq('look_id', look!.look_id)
     await enqueueAvatarJob('finish', look!.look_id, avatar.member_id, 1)
+  } else if (opts.start) {
+    // Left queued by an earlier visit (the old layered route stopped when she swiped away): make sure a job is open.
+    const { data: open } = await a.from('avatar_job').select('job_id').eq('kind', 'finish').eq('ref_id', look!.look_id).in('status', ['queued', 'running']).limit(1)
+    if (!open?.length) await enqueueAvatarJob('finish', look!.look_id, avatar.member_id, 1)
   }
   kickAvatarDrain()
-  return { state: 'making', done: worn.length, total }
+  return { state: 'making' }
 }

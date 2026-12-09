@@ -114,7 +114,7 @@ export default function LookHero({
     keep(t)
     const until = Date.now() + 6 * 60_000
     while (t.state === "making" && Date.now() < until && youLive.current) {
-      await new Promise((ok) => setTimeout(ok, 5000))
+      await new Promise((ok) => setTimeout(ok, 2500))
       t = await tryOnMyOutfit(ids, false).catch((): TryOn => ({ state: "making" }))
       keep(t)
     }
@@ -298,9 +298,10 @@ export default function LookHero({
               {you.state === "failed" && <button type="button" onClick={() => { onYouKnown.delete(outfitKey); setYou(undefined); void showOnYou() }} className="app-pill-dark">Try again</button>}
             </>
           ) : (
-            <p className="text-[17px] font-semibold text-[#3A3D42] animate-pulse">
-              Putting it on you…{you?.total ? ` ${you.done ?? 0} of ${you.total}` : ""}
-            </p>
+            <>
+              <p className="text-[17px] font-semibold text-[#3A3D42] animate-pulse">Putting it on you…</p>
+              <p className="text-[15px] text-[#5B5F66]">About 30 seconds</p>
+            </>
           )}
         </div>
       )}
@@ -361,12 +362,15 @@ export default function LookHero({
 
       </div>
       {canAnswer && !leaving && (
-        // The quietest hint: a word and an arrow on each side, stronger as she leans.
+        // A word and an arrow on each side, stronger as she leans — and a real
+        // button, so a click or a tap answers where there is no swipe (a laptop).
         <>
-          <span aria-hidden className="pointer-events-none absolute left-2 top-[44%] z-[35] flex items-center gap-0.5 rounded-full bg-white/55 backdrop-blur-sm px-2 py-1 text-[13px] font-semibold text-[#0B0C0E] transition-opacity"
-            style={{ opacity: lean < 0 ? 0.55 + 0.45 * -lean : 0.55 - 0.4 * lean }}>‹ Skip</span>
-          <span aria-hidden className="pointer-events-none absolute right-2 top-[44%] z-[35] flex items-center gap-0.5 rounded-full bg-white/55 backdrop-blur-sm px-2 py-1 text-[13px] font-semibold text-[#0B0C0E] transition-opacity"
-            style={{ opacity: lean > 0 ? 0.55 + 0.45 * lean : 0.55 + 0.4 * lean }}>Like ›</span>
+          <button type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); void answer('no', true) }} aria-label="Skip this look"
+            className="absolute left-2 top-[44%] z-[35] flex items-center gap-1 rounded-full bg-white/70 backdrop-blur-sm px-3.5 h-[40px] text-[15px] font-semibold text-[#0B0C0E] transition-opacity hover:!opacity-100 active:scale-[0.97] disabled:pointer-events-none"
+            style={{ opacity: lean < 0 ? 0.7 + 0.3 * -lean : 0.7 - 0.5 * lean }}>‹ Skip</button>
+          <button type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); void answer('yes', true) }} aria-label="Like this look"
+            className="absolute right-2 top-[44%] z-[35] flex items-center gap-1 rounded-full bg-white/70 backdrop-blur-sm px-3.5 h-[40px] text-[15px] font-semibold text-[#0B0C0E] transition-opacity hover:!opacity-100 active:scale-[0.97] disabled:pointer-events-none"
+            style={{ opacity: lean > 0 ? 0.7 + 0.3 * lean : 0.7 + 0.5 * lean }}>Like ›</button>
         </>
       )}
       {note && (
