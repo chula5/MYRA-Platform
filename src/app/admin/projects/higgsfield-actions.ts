@@ -14,8 +14,11 @@ import {
   HIGGSFIELD_COMBOS,
   buildGenerationPrompt,
   buildReferenceUrls,
+  toHiggsfieldJpg,
   type ShootItem,
 } from '@/lib/higgsfield-shoot'
+import { buildEditorialPrompt } from '@/lib/editorial/prompt'
+import { studioEditorialOn, nextStudioCast, studioCastFiles, STUDIO_EDITORIAL_MODEL } from '@/lib/editorial/studio'
 import { persistImageToCloudinary } from '@/lib/cloudinary-persist'
 
 const execFileP = promisify(execFile)
@@ -85,9 +88,10 @@ export async function generateHiggsfieldShoot(
   outfitId: string,
   prompt: string,
   referenceUrls: string[],
+  run: { model?: string; params?: string[]; maxRefs?: number } = {},
 ): Promise<{ imageUrl?: string; error?: string }> {
   if (!outfitId) return { error: 'No outfit id' }
-  const gen = await runHiggsfieldGeneration(prompt, referenceUrls, `shoot-${outfitId}-${Date.now()}`)
+  const gen = await runHiggsfieldGeneration(prompt, referenceUrls, `shoot-${outfitId}-${Date.now()}`, run)
   if (!gen.imageUrl) return gen
   // Attach to the outfit's additional_images (non-destructive).
   try {
@@ -123,9 +127,13 @@ export async function runHiggsfieldGeneration(
   // true when it accepted but the wait/result retrieval then failed transiently
   // (e.g. a 403). An accepted-but-unretrieved job is recoverable read-only via
   // getHiggsfieldJob — never by another create.
+  // run: another Higgsfield model and its params (the editorial shoot uses GPT
+  // Image 2.6, lib/editorial/studio). References may then also be absolute FILE
+  // paths (our own face and scene pictures), kept in the order given.
+  run: { model?: string; params?: string[]; maxRefs?: number } = {},
 ): Promise<{ imageUrl?: string; imageUrls?: string[]; error?: string; providerJobIds?: string[]; submitted?: boolean; retrievalFailed?: boolean }> {
   if (!prompt?.trim()) return { error: 'No prompt provided' }
-  const refs = (referenceUrls ?? []).filter((u) => typeof u === 'string' && u.startsWith('http')).slice(0, 6)
+  const refs = (referenceUrls ?? []).filter((u) => typeof u === 'string' && (u.startsWith('http') || (!!run.model && path.isAbsolute(u)))).slice(0, run.maxRefs ?? 6)
   if (refs.length === 0) return { error: 'No reference images — add item photos first' }
 
   const bin = path.join(process.cwd(), 'node_modules', '.bin', 'higgsfield')
@@ -157,6 +165,7 @@ export async function runHiggsfieldGeneration(
     const imageArgs: string[] = []
     let i = 0
     for (const url of refs) {
+      if (!url.startsWith('http')) { imageArgs.push('--image', url); continue }
       try {
         const r = await fetch(url)
         if (!r.ok) continue
@@ -177,11 +186,10 @@ export async function runHiggsfieldGeneration(
     //     erase the fact that the provider accepted (and may have charged for)
     //     this generation.
     const createArgs = [
-      'generate', 'create', HF_MODEL,
+      'generate', 'create', run.model ?? HF_MODEL,
       '--prompt', prompt,
       ...imageArgs,
-      '--aspect_ratio', '3:4',
-      '--quality', 'high',
+      ...(run.params ?? ['--aspect_ratio', '3:4', '--quality', 'high']),
       '--json',
     ]
 
@@ -352,9 +360,24 @@ export async function generateHiggsfieldShootForOutfit(
     return { error: 'Outfit has no item photos to reference' }
   }
 
-  const prompt = buildGenerationPrompt(combo, items)
-  const refs = buildReferenceUrls(combo, items)
-  let res = await generateHiggsfieldShoot(outfitId, prompt, refs)
+  // THE EDITORIAL SHOOT (Chloe, 2026-12-08): every shoot from the back end takes
+  // the next model and scene from her library (lib/editorial), with the same
+  // written brief the app's OpenAI route uses, rendered on her Higgsfield
+  // subscription with GPT Image 2.6. The pose button pressed no longer picks
+  // the pose; the rotation does. EDITORIAL_STUDIO=off restores the old recipe.
+  let prompt = buildGenerationPrompt(combo, items)
+  let refs = buildReferenceUrls(combo, items)
+  let run: { model?: string; params?: string[]; maxRefs?: number } = {}
+  if (studioEditorialOn()) {
+    const cast = nextStudioCast(items)
+    const files = studioCastFiles(cast)
+    const pictured = items.filter((i) => i.image_url).slice(0, 5)
+    prompt = buildEditorialPrompt(cast, pictured)
+    refs = [files.face, ...pictured.map((i) => toHiggsfieldJpg(i.image_url as string)), files.scene]
+    run = STUDIO_EDITORIAL_MODEL
+    console.log('[editorial studio]', outfitId, cast.scene.key, cast.model.key)
+  }
+  let res = await generateHiggsfieldShoot(outfitId, prompt, refs, run)
 
   // RENDER FIDELITY CHECK (mandatory before the render can become the display
   // image). Vision-compares the render against the source item photos — colour,
@@ -373,7 +396,7 @@ export async function generateHiggsfieldShootForOutfit(
         const retryPrompt = first.correctiveNotes
           ? `${prompt}\n\nMANDATORY CORRECTIONS — the previous render misrepresented the clothes: ${first.correctiveNotes}`
           : prompt
-        const retry = await generateHiggsfieldShoot(outfitId, retryPrompt, refs)
+        const retry = await generateHiggsfieldShoot(outfitId, retryPrompt, refs, run)
         if (retry.imageUrl) {
           const second = await checkRenderFidelity(retry.imageUrl, fidelityItems)
           await logRenderCheck({ outfitId, imageUrl: retry.imageUrl, attempt: 2, result: second, needsReview: !second.passed })

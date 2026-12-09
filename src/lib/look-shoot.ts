@@ -15,6 +15,7 @@ import { higgsfieldShootForLook } from '@/app/admin/private-stylist/actions'
 import { waitUntil } from '@vercel/functions'
 import { siteUrl } from '@/lib/studio/email'
 import { modelRenderer } from '@/lib/mirror/model-shot'
+import { editorialRendererAvailable } from '@/lib/editorial/render'
 
 /** A look shot in the last day that still has no picture failed its fidelity check — leave it for a person. */
 const RETRY_AFTER_MS = 24 * 3_600_000
@@ -22,7 +23,10 @@ const RETRY_AFTER_MS = 24 * 3_600_000
 export async function renderMemberLooks(opts: { memberId?: string; limit?: number; budgetMs?: number } = {}):
   Promise<{ members: number; wanted: number; made: number; failed: number; skipped?: string; results: { id: string; ok: boolean; note: string; ms: number }[] }> {
   const admin = createAdminClient() as any
-  if (!rendererAvailable()) return { members: 0, wanted: 0, made: 0, failed: 0, skipped: 'Higgsfield CLI is not on this machine', results: [] }
+  // The editorial route (lib/editorial: Chloe's scenes and models, on OpenAI)
+  // runs anywhere its key is set; the Higgsfield CLI is the fallback on her Mac.
+  const editorial = editorialRendererAvailable()
+  if (!editorial && !rendererAvailable()) return { members: 0, wanted: 0, made: 0, failed: 0, skipped: 'No picture-maker here (no OPENAI_API_KEY, no Higgsfield CLI)', results: [] }
   const members = await renderMembers(admin, opts.memberId)
   const limit = opts.limit ?? 6
   const budgetMs = opts.budgetMs ?? 20 * 60_000
@@ -48,7 +52,7 @@ export async function renderMemberLooks(opts: { memberId?: string; limit?: numbe
       if (made + failed >= limit || Date.now() - startedAt > budgetMs) break
       const t0 = Date.now()
       // Light: one generation and one fidelity check — a failed check keeps the render in history, not on the look.
-      const res = await higgsfieldShootForLook(r.look_id, 'E5', { light: true }).catch((e) => ({ error: e instanceof Error ? e.message : String(e) } as { imageUrl?: string; error?: string }))
+      const res = await higgsfieldShootForLook(r.look_id, 'E5', editorial ? { light: true, renderer: 'editorial', deidentify: true } : { light: true }).catch((e) => ({ error: e instanceof Error ? e.message : String(e) } as { imageUrl?: string; error?: string }))
       if (res.imageUrl) made++; else failed++
       results.push({ id: r.look_id, ok: !!res.imageUrl, note: res.error ?? 'shot', ms: Date.now() - t0 })
     }
@@ -66,23 +70,23 @@ export async function renderMemberLooks(opts: { memberId?: string; limit?: numbe
 // until then (or if it fails) her Looks show the grid of pieces.
 
 export async function shootAskedLooks(lookIds: string[], budgetMs = 280_000):
-  Promise<{ renderer: 'cli' | 'cloud' | null; made: number; failed: number; skipped?: string; results: { id: string; ok: boolean; note: string; ms: number }[] }> {
-  const renderer = modelRenderer()
-  if (!renderer) return { renderer, made: 0, failed: 0, skipped: 'No Higgsfield renderer here (no CLI, no HF_API_KEY_ID/SECRET)', results: [] }
+  Promise<{ renderer: 'cli' | 'cloud' | 'editorial' | null; made: number; failed: number; skipped?: string; results: { id: string; ok: boolean; note: string; ms: number }[] }> {
+  const renderer: 'cli' | 'cloud' | 'editorial' | null = editorialRendererAvailable() ? 'editorial' : modelRenderer()
+  if (!renderer) return { renderer, made: 0, failed: 0, skipped: 'No picture-maker here (no OPENAI_API_KEY, no Higgsfield CLI or API keys)', results: [] }
   const admin = createAdminClient() as any
   const { data: rows } = await admin.from('pilot_look').select('look_id').in('look_id', lookIds).is('image_url', null)
   const todo = ((rows ?? []) as any[]).map((r) => r.look_id as string)
   const startedAt = Date.now()
-  const shootOne = async (id: string) => {
+  const shootOne = async (id: string, i = 0) => {
     const t0 = Date.now()
-    const res = await higgsfieldShootForLook(id, 'E5', { light: true, renderer, deidentify: true, requirePass: true })
+    const res = await higgsfieldShootForLook(id, 'E5', { light: true, renderer, deidentify: true, requirePass: true, castOffset: i })
       .catch((e) => ({ error: e instanceof Error ? e.message : String(e) } as { imageUrl?: string; error?: string }))
     return { id, ok: !!res.imageUrl, note: res.error ?? 'shot', ms: Date.now() - t0 }
   }
   const results: { id: string; ok: boolean; note: string; ms: number }[] = []
-  if (renderer === 'cloud') {
+  if (renderer === 'cloud' || renderer === 'editorial') {
     // The API takes them side by side; the whole ask lands together.
-    results.push(...await Promise.all(todo.map(shootOne)))
+    results.push(...await Promise.all(todo.map((id, i) => shootOne(id, i))))
   } else {
     // The CLI is one machine: one at a time, inside the budget.
     for (const id of todo) {

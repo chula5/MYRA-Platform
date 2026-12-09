@@ -9,7 +9,8 @@ import * as impl from './higgsfield-actions'
 
 export async function generateHiggsfieldShoot(...args: Parameters<typeof impl.generateHiggsfieldShoot>): Promise<Awaited<ReturnType<typeof impl.generateHiggsfieldShoot>>> {
   await assertAdmin()
-  return impl.generateHiggsfieldShoot(...args)
+  // The browser never chooses the Higgsfield model or hands it file paths (the 4th argument is server-only).
+  return impl.generateHiggsfieldShoot(args[0], args[1], args[2])
 }
 
 export async function generateHiggsfieldShootForOutfit(...args: Parameters<typeof impl.generateHiggsfieldShootForOutfit>): Promise<Awaited<ReturnType<typeof impl.generateHiggsfieldShootForOutfit>>> {
