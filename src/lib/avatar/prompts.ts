@@ -31,14 +31,22 @@ export const HARMONISE_PROMPT = `Image 1 is a full-length studio photograph in w
 /** The last step: arms down, the way a person stands for a photo. */
 export const RELAX_PROMPT = `Image 1 is a full-length studio photograph of a woman standing in an A-pose with her arms held out away from her body. Change ONLY her arms and hands: let both arms hang naturally and relaxed at her sides, close to the body with a small natural gap, elbows soft, hands relaxed with fingers gently curled beside her thighs, the way a person stands normally for a photo. Shoulders relaxed and level. Keep everything else exactly as it is: the same woman with the exact same face, hair and expression, the same straight stance facing the camera with feet hip-width apart, the same grey tank top and shorts, bare feet, the same framing, scale and position in the frame, the same flat ${STAGE_BG} background and lighting. No other change.`
 
-const KEEP_DRESSED = `Keep absolutely everything else identical to image 1: the same woman and face, the exact same relaxed pose with her arms hanging at her sides, the same position, scale and framing (do not move, zoom or re-crop her), everything she already wears wherever it is not covered, the same bare feet unless the piece is shoes, the same flat ${STAGE_BG} background and lighting. Reproduce the garment exactly as in image 2: colour, print, fabric, cut, proportions and length. Add nothing else: no extra clothes, no accessories, no props, no text.`
+const KEEP_DRESSED = `Keep absolutely everything else identical to image 1: the same woman and face, the exact same relaxed pose with her arms hanging at her sides, the same position, scale and framing (do not move, zoom or re-crop her), everything she already wears on the parts of her body the new piece does not dress, the same bare feet unless the piece is shoes, the same flat ${STAGE_BG} background and lighting. Reproduce the garment exactly as in image 2: colour, print, fabric, cut, proportions and length. Add nothing else: no extra clothes, no accessories, no props, no text.`
+
+// The base's grey tank and shorts are stand-ins for underwear, not part of any
+// outfit (Chloe, 2026-12-09, a strappy dress: "not a fan of the vest showing
+// underneath"). Wherever the piece dresses that part of her they must vanish,
+// bare skin in their place; the layer cut already carries that skin (image-ops.uncoveredBase).
+const NO_UNDERLAYER = `The plain grey tank top and grey shorts in image 1 are only placeholder underwear. On every part of her body that the new piece dresses, they must not be visible at all: no grey straps on her shoulders, no grey neckline, no grey fabric at the armholes, sides, back or below the hem. If the piece has thin straps, a low or strapless neckline, an open back or a short hem, show her natural bare skin there instead, exactly as if she wore the piece on its own. The placeholders stay only on the parts of her body the piece does not dress (the shorts under a top, the tank above a skirt or trousers).`
 
 /** Dress one piece one way. `way` is avatar_way.shoot_prompt with {piece} filled in. */
 export function dressPrompt(way: string, fitNote?: string): string {
   const fit = fitNote
     ? ` Length and fit, read from image 2: ${fitNote} Keep exactly that on her: the hem, sleeves and fit end at the same points on her body as they do in image 2. Do not lengthen, shorten, loosen or tighten the piece.`
     : ''
-  return `Image 1 is a full-length photo of a woman in a fixed pose. Image 2 is a product photo of one item. Edit image 1 so that ${way}.${fit} ${KEEP_DRESSED}`
+  // the dress way in the database still says the tank and shorts "stay underneath": that is the instruction being withdrawn
+  const worn = way.replace(/ over the grey tank top and shorts, which stay underneath wherever they are not covered/, ', worn on its own')
+  return `Image 1 is a full-length photo of a woman in a fixed pose. Image 2 is a product photo of one item. Edit image 1 so that ${worn}.${fit} ${NO_UNDERLAYER} ${KEEP_DRESSED}`
 }
 
 /** One real photograph from the stacked layers plus the product photos. */
@@ -48,5 +56,5 @@ export function finishPrompt(arrangement: string): string {
 
 /** A whole look straight onto her base in ONE call: image 1 is her, the rest are the product photos, in order. */
 export function quickLookPrompt(arrangement: string, count: number): string {
-  return `Image 1 is a full-length photo of a woman in a fixed pose. Images 2 to ${count + 1} are product photos, one per piece of a single outfit. Edit image 1 so that she is wearing the whole outfit, every piece at once: ${arrangement}. Keep absolutely everything else identical to image 1: the same woman and face, the exact same relaxed pose with her arms hanging at her sides, the same position, scale and framing (do not move, zoom or re-crop her), the same flat ${STAGE_BG} background and lighting, the same bare feet unless one of the pieces is shoes. Reproduce each piece exactly as in its product photo: colour, print, fabric, cut, proportions and length. Layer them the way they are really worn, with natural drape and shadows. Add nothing else: no extra clothes, no accessories, no props, no text.`
+  return `Image 1 is a full-length photo of a woman in a fixed pose. Images 2 to ${count + 1} are product photos, one per piece of a single outfit. Edit image 1 so that she is wearing the whole outfit, every piece at once: ${arrangement}. Keep absolutely everything else identical to image 1: the same woman and face, the exact same relaxed pose with her arms hanging at her sides, the same position, scale and framing (do not move, zoom or re-crop her), the same flat ${STAGE_BG} background and lighting, the same bare feet unless one of the pieces is shoes. Reproduce each piece exactly as in its product photo: colour, print, fabric, cut, proportions and length. Layer them the way they are really worn, with natural drape and shadows. The plain grey tank top and grey shorts she wears in image 1 are only placeholder underwear and are not part of the outfit: they must not be visible anywhere an outfit piece dresses her (no grey straps, neckline or hem showing around it; her bare skin instead), and stay only on a part of her body that no piece covers. Add nothing else: no extra clothes, no accessories, no props, no text.`
 }
