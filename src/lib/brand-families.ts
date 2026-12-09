@@ -52,7 +52,7 @@ export const FAMILY_BRACKETS: Record<string, Record<string, Bracket>> = {
     'St. Agni': 2, 'Max Mara': 3, 'Gabriela Hearst': 4, 'Brunello Cucinelli': 4, 'Victoria Beckham': 3,
     'Tibi': 3, 'Altuzarra': 3, 'Nili Lotan': 3, 'Horton New York': 3, 'Maria McManus': 3, 'Linnea Lund': 3,
     'Conor O’Brien Studio': 3, 'ARMA': 3, 'N.A Studio': 2, 'Iris von Arnim': 3, 'Soft Goat': 2, '6397': 2,
-    'Kallmeyer': 3, 'Malknstudio': 2, 'NiiHAi': 2, 'Heirlome': 3, 'Colleen Allen': 3, 'CO Core': 3, 'Bevza': 3,
+    'Kallmeyer': 3, 'TOVE': 3, 'Malknstudio': 2, 'NiiHAi': 2, 'Heirlome': 3, 'Colleen Allen': 3, 'CO Core': 3, 'Bevza': 3,
     'Almada Label': 2, 'Cmmn Swdn': 3, 'The Label Edition': 2, 'Aflalo': 2, 'Kulakovsky': 3, 'Tae Park': 3,
   },
   tailoring: {
@@ -89,7 +89,7 @@ export const FAMILY_BRACKETS: Record<string, Record<string, Bracket>> = {
   },
   scandi: {
     'Acne Studios': 3, 'By Malene Birger': 3, 'Skall Studio': 2, 'Baum und Pferdgarten': 2, 'Munthe': 2,
-    'Rabens Saloner': 2, 'Stella Nova': 2, 'House of Dagmar': 2, 'Mos Mosh': 1, 'TOVE': 3, 'Rhúne': 2,
+    'Rabens Saloner': 2, 'Stella Nova': 2, 'House of Dagmar': 2, 'Mos Mosh': 1, 'Rhúne': 2,
     'Djerf Avenue': 1, 'OpéraSPORT': 2, 'Our Legacy': 3, 'Tivioli': 2, 'Caro Editions': 2, 'MKDT Studio': 2,
     'Stand Studio': 3, 'Holzweiler': 3, 'Utzon': 2,
   },
