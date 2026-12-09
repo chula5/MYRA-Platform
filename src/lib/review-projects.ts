@@ -31,6 +31,7 @@ import { slotForItemType, type Slot } from '@/lib/composer'
 import { siteUrl } from '@/lib/studio/email'
 import { askForLook, bySignature, strongestBySignature, spreadByColour, WAY_CLOSE, WAY_STYLE, type ProjectInspiration } from '@/lib/review-inspiration'
 import { matchInspiration, composeInspirationLooks, colourFamilyOf } from '@/lib/review-inspiration-match'
+import { readBrandBrief, planBrandBrief } from '@/lib/review-brand-brief'
 
 export type ProjectKind = 'looks' | 'three_ways' | 'inspiration'
 export type ProjectStatus = 'queued' | 'running' | 'done' | 'failed' | 'paused'
@@ -501,6 +502,15 @@ async function planProject(project: ReviewProject): Promise<{ plan: PlanStep[]; 
   }
   const library = await getReadyAndLiveItems({ allowStale: true })
   if (library.length === 0) return { plan: [], notes: [], error: 'The library didn’t load — the database is busy. Try again in a moment' }
+  // A WORLD OF BRANDS (lib/review-brand-brief): labels named with no pieces
+  // ("minimalists like Tove, Kallmeyer, Toteme, Khaite etc"), or a world
+  // tapped in the strip. The labels are where the anchors come from, never
+  // pieces of one outfit; each anchor composes with the Review recipe.
+  const brandBrief = readBrandBrief(project.brief ?? '', library as any)
+  if (brandBrief) {
+    const planned = planBrandBrief(brandBrief, library as any, project.target_anchors)
+    return { plan: planned.anchorIds.map((anchorId) => ({ anchorId, ask: null, occasion: null })), notes: planned.notes, error: planned.error }
+  }
   const brands = Array.from(new Set(library.map((i) => i.brand?.name).filter(Boolean) as string[]))
   const { asks, occasion, notes } = await expandBrief(project.brief ?? '', brands)
   if (asks.length === 0) return { plan: [], notes, error: notes[0] ?? 'Nothing to compose' }
@@ -656,7 +666,9 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
   let notes = project.notes
   if (!plan) {
     const planned = await planProject(project)
-    notes = [...notes, ...planned.notes]
+    // Nothing is composed before there is a plan, so earlier notes are only a
+    // failed read of the brief: a resumed project starts its notes again.
+    notes = planned.notes
     if (planned.error || planned.plan.length === 0) {
       await beat({ status: 'failed', error: planned.error ?? 'Nothing to compose', notes, finished_at: nowIso() })
       return 'failed'
