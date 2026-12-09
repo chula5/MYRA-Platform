@@ -247,28 +247,45 @@ export function decodeEntities(text: string): string {
 
 export function parseProductPage(html: string, url: string): ParsedProduct | null {
   const nodes: any[] = []
+  // A variant's ProductGroup, for the fields the variant leaves to it.
+  const groupOf = new Map<any, any>()
   for (const m of Array.from(html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi))) {
     try {
       const d = JSON.parse(m[1].trim())
       // Walk into the wrappers brands nest a Product in: @graph, and the
       // WebPage → mainEntity shape Agnès b. uses. Without mainEntity the
       // Product was never found, the parser fell through to og: tags, and
-      // every one of its items came out with no price at all.
-      const visit = (node: any, depth: number): void => {
+      // every one of its items came out with no price at all. ba&sh (and
+      // other SFCC shops) publish a ProductGroup whose Products sit in
+      // hasVariant, one per colour — 1,446 pages read as nothing without it.
+      const visit = (node: any, depth: number, group: any): void => {
         if (!node || typeof node !== 'object' || depth > 4) return
-        if (Array.isArray(node)) { for (const n of node) visit(n, depth + 1); return }
+        if (Array.isArray(node)) { for (const n of node) visit(n, depth + 1, group); return }
         nodes.push(node)
+        if (group) groupOf.set(node, group)
         for (const key of ['@graph', 'mainEntity', 'mainEntityOfPage', 'itemListElement']) {
-          if (node[key]) visit(node[key], depth + 1)
+          if (node[key]) visit(node[key], depth + 1, group)
         }
+        if (node.hasVariant) visit(node.hasVariant, depth + 1, node)
       }
-      visit(d, 0)
+      visit(d, 0, null)
     } catch { /* invalid JSON-LD block — skip */ }
   }
-  const product = nodes.find((n) => {
+  const isProduct = (n: any) => {
     const t = n?.['@type']
     return t === 'Product' || (Array.isArray(t) && t.includes('Product'))
-  })
+  }
+  // The variant this page shows: its own URL, else its colour in the page's
+  // address (ba&sh's /dress-parisa-carbone-…), else the first.
+  const products = nodes.filter(isProduct)
+  const slug = url.toLowerCase().split(/[?#]/)[0]
+  const offerUrl = (n: any) => String(n?.url ?? firstOffer(n?.offers).url ?? '').split(/[?#]/)[0].toLowerCase()
+  const colourIn = (n: any) => { const c = String(n?.color ?? '').toLowerCase().trim(); return c.length > 2 && slug.includes(c.replace(/\s+/g, '-')) }
+  const variant = products.find((n) => offerUrl(n) === slug) ?? products.find(colourIn) ?? products[0]
+  const group = variant ? groupOf.get(variant) : null
+  const product = variant && group
+    ? { ...variant, name: variant.name ?? group.name, description: variant.description ?? group.description, brand: variant.brand ?? group.brand, category: variant.category ?? group.category, image: variant.image ?? group.image }
+    : variant
   const siteName = html.match(/<meta[^>]+property="og:site_name"[^>]+content="([^"]*)"/i)?.[1]?.trim() || null
   const ogMeta = (prop: string) =>
     html.match(new RegExp(`<meta[^>]+property="og:${prop}"[^>]+content="([^"]*)"`, 'i'))?.[1] ?? ''

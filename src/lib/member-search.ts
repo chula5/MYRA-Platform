@@ -85,6 +85,8 @@ const CARD = 'item_id, product_name, image_url, price_gbp, retailer_url, colour_
 /** Anything a member may be shown: published, or ingested and shoppable. */
 export const SHOWABLE = ['ready', 'live', 'draft']
 const MOST = 24
+/** Exact answers shown for a search she typed: a label's dresses run past 24. */
+const MOST_EXACT = 96
 const POOL = 80
 const STRICT_POOL = 160
 
@@ -537,7 +539,8 @@ export async function searchForMember(
     // Her highest ceiling in the database; each kind of piece is held to its own below.
     if (ceiling > 0) qb = qb.or(`price_gbp.is.null,price_gbp.lte.${ceiling}`)
     if (opts.since) qb = qb.gte('created_at', opts.since)
-    return qb
+    // A pool is a slice of what matches: take the newest, not whichever rows come first.
+    return qb.order('created_at', { ascending: false })
   }
   const withFacets = (qb: any, skipBrand = false) => {
     if (brandIds.length && !skipBrand) qb = qb.in('brand_id', brandIds)
@@ -567,7 +570,7 @@ export async function searchForMember(
   // A word MYRA has no dictionary for ("ruffle", "strappy") is pulled by name
   // within everything else she asked for, and held below if her shops sell it.
   const unread = facets > 0 ? (parsed.unread ?? []).filter((w) => w.length >= 3).slice(0, 3) : []
-  for (const w of unread) pools.push(withFacets(base()).ilike('product_name', `%${w}%`).limit(POOL))
+  for (const w of unread) pools.push(withFacets(base()).or(`product_name.ilike.%${w}%,retailer_url.ilike.%${w}%`).limit(POOL))
   if (parsed.formalityRange && !parsed.itemTypes.length) {
     pools.push(withFacets(base()).gte('material_formality', Math.max(1, parsed.formalityRange[0] - 1)).limit(POOL))
   }
@@ -691,7 +694,7 @@ export async function searchForMember(
   const close = closeGroups(similarN.slice(0, MOST), asked, brandName)
   return {
     query: q,
-    pieces: exactN.slice(0, MOST).map((k) => pieceOf(k.it)),
+    pieces: exactN.slice(0, opts.since ? MOST : MOST_EXACT).map((k) => pieceOf(k.it)),
     similar: (close ? close.ordered : similarN.slice(0, MOST)).map((k) => pieceOf(k.it)),
     similarKind: similarN.length ? similarKind ?? 'close' : null,
     similarGroups: close?.groups ?? [],

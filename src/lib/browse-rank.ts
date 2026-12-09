@@ -79,7 +79,11 @@ export function facetCount(p: ParsedQuery): number {
 export function cutFits(it: RankablePiece, cut: string): boolean {
   const words = CUT_WORDS[cut]
   if (words) return words.some((w) => hasWord(it.product_name, w))
-  return new RegExp(`\\b${cut.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(s|es|d|ed|y|ing)?\\b`, 'i').test(String(it.product_name ?? ''))
+  // The shop's own link names what the title leaves out: Posse's "ALBIE MINI
+  // DRESS" is /albie-mini-dress-antique-gold, so "gold dress" never found it.
+  let slug = ''
+  try { slug = it.retailer_url ? decodeURIComponent(new URL(it.retailer_url).pathname.split('/').filter(Boolean).pop() ?? '').replace(/[-_]+/g, ' ') : '' } catch { /* not a link */ }
+  return new RegExp(`\\b${cut.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(s|es|d|ed|y|ing)?\\b`, 'i').test(`${String(it.product_name ?? '')} ${slug}`)
 }
 
 // ── Seasons ───────────────────────────────────────────────────────────────────
@@ -267,7 +271,10 @@ export function rankPieces<T extends RankablePiece>(items: T[], p: ParsedQuery, 
     if (s.hits === s.facets) exact.push(s)
     else if (s.hits >= 1 && s.hits * 2 >= s.facets) similar.push(s)
   }
-  const order = (a: Scored<T>, b: Scored<T>) => b.score - a.score || String(a.it.product_name ?? '').localeCompare(String(b.it.product_name ?? ''))
+  // Equally good answers lead with what arrived last, not with the alphabet
+  // (Chloe, 2026-12-09: "posse dress" opened on September's Danielle, Darya, Dean).
+  const added = (x: Scored<T>) => String((x.it as any).created_at ?? '')
+  const order = (a: Scored<T>, b: Scored<T>) => b.score - a.score || added(b).localeCompare(added(a)) || String(a.it.product_name ?? '').localeCompare(String(b.it.product_name ?? ''))
   exact.sort(order)
   // What comes close leads with what keeps the most of her ask, the piece first.
   similar.sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0) || order(a, b))
