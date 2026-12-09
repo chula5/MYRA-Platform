@@ -90,7 +90,8 @@ export async function tryOnPiece(memberId: string, itemId: string, opts: { start
   if (!item.image_url) return { state: 'failed', message: 'No picture of this piece to work from' }
   const layer = await layerFor(avatar, itemId, way.way_key, !!opts.start)
   if (!layer) return { state: 'idle' }
-  if (layer.status === 'ready' && layer.shot_url) return { state: 'ready', image_url: layer.shot_url }
+  // The photograph lands before the layer is cut (layers.runLayerStep): show it the moment it exists.
+  if ((layer.status === 'ready' || layer.status === 'masking') && layer.shot_url) return { state: 'ready', image_url: layer.shot_url }
   if (layer.status === 'failed') return { state: 'failed', message: layer.error ?? 'That did not work — try again' }
   kickAvatarDrain()
   return { state: 'making', done: layer.status === 'masking' ? 1 : 0, total: 2 }

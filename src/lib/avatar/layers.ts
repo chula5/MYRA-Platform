@@ -140,8 +140,11 @@ export async function runLayerStep(layerId: string, heartbeat?: () => void): Pro
   const shot = shotCall.r
   cost += googleCostGbp(shot, shotCall.model)
 
-  // 2. mark the garment
-  await setLayer(layerId, { status: 'masking' })
+  // 2. mark the garment. The photograph is what she is waiting for (TRY IT ON
+  // shows shot_url), so it is kept NOW: cutting it into a layer for the avatar
+  // room carries on behind it, and she is not held for that second call.
+  const shotUrl = await keepPicture(avatar.member_id, `shot-${layer.item_id.slice(0, 8)}-${layer.way_key}`, await toJpeg(shot.png, 1200, 88), 'image/jpeg')
+  await setLayer(layerId, { status: 'masking', shot_url: shotUrl })
   heartbeat?.()
   const maskCall = await dressCall(magentaPrompt((way as AvatarWay).mask_prompt.replace(/\{piece\}/g, piece)), [png(shot.png)])
   const mask = maskCall.r
@@ -168,10 +171,7 @@ export async function runLayerStep(layerId: string, heartbeat?: () => void): Pro
     const clip = await openingMask(cut.webp)
     clipUrl = await keepPicture(avatar.member_id, `clip-${layer.item_id.slice(0, 8)}-${layer.way_key}`, clip, 'image/webp')
   }
-  const [shotUrl, layerUrl] = await Promise.all([
-    keepPicture(avatar.member_id, `shot-${layer.item_id.slice(0, 8)}-${layer.way_key}`, await toJpeg(shot.png, 1200, 88), 'image/jpeg'),
-    keepPicture(avatar.member_id, `layer-${layer.item_id.slice(0, 8)}-${layer.way_key}`, cut.webp, 'image/webp'),
-  ])
+  const layerUrl = await keepPicture(avatar.member_id, `layer-${layer.item_id.slice(0, 8)}-${layer.way_key}`, cut.webp, 'image/webp')
   await setLayer(layerId, { status: 'ready', shot_url: shotUrl, layer_url: layerUrl, clip_url: clipUrl, width: cut.width, height: cut.height, error: null })
 }
 

@@ -1,7 +1,7 @@
 'use client'
 
 // The person on a piece: "Try it on". A tap asks MYRA to make the
-// picture (a real shoot, about a minute, so a hover never starts one); once it
+// picture (a real shoot, about half a minute, so a hover never starts one); once it
 // exists the button turns dark, resting the cursor on it shows her wearing the
 // piece, and a tap opens the picture. Sits under the heart wherever a piece is
 // shown on its own.
@@ -11,7 +11,7 @@ import { tryOnMyPiece } from '@/app/me/avatar/try-on-actions'
 import type { TryOn } from '@/lib/avatar/try-on'
 import { CloseIcon, PersonIcon } from '@/components/me/AppIcons'
 
-const POLL_MS = 5000
+const POLL_MS = 2500
 const WAIT_MS = 6 * 60_000
 // One answer per piece for the whole page: the same piece in two looks is one ask.
 const known = new Map<string, TryOn>()
