@@ -1001,14 +1001,25 @@ function PhotoFeed({ looks, onOpen }: { looks: ClientLook[]; onOpen: (l: ClientL
   // `columns`: Safari misaligned the column tops and tiles hopped columns as
   // more loaded.
   const n = useFeedColumns()
-  const cols: { l: ClientLook; i: number }[][] = Array.from({ length: n }, () => [])
-  list.forEach((l, i) => cols[i % n].push({ l, i }))
+  const cols: { l: ClientLook; i: number; zoom: string | null }[][] = Array.from({ length: n }, () => [])
+  // Here and there a tile shows the picture ZOOMED IN on one part of the
+  // outfit, so a piece she missed in a full shot catches her further down
+  // (Chloe, 2026-12-06). About one tile in four, never the first, never two in
+  // a row, and the choice is fixed per look so it does not change as she
+  // scrolls. A tap still opens the whole picture.
+  let lastZoom = -9
+  list.forEach((l, i) => {
+    const h = feedHash(l.look_id)
+    const zoom = i > 0 && i - lastZoom > 2 && h % 4 === 0 ? FEED_ZOOMS[(h >>> 3) % FEED_ZOOMS.length] : null
+    if (zoom) lastZoom = i
+    cols[i % n].push({ l, i, zoom })
+  })
   return (
     <>
       <div className="flex items-start gap-[6px] sm:gap-3">
         {cols.map((col, c) => (
           <div key={c} className="flex-1 min-w-0 flex flex-col gap-[6px] sm:gap-3">
-            {col.map(({ l, i }) => (
+            {col.map(({ l, i, zoom }) => (
               <button
                 key={l.look_id}
                 type="button"
@@ -1021,7 +1032,8 @@ function PhotoFeed({ looks, onOpen }: { looks: ClientLook[]; onOpen: (l: ClientL
                   alt=""
                   loading="lazy"
                   onError={() => setGone((g) => new Set(g).add(l.look_id))}
-                  className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                  style={zoom ? { transform: 'scale(1.9)', transformOrigin: zoom } : undefined}
+                  className={`absolute inset-0 w-full h-full object-cover object-top ${zoom ? '' : 'transition-transform duration-500 group-hover:scale-[1.03]'}`}
                 />
               </button>
             ))}
@@ -1031,6 +1043,14 @@ function PhotoFeed({ looks, onOpen }: { looks: ClientLook[]; onOpen: (l: ClientL
       <div ref={endRef} aria-hidden />
     </>
   )
+}
+
+/** Where a zoomed tile looks: the neckline and top, the waist and bag, the hem and shoes. */
+const FEED_ZOOMS = ['50% 24%', '50% 52%', '50% 86%']
+function feedHash(s: string): number {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return h >>> 0
 }
 
 /** How many feed columns fit: 2 on a phone, 3 from sm (640px), 4 from lg (1024px). */

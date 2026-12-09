@@ -85,6 +85,9 @@ import {
 import { runHiggsfieldGeneration } from '@/app/admin/projects/higgsfield-actions'
 import { runHiggsfieldCloudGeneration } from '@/lib/higgsfield-cloud'
 import { deidentifyReferences } from '@/lib/higgsfield-refs'
+import { pickCast } from '@/lib/editorial/library'
+import { recentCasts } from '@/lib/editorial/recent'
+import { runEditorialGeneration } from '@/lib/editorial/render'
 import { buildTraitModel, type TraitModel, type TraitItem, type TraitDecision } from '@/lib/member-traits'
 import { readTrust, trustHeadline, TRAILING, type LookOutcome, type TrustRead } from '@/lib/member-trust'
 import { explainTraits } from '@/lib/member-traits'
@@ -3042,7 +3045,10 @@ export async function higgsfieldShootForLook(
   // deidentify: re-host the references with faces pixelated (lib/higgsfield-refs) so the
   //   brand's model is not copied. requirePass: a render that fails the fidelity
   //   check is kept in history but never becomes the look's picture (member asks).
-  opts: { light?: boolean; renderer?: 'cli' | 'cloud'; deidentify?: boolean; requirePass?: boolean } = {},
+  // renderer 'editorial': the scene-and-model library on OpenAI (lib/editorial) — a
+  //   different approved model and one of Chloe's scenes each time, in rotation.
+  //   castOffset separates looks shot side by side, which cannot see each other's choice.
+  opts: { light?: boolean; renderer?: 'cli' | 'cloud' | 'editorial'; deidentify?: boolean; requirePass?: boolean; castOffset?: number } = {},
 ): Promise<{ imageUrl?: string; variants?: number; error?: string }> {
   const admin = createAdminClient() as any
   const { data: look, error: lerr } = await admin.from('pilot_look').select('*').eq('look_id', lookId).single()
@@ -3085,8 +3091,17 @@ export async function higgsfieldShootForLook(
   const prompt = buildGenerationPrompt(combo, shootItems)
   const rawRefs = buildReferenceUrls(combo, shootItems)
   const refs = opts.deidentify ? await deidentifyReferences(rawRefs) : rawRefs
-  const generate = (p: string, r: string[], id: string) =>
-    opts.renderer === 'cloud' ? runHiggsfieldCloudGeneration(p, r, id) : runHiggsfieldGeneration(p, r, id)
+  // The editorial route chooses its scene and model here, once, so a retry
+  // corrects the clothes without changing the picture she would have seen.
+  const cast = opts.renderer === 'editorial'
+    ? pickCast(await recentCasts(admin, look.delivery_id), shootItems, { seed: look.delivery_id ?? lookId, offset: opts.castOffset })
+    : null
+  // What this picture used — read back by recentCasts so the next one differs.
+  const castTag = cast ? { scene: cast.scene.key, model: cast.model.key } : {}
+  if (cast) poseKey = cast.scene.key
+  const generate = (p: string, r: string[], id: string): Promise<{ imageUrl?: string; imageUrls?: string[]; error?: string }> =>
+    cast ? runEditorialGeneration(shootItems, r, id, cast, { notes: p.length > prompt.length ? p.slice(prompt.length).replace(/^[\s\S]*?clothes:\s*/, '') : undefined })
+      : opts.renderer === 'cloud' ? runHiggsfieldCloudGeneration(p, r, id) : runHiggsfieldGeneration(p, r, id)
   let gen = await generate(prompt, refs, `pilot-look-${lookId}-${Date.now()}`)
   if (!gen.imageUrl) return gen
 
@@ -3122,8 +3137,8 @@ export async function higgsfieldShootForLook(
           // and showing her the worse one is not a defensible default.
           const history: any[] = Array.isArray(look.shoot_history) ? look.shoot_history : []
           const at = new Date().toISOString()
-          history.push({ url: gen.imageUrl, pose: poseKey, created_at: at, fidelity, flagged: true, attempt: 1 })
-          history.push({ url: retry.imageUrl, pose: poseKey, created_at: at, fidelity: secondFidelity, flagged: true, attempt: 2 })
+          history.push({ url: gen.imageUrl, pose: poseKey, ...castTag, created_at: at, fidelity, flagged: true, attempt: 1 })
+          history.push({ url: retry.imageUrl, pose: poseKey, ...castTag, created_at: at, fidelity: secondFidelity, flagged: true, attempt: 2 })
           await admin.from('pilot_look').update({ shoot_history: history.slice(-12) }).eq('look_id', lookId)
           revalidatePath(PATH)
           const best = Math.round(Math.max(first.score, second.score) * 100)
@@ -3141,7 +3156,7 @@ export async function higgsfieldShootForLook(
   // 80%+ faithful still counts: tested 2026-12-02, an 85% render was a good picture.
   if (opts.requirePass && fidelity && !fidelity.passed && fidelity.score < 0.8) {
     const history: any[] = Array.isArray(look.shoot_history) ? look.shoot_history : []
-    history.push({ url: gen.imageUrl, pose: poseKey, created_at: new Date().toISOString(), fidelity, flagged: true })
+    history.push({ url: gen.imageUrl, pose: poseKey, ...castTag, created_at: new Date().toISOString(), fidelity, flagged: true })
     await admin.from('pilot_look').update({ shoot_history: history.slice(-12) }).eq('look_id', lookId)
     return { error: `Render failed the fidelity check (${Math.round(fidelity.score * 100)}%) — kept in history, grid stays` }
   }
@@ -3156,7 +3171,7 @@ export async function higgsfieldShootForLook(
   frames.forEach((url, i) => {
     if (history.some((h) => h?.url === url)) return
     history.push({
-      url, pose: poseKey, created_at: at,
+      url, pose: poseKey, ...castTag, created_at: at,
       // Only the frame that was actually checked carries a fidelity score.
       ...(i === 0 && fidelity ? { fidelity } : {}),
       ...(i > 0 ? { frame: i + 1, unchecked: true } : {}),
