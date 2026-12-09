@@ -232,6 +232,22 @@ export async function inboxMessages(c: any, ids: string[]): Promise<MailMessage[
   return fetchMessages(c, ids)
 }
 
+/**
+ * Where a new connection's first read starts. Pieces found by an earlier read stay
+ * when she disconnects (their connection_id goes null), so a reconnect starts a
+ * fortnight before the newest of them instead of reading the whole year again —
+ * the first read of a new inbox would otherwise outlast the page's minute.
+ */
+async function firstScanFrom(a: any, memberId: string, scanFrom: string): Promise<Date> {
+  const yearBack = new Date(scanFrom)
+  const { data } = await a.from('email_purchase_find').select('created_at')
+    .eq('member_id', memberId).order('created_at', { ascending: false }).limit(1)
+  const newest = (data ?? [])[0]?.created_at
+  if (!newest) return yearBack
+  const from = new Date(new Date(newest).getTime() - 14 * 86_400_000)
+  return from > yearBack ? from : yearBack
+}
+
 const permanentAuthError = (msg: string) => /invalid_grant|unauthorized|401|403|auth|password|credentials|AUTHENTICATIONFAILED/i.test(msg)
 
 /** Drain queued scans within a time budget. Safe to call from the cron and "scan now". */
@@ -264,8 +280,10 @@ export async function processEmailScans(budgetMs = 240_000): Promise<{ read: num
       let ids: string[] = job.message_ids ?? []
       let cursor: number = job.cursor ?? 0
       if (job.phase === 'list') {
-        // A rescan reads from just before the last scan; the first reads the whole year.
-        const since = c.last_scanned_at ? new Date(new Date(c.last_scanned_at).getTime() - 3 * 86_400_000) : new Date(c.scan_from)
+        // A rescan reads from just before the last scan; the first reads the whole year —
+        // unless MYRA has read her inbox before (she disconnected and connected again):
+        // then only from a fortnight before the newest piece it found, not the year again.
+        const since = c.last_scanned_at ? new Date(new Date(c.last_scanned_at).getTime() - 3 * 86_400_000) : await firstScanFrom(a, job.member_id, c.scan_from)
         ids = await listCandidateIds(c, since)
         cursor = 0
         await a.from('email_scan_job').update({ phase: 'read', message_ids: ids, cursor }).eq('job_id', job.job_id)
