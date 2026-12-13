@@ -3,13 +3,20 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { AppBanner, DownloadAppButton } from '@/components/DownloadApp'
 import { trackLandingClick } from '@/components/analytics/LandingTracker'
 
-export default function Navigation({ transparent = false, authed = false, showAuth = true }: { transparent?: boolean; authed?: boolean; showAuth?: boolean }) {
+export default function Navigation({ transparent = false, authed = false, showAuth = true, appPrompt = false }: { transparent?: boolean; authed?: boolean; showAuth?: boolean; /** Website pages: invite her to download the iPhone app. */ appPrompt?: boolean }) {
   const [scrolled, setScrolled] = useState(false)
+  const navRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 20)
+    const onScroll = () => {
+      setScrolled(window.scrollY > 20)
+      // The app banner (phones) scrolls away with the page; the nav then pins.
+      navRef.current?.style.setProperty('--nav-scroll', `${Math.max(0, window.scrollY)}px`)
+    }
+    onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
@@ -25,9 +32,11 @@ export default function Navigation({ transparent = false, authed = false, showAu
 
   return (
     <nav
+      ref={navRef}
+      style={appPrompt ? { top: 'calc(-1 * min(var(--nav-scroll, 0px), var(--myra-app-banner, 0px)))' } : undefined}
       className={`
         fixed top-0 left-0 right-0 z-50
-        transition-all duration-500 ease-in-out
+        transition-colors duration-500 ease-in-out
         ${isTransparent
           ? 'bg-transparent border-b border-transparent'
           : atTop
@@ -35,6 +44,7 @@ export default function Navigation({ transparent = false, authed = false, showAu
           : 'bg-white border-b border-[#E2E0DB]'}
       `}
     >
+      {appPrompt && <AppBanner />}
       <div className="w-full px-3 md:px-10 h-[72px] md:h-28 lg:h-32 flex items-center justify-between gap-2 md:gap-4">
 
         {/* Left — the site menu (HOME / PRESS); flex-1 keeps the wordmark centred. */}
@@ -82,6 +92,7 @@ export default function Navigation({ transparent = false, authed = false, showAu
           >
             <TikTokIcon />
           </a>
+          {appPrompt && <DownloadAppButton />}
           {/* Auth link — hidden on the invite-only landing (showAuth={false}). */}
           {showAuth && (
             <Link
