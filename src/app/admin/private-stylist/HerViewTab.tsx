@@ -13,12 +13,17 @@ import InviteLink from './InviteLink'
 import { useEffect, useRef, useState } from 'react'
 import { setHerView } from './her-view-actions'
 import { MirrorLoading } from '@/components/ArchiveCard'
+import { PHONE_FRAME_NAME } from '@/lib/phone-frame'
 
-type Device = 'iphone' | 'computer'
+// 'bare' is the iPhone app with no phone drawn round it, for screenshots.
+type Device = 'iphone' | 'bare' | 'computer'
 
 // iPhone 15/16 in points: the screen the app is drawn on.
 const PHONE = { w: 393, h: 852 }
-// The bottom safe area on those phones: where the home indicator lives.
+// Clock above, home bar below: the strips iOS keeps clear on her screen
+// (the app pads by the safe area there). Without the lower one the frame's
+// rounded corners cut into FOR YOU and EVENTS.
+const STATUS_BAR = 47
 const HOME_BAR = 34
 
 export default function HerViewTab({
@@ -32,6 +37,17 @@ export default function HerViewTab({
   // The cookie must be set before her page is asked for; the frame waits on it.
   const [readyFor, setReadyFor] = useState('')
   const [reload, setReload] = useState(0)
+  // With no phone round it, her screen is drawn as tall as the window allows, so a screenshot is sharp.
+  const [zoom, setZoom] = useState(1)
+  const screen = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const fit = () => setZoom(Math.max(1, (window.innerHeight - 40) / PHONE.h))
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
+  const bare = device === 'bare'
+  useEffect(() => { if (bare) screen.current?.scrollIntoView({ block: 'center' }) }, [bare, zoom, readyFor])
   const frame = useRef<HTMLIFrameElement>(null)
 
   useEffect(() => {
@@ -79,6 +95,7 @@ export default function HerViewTab({
 
       <div className="flex flex-wrap items-center gap-3 px-1">
         <button onClick={() => setDevice('iphone')} className={btn(device === 'iphone')}>IPHONE APP</button>
+        <button onClick={() => setDevice('bare')} className={btn(bare)}>NO PHONE</button>
         <button onClick={() => setDevice('computer')} className={btn(device === 'computer')}>COMPUTER</button>
         <span className="w-4" />
         <button onClick={home} className={btn(false)}>BACK TO FOR YOU</button>
@@ -90,13 +107,15 @@ export default function HerViewTab({
 
       {!ready && <MirrorLoading label={`OPENING ${name.toUpperCase()}'S APP`} />}
 
-      {ready && device === 'iphone' && (
+      {ready && device !== 'computer' && (
         <div className="flex justify-center py-6">
           {/* The phone: a bezel round the app's own width, the clock above it
               as on her screen. Inside is exactly what the app loads. */}
-          <div className="rounded-[56px] bg-[#0A0A0A] p-[14px] shadow-[0_30px_80px_rgba(0,0,0,0.25)]">
-            <div className="overflow-hidden rounded-[44px] bg-white" style={{ width: PHONE.w }}>
-              <div className="relative flex h-[47px] items-center justify-between px-8 text-[15px] font-semibold text-[#0A0A0A] myra-pearl">
+          {/* NO PHONE keeps the same frame (so she stays on the page she is on) and
+              drops the bezel, the clock and the home bar from round it. */}
+          <div ref={screen} className={bare ? '' : 'rounded-[56px] bg-[#0A0A0A] p-[14px] shadow-[0_30px_80px_rgba(0,0,0,0.25)]'}>
+            <div className={`overflow-hidden bg-white ${bare ? '' : 'rounded-[44px]'}`} style={{ width: PHONE.w, zoom: bare ? zoom : 1 }}>
+              <div style={{ height: STATUS_BAR, display: bare ? 'none' : undefined }} className="relative flex items-center justify-between px-8 text-[15px] font-semibold text-[#0A0A0A] bg-[radial-gradient(130%_90%_at_50%_0%,#F7F7F9_0%,#E9E9EC_48%,#DEDEE2_100%)]">
                 <span>9:41</span>
                 <span className="absolute left-1/2 top-[11px] h-[30px] w-[118px] -translate-x-1/2 rounded-full bg-[#0A0A0A]" aria-hidden />
                 <span className="tracking-[0.1em] text-[12px]">●●● ▮</span>
@@ -104,20 +123,14 @@ export default function HerViewTab({
               <iframe
                 ref={frame}
                 key={`${memberId}-${reload}-phone`}
+                name={PHONE_FRAME_NAME}
                 src={src}
                 title={`${name}'s app`}
-                style={{ width: PHONE.w, height: PHONE.h - 47 - HOME_BAR, border: 0, display: 'block' }}
+                style={{ width: PHONE.w, height: bare ? PHONE.h : PHONE.h - STATUS_BAR - HOME_BAR, border: 0, display: 'block' }}
               />
-              {/* The home-indicator strip. On her phone the tab bar pads itself
-                  by the safe area (34pt) so its labels sit clear of the curved
-                  corners; a frame has no safe area, so the strip is drawn here
-                  in the tab bar's own grey. */}
-              <div
-                className="flex items-end justify-center pb-[8px]"
-                style={{ height: HOME_BAR, background: 'rgba(230,230,233,1)' }}
-                aria-hidden
-              >
-                <span className="h-[5px] w-[134px] rounded-full bg-[#0A0A0A]" />
+              {/* The home bar, on the tab bar's own band (MobileTabBar) as on her phone. */}
+              <div style={{ height: HOME_BAR, display: bare ? 'none' : undefined }} className="flex items-end justify-center bg-[#E1E2E6] pb-[8px]">
+                <span className="h-[5px] w-[134px] rounded-full bg-[#0A0A0A]" aria-hidden />
               </div>
             </div>
           </div>
