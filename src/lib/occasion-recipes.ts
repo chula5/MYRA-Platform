@@ -42,6 +42,8 @@ export interface RecipeSection {
   colours?: string[]
   /** Colours a piece must be in to stand here. */
   onlyColours?: string[]
+  /** Words on the label that keep a piece out of this role, whatever else it says. */
+  avoid?: string[]
   /** The quiet half: no shine, no loud print. */
   plain?: boolean
   /** How many pieces the role shows (default 4). */
@@ -127,6 +129,8 @@ const ONE_SHINE: RecipeSection = {
   key: 'shine', title: 'THE ONE THAT SHINES', line: 'Full shine — but only one piece of it.',
   types: ['mini_dress', 'midi_dress', 'slip_dress', 'skirt', 'blouse', 'trousers', 'bodysuit', 'corset'],
   words: [...SHINE, 'satin', 'velvet', 'silk', 'lace', 'feather', 'feathers'], need: true, max: 5,
+  // A cable-knit dress called "Crystal" is not the one that shines (Chloe, 2026-12-13).
+  avoid: ['knit', 'knitted', 'knitwear', 'cable', 'jumper', 'sweater', 'cardigan', 'torsades', 'laine', 'maille', 'tricot', 'lana'],
 }
 const QUIET_HALF_COLD: RecipeSection = {
   key: 'quiet', title: 'AND EVERYTHING ELSE QUIET', line: 'Black, plain and sharp, so the shine is the only thing anyone sees.',
@@ -625,6 +629,7 @@ export function fitsSection(it: RecipePiece, s: RecipeSection): boolean {
   if (!s.types.some((t) => t.endsWith('_dress')) && ['jumpsuit', 'playsuit', 'boilersuit'].some((w) => labelHas(it, w))) return false
   if (s.onlyColours && !s.onlyColours.includes(String(it.colour_family ?? ''))) return false
   if (s.need && s.words && !s.words.some((w) => labelHas(it, w))) return false
+  if (s.avoid?.some((w) => labelHas(it, w))) return false
   if (s.plain && (isShiny(it) || (typeof it.pattern === 'number' && it.pattern >= 4))) return false
   return true
 }

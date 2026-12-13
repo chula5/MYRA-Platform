@@ -186,8 +186,9 @@ export async function findForEvent(
   const found = await searchForBrief(admin, memberId, brief, { since: opts.since, exclude, max: opts.max, label: event.label, eventDate })
   const week = weekKey()
   for (const f of found) {
-    const why = f.line ? `For ${event.label.trim() || 'this'}. ${f.line}`
-      : f.exact ? `Answers “${brief.trim()}”` : `The closest to “${brief.trim()}” in your shops`
+    // Her own words are already on the event: a card only says something
+    // when MYRA has something to add (the role's line, or that it is a near miss).
+    const why = f.line ?? (f.exact ? '' : 'The closest in your shops')
     const { error: e } = await admin.from('event_pick').upsert({
       member_id: memberId, known_event_id: event.event_id, item_id: f.piece.item_id, why, week_key: week,
       // Told as it lands — on screen, or by the daily note — so the Monday email does not repeat it.
