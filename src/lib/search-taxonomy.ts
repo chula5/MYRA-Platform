@@ -277,6 +277,13 @@ const OCCASION_RULES: Record<string, OccasionRule> = {
   office: { groups: [['work', 'office']], formality: [2, 3.5], types: _WORK },
   'work meeting': { groups: [['work', 'office']], formality: [2, 3.5], types: _WORK },
   interview: { groups: [['work', 'office']], formality: [3, 3.5], types: _WORK },
+  // A party at work is a PARTY, not the office: satin and a fine knit, never
+  // a trench and a tote (lib/occasion-recipes holds the whole look).
+  'office party': { groups: [['party', 'christmas', 'festive']], formality: [3, 4], time: 4 },
+  'office christmas party': { groups: [['party', 'christmas', 'festive']], formality: [3, 4], time: 4 },
+  'work christmas party': { groups: [['party', 'christmas', 'festive']], formality: [3, 4], time: 4 },
+  'work party': { groups: [['party', 'christmas', 'festive']], formality: [3, 4], time: 4 },
+  'christmas party': { groups: [['party', 'christmas', 'festive']], formality: [3, 4], time: 4 },
 }
 
 // Time-of-day cue → value on the 1..5 axis (1 morning … 5 night).

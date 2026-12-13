@@ -17,7 +17,7 @@ import {
 } from '../dressing-room/calendar-actions'
 import { appleCalendarAvailable, readAppleCalendar } from '@/lib/native/apple-calendar'
 import {
-  dismissMyEventPick, loadMyEvents, removeMyStylingTask, scheduleMyStylingTask, setMyEventBrief, setMyStylingTaskStatus, type EventsAreaView,
+  dismissMyEventPick, keepLookingForMyEvent, loadMyEvents, removeMyStylingTask, scheduleMyStylingTask, setMyEventBrief, setMyStylingTaskStatus, type EventsAreaView,
 } from './actions'
 import WaysToWear from '@/components/me/WaysToWear'
 import FallbackImage from '@/components/FallbackImage'
@@ -225,6 +225,8 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
   const [ways, setWays] = useState<Pick | null>(null)
   // Which event cards are open.
   const [expanded, setExpanded] = useState<string[]>([])
+  // What KEEP LOOKING came back with, said beside the button she tapped.
+  const [moreNote, setMoreNote] = useState<Record<string, string>>({})
 
   const working = (k: string) => busy.includes(k)
   const run = async (k: string, fn: () => Promise<void>) => {
@@ -307,9 +309,26 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
 
   const saveBrief = async (eventId: string, brief: string) => run(`brief:${eventId}`, async () => {
     const r = await setMyEventBrief(eventId, brief, testMemberId)
-    setMsg(r.error ?? (brief.trim() ? 'Noted. The next options follow this.' : 'Cleared.'))
+    setMsg(r.error ?? (!brief.trim() ? 'Cleared.' : r.found ? `Noted. MYRA found ${r.found} ${r.found === 1 ? 'piece' : 'pieces'} for it.` : 'Noted. The next options follow this.'))
     await refresh()
   })
+  /** More options for an event: never one she has seen or turned down. */
+  const keepLooking = (eventId: string) => run(`more:${eventId}`, async () => {
+    const r = await keepLookingForMyEvent(eventId, testMemberId)
+    const note = r.error ?? (r.found
+      ? `${r.found} more ${r.found === 1 ? 'piece' : 'pieces'}, at the top.`
+      : 'That is everything in your shops for this today. Try saying it another way, or MYRA will tell you when more comes in.')
+    await refresh()
+    setMoreNote((n) => ({ ...n, [eventId]: note }))
+  })
+  const moreButton = (eventId: string, has: boolean) => (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <button type="button" disabled={working(`more:${eventId}`)} onClick={() => keepLooking(eventId)} className="app-chip-on disabled:opacity-40">
+        {working(`more:${eventId}`) ? 'Looking…' : has ? 'Keep looking' : 'Look now'}
+      </button>
+      {moreNote[eventId] && !working(`more:${eventId}`) && <p className={`${SMALL} text-[#5B5F66]`} role="status">{moreNote[eventId]}</p>}
+    </div>
+  )
   const dismissPick = (p: Pick) => run(p.event_pick_id, async () => {
     const r = await dismissMyEventPick(p.event_pick_id, testMemberId)
     if (r.error) setMsg(r.error)
@@ -464,6 +483,7 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
                         </div>
                         {flight && <p className={`${SMALL} text-[#5B5F66]`}>{u.title}. Something easy to travel in, warm enough for the plane, smart enough to arrive in.</p>}
                         {pics.length > 0 && <PicksRow picks={pics} onOpen={setWays} onDismiss={dismissPick} busy={working} />}
+                        {u.task?.known_event_id && u.task.source !== 'wardrobe' && <div>{moreButton(u.task.known_event_id, pics.length > 0)}</div>}
                         {u.task ? (
                           <p className={`${SMALL} text-[#0B0C0E]`}>Asked for: “{u.task.brief}”<span className="text-[#5B5F66]"> · {SOURCE_LABEL[u.task.source]}</span></p>
                         ) : open === u.id ? (
@@ -500,6 +520,7 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
                         {u.ep?.picks.length
                           ? <PicksRow picks={u.ep.picks} onOpen={setWays} onDismiss={dismissPick} busy={working} />
                           : <p className={`${SMALL} text-[#5B5F66]`}>MYRA looks for options every Monday and tells you when they land.</p>}
+                        <div>{moreButton(u.id, !!u.ep?.picks.length)}</div>
                         {!u.task && (
                           <button type="button" onClick={() => { setAdding(true); setMine((m) => ({ ...m, label: u.e.label, date: u.e.event_date, brief: u.e.brief ?? '' })) }} className={`${SMALL} underline underline-offset-4`}>Set a task</button>
                         )}

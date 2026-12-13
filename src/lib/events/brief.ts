@@ -9,6 +9,7 @@
 // Pure: no I/O, no model. Tested in __tests__/event-brief.test.ts.
 
 import { parseQuery } from '@/lib/search-taxonomy'
+import { readOccasion, type OccasionReading } from '@/lib/occasion-recipes'
 
 export const DRESS_TYPES = ['mini_dress', 'midi_dress', 'maxi_dress', 'slip_dress', 'shirt_dress'] as const
 export type DressLength = 'short' | 'midi' | 'long'
@@ -170,6 +171,9 @@ export interface EventBrief {
   month: number | null
   /** How that place feels in that month — what the pieces should be ready for. */
   climate: Climate | null
+  /** The occasion's recipe (lib/occasion-recipes), when MYRA has one: its
+   *  roles, cloths and nevers steer the picks the way they steer Browse. */
+  occasion?: OccasionReading | null
 }
 
 const LONG_WORDS = /\b(long|longer|floor[- ]length|full[- ]length|maxi|gown|ankle[- ]length)\b/
@@ -179,6 +183,9 @@ const DRESSY_WORDS = /\b(cocktail|black[- ]tie|gala|ball|evening|party|new year|
 const DRESS_WORD = /\b(dress|dresses|gown|frock)\b/
 // An event whose name alone says "a dress": a party, a wedding, a night out.
 const DRESS_EVENT = /\b(party|wedding|new year|nye|ball|gala|black tie|cocktail|dinner|drinks|date|christmas|birthday|celebration|awards|prom)\b/
+
+/** Shoes, bags and coats finish a look; they are never the piece a pick is built on. */
+export const NOT_A_HERO = new Set(['heel', 'flat', 'boot', 'sandal', 'mule', 'sneaker', 'tote', 'clutch', 'crossbody', 'shoulder_bag', 'structured_bag', 'coat', 'trench', 'jacket', 'gilet'])
 
 const norm = (s: string) => (s ?? '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim()
 
@@ -211,6 +218,7 @@ export function readEventBrief(label: string, brief?: string | null, eventDate?:
   const place = readPlace(label)
   const month = monthOf(eventDate)
   const climate = climateOf(place, month)
+  const occasion = readOccasion(both, { month, climate })
 
   const dressy = DRESSY_WORDS.test(both) || (parsed.formalityRange != null && parsed.formalityRange[0] >= 4)
   const length = lengthOf(words)
@@ -233,7 +241,11 @@ export function readEventBrief(label: string, brief?: string | null, eventDate?:
     // other event gets a dress first and a top second, so there is always
     // something to pick.
     defaulted = true
-    itemTypes = DRESS_EVENT.test(name) || dressy ? dressTypesFor(null, dressy)
+    // An occasion MYRA has a recipe for is dressed in its own pieces, hero
+    // first: the office party leads with the skirt, lunch with the knit.
+    const fromRecipe = occasion ? Array.from(new Set(occasion.sections.flatMap((x) => x.types).filter((t) => !NOT_A_HERO.has(t)))) : []
+    itemTypes = fromRecipe.length ? fromRecipe
+      : DRESS_EVENT.test(name) || dressy ? dressTypesFor(null, dressy)
       // A place in the cold months asks for layers before it asks for a dress;
       // in the warm ones, the dresses lead and a knit is not offered at all.
       : climate === 'cold' ? ['knitwear', 'coat', 'midi_dress', 'maxi_dress', 'shirt_dress', 'blouse']
@@ -252,6 +264,7 @@ export function readEventBrief(label: string, brief?: string | null, eventDate?:
     place,
     month,
     climate,
+    occasion,
   }
 }
 

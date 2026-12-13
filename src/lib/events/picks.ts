@@ -25,6 +25,7 @@ import { getStyledWays } from '@/lib/styled-ways'
 import type { StyledWayLook } from '@/lib/styled-ways-core'
 import type { ItemWithBrand } from '@/lib/admin-queries'
 import { readEventBrief, describeBrief, sayPlace, MONTH_NAMES, type EventBrief } from './brief'
+import { neverReason, fitsSection, sectionScore } from '@/lib/occasion-recipes'
 
 export const EVENT_PICKS_MIGRATION_HINT = 'Run migration 0099_event_picks.sql first (npm run migrate)'
 const missing = (m: string) => /event_pick|schema cache|does not exist|column .*brief/i.test(m)
@@ -100,7 +101,7 @@ export async function upcomingEvents(admin: any, memberId: string): Promise<Know
 }
 
 /** The brief for an event: the event's own, else the brief of a task set for it. */
-async function briefFor(admin: any, event: KnownEventRow): Promise<string | null> {
+export async function briefFor(admin: any, event: KnownEventRow): Promise<string | null> {
   if (event.brief?.trim()) return event.brief.trim()
   const { data } = await admin.from('member_styling_task').select('brief')
     .eq('known_event_id', event.event_id).eq('member_id', event.member_id).order('created_at', { ascending: false }).limit(1).maybeSingle()
@@ -155,6 +156,9 @@ export function rankHeroes(
     if (priceOf(i) == null) continue
     const fam = familyKey(i)
     if (seenFamily.has(fam)) continue
+    // Nothing plainly wrong for the occasion: no cream at a wedding, no suit at the office party.
+    const occ = brief.occasion
+    if (occ && neverReason(i, occ.never)) continue
 
     const reasons: string[] = []
     const affinity = i.brand_id ? (taste.affinity.get(i.brand_id) ?? 0) : 0
@@ -190,6 +194,14 @@ export function rankHeroes(
       if (hot && light) { score += brief.climate === 'hot' ? 0.5 : 0.3; reasons.push('made for the heat') }
       if (hot && warm) score -= brief.climate === 'hot' ? 0.8 : 0.4
     }
+    if (occ) {
+      // The recipe's own roles: a piece that fits one (the right cloth for it)
+      // leads, the more right for it the further.
+      const roles = occ.sections.filter((x) => x.types.includes(i.item_type))
+      const best = Math.max(-1, ...roles.map((x) => (fitsSection(i, x) ? 0.4 + sectionScore(i, x, occ.modifiers) : -1)))
+      if (best > 0) { score += best; reasons.push(`role:${roles.find((x) => fitsSection(i, x))?.key ?? ''}`) }
+      else score -= 0.5
+    }
     score += 0.3 * memberItemScore(taste, it)
     seenFamily.add(fam)
     out.push({ item: it, score, reasons })
@@ -220,7 +232,10 @@ function whyPick(c: HeroCandidate, brief: EventBrief, label: string): string {
   const where = brief.place
     ? `${sayPlace(brief.place)}${brief.month ? ` in ${MONTH_NAMES[brief.month - 1]}` : ''}${brief.climate === 'cold' || brief.climate === 'cool' ? ', with the cold in mind' : brief.climate === 'hot' || brief.climate === 'warm' ? ', with the heat in mind' : ''}`
     : label.trim()
-  return `${lead} — ${article} ${what}${fit}, for ${where}.`
+  // The occasion's own line on why this role: "let it do the talking…"
+  const roleKey = c.reasons.find((r) => r.startsWith('role:'))?.slice(5)
+  const role = roleKey ? brief.occasion?.sections.find((x) => x.key === roleKey) : null
+  return `${lead} — ${article} ${what}${fit}, for ${where}.` + (role ? ` ${role.line}` : '')
 }
 
 // ── Composing picks ──────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@ import {
   EVENTS_MIGRATION_HINT, createStylingTask, listKnownEvents, listStylingTasks, removeStylingTask, setStylingTaskStatus,
   type KnownEventView, type StylingTaskView, type TaskSource, type TaskStatus,
 } from '@/lib/events/store'
-import { dismissPick, eventsWithPicks, setKnownEventBrief, type EventWithPicks } from '@/lib/events/picks'
+import { briefFor, dismissPick, eventsWithPicks, setKnownEventBrief, type EventWithPicks, type KnownEventRow } from '@/lib/events/picks'
 import { findForEvent } from '@/lib/events/finder'
 
 export interface EventsAreaView {
@@ -41,11 +41,34 @@ export async function loadMyEvents(asMemberId?: string): Promise<EventsAreaView>
   }
 }
 
-/** What she is looking for, on one of her events, in her words. */
-export async function setMyEventBrief(eventId: string, brief: string, asMemberId?: string): Promise<{ error?: string }> {
+/** What she is looking for, on one of her events, in her words. MYRA looks at once. */
+export async function setMyEventBrief(eventId: string, brief: string, asMemberId?: string): Promise<{ found?: number; error?: string }> {
   const me = await resolveClientMember(asMemberId)
   if (!me) return { error: 'Not signed in' }
-  return setKnownEventBrief(createAdminClient() as any, me.memberId, eventId, brief)
+  const saved = await setKnownEventBrief(createAdminClient() as any, me.memberId, eventId, brief)
+  if (saved.error || !brief.trim()) return saved
+  const more = await keepLookingForMyEvent(eventId, asMemberId)
+  return { found: more.found ?? 0 }
+}
+
+/**
+ * KEEP LOOKING: more options for one of her events. Every ask leaves out what
+ * she has already been shown or turned down, so the answers are always new;
+ * `found: 0` means her shops have nothing more for it today.
+ */
+export async function keepLookingForMyEvent(eventId: string, asMemberId?: string): Promise<{ found?: number; error?: string }> {
+  const me = await resolveClientMember(asMemberId)
+  if (!me) return { error: 'Not signed in' }
+  const admin = createAdminClient() as any
+  // Her own event, read on the server: the id only selects a row of hers.
+  const { data: e } = await admin.from('pilot_known_event').select('event_id, member_id, label, event_date, brief, done')
+    .eq('event_id', eventId).eq('member_id', me.memberId).maybeSingle()
+  if (!e) return { error: 'That event is no longer here' }
+  const brief = (await briefFor(admin, e as KnownEventRow)) ?? ''
+  const r = await findForEvent(admin, me.memberId, { event_id: e.event_id, label: e.label ?? '', event_date: e.event_date }, brief)
+    .catch((err) => { console.error('[events] keep looking', err); return null })
+  if (!r || r.error) return { error: 'MYRA could not look just now. Try again in a moment.' }
+  return { found: r.added.length }
 }
 
 /** Not this one: the option goes and is not picked again for that event. */
