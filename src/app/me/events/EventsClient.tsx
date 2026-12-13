@@ -157,7 +157,8 @@ function PicksRow({ picks, onOpen, onDismiss, busy }: {
           <div className="min-w-0 flex-1 flex flex-col gap-1">
             {p.brand && <p className={`${SMALL} text-[#5B5F66]`}>{p.brand}</p>}
             <p className={`${T} text-[#3A3D42] leading-tight`}>{p.product_name}{p.price_gbp != null ? <span className="text-[#5B5F66]"> · £{Math.round(p.price_gbp)}</span> : null}</p>
-            <p className={`${SMALL} text-[#5B5F66] leading-snug`}>{p.why}</p>
+            {/* Older picks repeated her words on every card ("Answers “Cocktail dress”"): not said twice. */}
+            {p.why && !/^(Answers|The closest to) “/.test(p.why) && <p className={`${SMALL} text-[#5B5F66] leading-snug`}>{p.why}</p>}
             <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
               <button type="button" onClick={() => onOpen(p)} className="app-chip-on">
                 {p.ways.length ? `${p.ways.length} ${p.ways.length === 1 ? 'outfit' : 'outfits'}` : 'See outfits'}
@@ -441,7 +442,7 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
             const place = u.kind === 'calendar' && !flight ? shortPlace(u.e.location) : ''
             const asked = u.task ? `“${u.task.brief}”` : u.kind === 'known' && u.e.brief ? `“${u.e.brief}”` : ''
             const status = pics.length
-              ? [`${pics.length} ${pics.length === 1 ? 'piece' : 'pieces'} found`, asked].filter(Boolean).join(' · ')
+              ? `${pics.length} ${pics.length === 1 ? 'piece' : 'pieces'} found`
               : u.task
                 ? (u.task.status === 'styled' ? 'Styled · ' : 'MYRA is looking · ') + asked
                 : flight
@@ -476,7 +477,6 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
                     {u.kind === 'calendar' && (
                       <>
                         <div className={`${SMALL} flex flex-wrap items-center gap-x-3 gap-y-1 text-[#5B5F66]`}>
-                          <span>{u.day.full}</span>
                           {u.e.occasion === 'dinner_drinks' && <span className="inline-flex items-center gap-1"><MealIcon />Dinner or drinks</span>}
                           {!u.e.all_day && <span className="inline-flex items-center gap-1"><ClockIcon />{u.day.date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>}
                           {u.e.location && <span className="inline-flex items-center gap-1"><PinIcon />{shortPlace(u.e.location)}</span>}
@@ -515,7 +515,6 @@ export default function EventsClient({ testMemberId }: { testMemberId?: string }
                     )}
                     {u.kind === 'known' && (
                       <>
-                        <p className={`${SMALL} text-[#5B5F66]`}>{u.day.full}</p>
                         <BriefLine eventId={u.id} brief={u.e.brief ?? u.task?.brief ?? null} reading={u.ep?.reading} onSave={saveBrief} busy={working(`brief:${u.id}`)} />
                         {u.ep?.picks.length
                           ? <PicksRow picks={u.ep.picks} onOpen={setWays} onDismiss={dismissPick} busy={working} />

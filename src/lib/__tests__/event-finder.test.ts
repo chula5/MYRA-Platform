@@ -28,3 +28,12 @@ describe('event finder: her words read with the event', () => {
     expect(occasionFor('Florence', '', '2027-02-20')).toBeNull()
   })
 })
+
+describe('the party shine role', () => {
+  it('keeps a knit dress out, even one named Crystal', async () => {
+    const { fitsSection } = await import('@/lib/occasion-recipes')
+    const shine = occasionFor('Friend’s Birthday Party', 'Cocktail dress', '2027-01-15')!.sections[0]
+    expect(fitsSection({ item_type: 'mini_dress', product_name: 'Robe à torsades et col camionneur en laine - CRYSTAL' }, shine)).toBe(false)
+    expect(fitsSection({ item_type: 'mini_dress', product_name: 'Robe courte à sequins - CAME' }, shine)).toBe(true)
+  })
+})
