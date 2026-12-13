@@ -63,6 +63,16 @@ async function openMemberFor(user: { id: string; user_metadata?: Record<string, 
     const { recordLandingEvent } = await import('@/app/actions/landing-analytics')
     await recordLandingEvent('account_signup')
   } catch { /* analytics never blocks the door */ }
+  // Her welcome email (the invitation's words, App Store first), once: this
+  // line is only reached the one time her member record is made. A failed
+  // send never shuts the door.
+  try {
+    const { sendWalkedInWelcomeEmail } = await import('@/lib/studio/invitation-email')
+    const sent = await sendWalkedInWelcomeEmail(email)
+    if (!sent.sent) console.error('[sign-in] welcome email not sent:', sent.error)
+  } catch (err) {
+    console.error('[sign-in] welcome email failed', err)
+  }
   return true
 }
 

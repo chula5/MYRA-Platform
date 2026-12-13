@@ -8,6 +8,7 @@
 // her email and photos keep being worked through in the background — by the
 // end, more of her wardrobe is there.
 
+import { GMAIL_CONNECT_OPEN } from '@/lib/email/gmail-open'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useScrollTo } from '@/lib/smooth-scroll'
@@ -66,7 +67,8 @@ const LOOKS = '/me/looks'
 // on 2026-10-20: Browse and Events say it once, not twice; STYLED FOR YOU
 // went (nothing to show until she has tapped a piece); YOU and Sharing open
 // their own pages; the end leaves her on Looks, at the search.
-const STEPS: Step[] = [
+// Gmail connect is hidden for now (lib/email/gmail-open): the two email stops are left out of the walk round.
+const STEPS: Step[] = ([
   { path: '/me', target: '[data-tour="rooms"]', title: 'Your rooms', body: 'Everything lives in these rooms. A one minute look around.' },
   { path: '/me', room: 'for_you', target: '[data-tour="room-for_you"]', title: 'For you', body: 'What MYRA did while you shopped: more of the same, more from your brands, and your saved pieces styled.' },
   { path: '/me/browse', room: 'browse', target: '[data-tour="browse-search"]', fallback: '[data-tour="room-browse"]', title: 'Browse', body: 'Search for anything in your own words. Try “a wedding in June”, typed or spoken, then style what you find with your wardrobe or with something new.' },
@@ -111,7 +113,7 @@ const STEPS: Step[] = [
     cta: { label: 'Take me to it', href: '/me/profile#assistant' },
   },
   { path: LOOKS, room: 'all_looks', target: '[data-tour="looks-search"]', title: 'Start here', body: 'Search for an occasion, like “dinner on Friday” or “a wedding in June”, or ask MYRA for something new. Your first looks arrive here.' },
-]
+] as Step[]).filter((s) => GMAIL_CONNECT_OPEN || s.tab !== 'email')
 
 /** The marks of the apps a step sends her to. */
 const LOGO_SRC: Record<Logo, string> = { safari: '/logos/safari.svg', chrome: '/logos/chrome.svg', claude: '/logos/claude.svg', chatgpt: '/logos/chatgpt.svg' }

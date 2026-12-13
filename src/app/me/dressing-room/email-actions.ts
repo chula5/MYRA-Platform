@@ -27,9 +27,11 @@ export interface EmailPanelView {
   error?: string
 }
 
+import { GMAIL_CONNECT_OPEN } from '@/lib/email/gmail-open'
+
 export async function loadEmailPanel(asMemberId?: string): Promise<EmailPanelView> {
   const me = await resolveClientMember(asMemberId)
-  const base = { gmailReady: gmailConfigured(), secretsReady: emailSecretsConfigured() }
+  const base = { gmailReady: GMAIL_CONNECT_OPEN && gmailConfigured(), secretsReady: emailSecretsConfigured() }
   if (!me) return { memberId: null, test: false, connections: [], finds: [], returned: [], ...base }
   try {
     const [connections, finds, returned] = await Promise.all([listConnections(me.memberId), listFinds(me.memberId), listReturnedInWardrobe(me.memberId)])
