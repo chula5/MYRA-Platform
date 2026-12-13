@@ -138,6 +138,10 @@ export async function renderModelShot(itemId: string, adminIn?: any): Promise<Mo
       ? await runHiggsfieldCloudGeneration(prompt, refs, publicId)
       : await (await import('@/app/admin/projects/higgsfield-actions')).runHiggsfieldGeneration(prompt, refs, publicId)
     if (!gen.imageUrl) return fail(gen.error ?? 'Higgsfield made no picture')
+    // The piece must be the piece (lib: render-fidelity), as on every other shoot.
+    const { checkRenderFidelity, fidelityHolds } = await import('@/app/admin/ai/render-fidelity')
+    const check = await checkRenderFidelity(gen.imageUrl, [{ label: [item.brand?.name, item.product_name].filter(Boolean).join(' — ') || 'the piece', image_url: ref }])
+    if (!fidelityHolds(check)) return fail(check.error ? `Piece could not be checked: ${check.error}` : `Piece not shown correctly (${Math.round(check.score * 100)}%)`)
 
     const { data: done } = await admin.from('mirror_model_shot').update({
       status: 'done', image_url: gen.imageUrl, error: null, rendered_at: new Date().toISOString(),

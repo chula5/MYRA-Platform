@@ -409,6 +409,8 @@ export async function generateHiggsfieldShootForOutfit(
         .map((i) => ({ label: [i.brand_name, i.product_name].filter(Boolean).join(' — ') || String(i.item_type), image_url: i.image_url }))
       const first = await checkRenderFidelity(res.imageUrl, fidelityItems)
       await logRenderCheck({ outfitId, imageUrl: res.imageUrl, attempt: 1, result: first })
+      // A check that never ran is not a pass, and not worth paying for a second picture.
+      if (first.error) return { error: `The pieces could not be checked (${first.error}), so the picture was not used` }
       if (!first.passed) {
         const retryPrompt = first.correctiveNotes
           ? `${prompt}\n\nMANDATORY CORRECTIONS — the previous render misrepresented the clothes: ${first.correctiveNotes}`
@@ -428,7 +430,8 @@ export async function generateHiggsfieldShootForOutfit(
         }
       }
     } catch (err) {
-      console.error('[generateHiggsfieldShootForOutfit] fidelity check errored — continuing unchecked', err)
+      console.error('[generateHiggsfieldShootForOutfit] fidelity check errored', err)
+      return { error: 'The pieces could not be checked, so the picture was not used' }
     }
   }
 
