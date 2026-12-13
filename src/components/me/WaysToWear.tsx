@@ -349,7 +349,7 @@ export default function WaysToWear({
 
 
         <div className="mt-5 space-y-2.5">
-          <TryOnAvatarButton itemId={itemId} wide label="Try it on" />
+          <TryOnAvatarButton itemId={itemId} wide label="Try it on" name={p.product_name ?? null} />
           <div className="flex flex-nowrap justify-center gap-1.5 sm:gap-2">
             <button type="button" onClick={() => styleWith('blend')} disabled={busy && wayMode === 'wardrobe'} aria-pressed={wayMode !== 'wardrobe' && status !== 'idle'} className={pill(wayMode !== 'wardrobe' && status !== 'idle')}>
               Style it

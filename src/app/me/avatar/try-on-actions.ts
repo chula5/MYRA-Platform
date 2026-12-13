@@ -6,7 +6,7 @@
 // reports what MYRA already has.
 
 import { resolveClientMember } from '@/lib/client-member'
-import { tryOnPiece, type TryOn } from '@/lib/avatar/try-on'
+import { tryOnPieceQuick, type TryOn } from '@/lib/avatar/try-on'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -15,7 +15,7 @@ export async function tryOnMyPiece(itemId: string, start = false): Promise<TryOn
   if (!m) return { state: 'failed', message: 'Sign in to try this on' }
   if (typeof itemId !== 'string' || !UUID.test(itemId)) return { state: 'failed', message: 'MYRA cannot find that piece' }
   try {
-    return await tryOnPiece(m.memberId, itemId, { start: start === true })
+    return await tryOnPieceQuick(m.memberId, itemId, { start: start === true })
   } catch (e) {
     console.error('[avatar] try on', e)
     return { state: 'failed', message: 'That did not work — try again' }

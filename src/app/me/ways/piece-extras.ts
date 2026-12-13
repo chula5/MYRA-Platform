@@ -17,6 +17,8 @@ import { loadMemberSizeProfile, loadSizeRowsFor } from '@/lib/size-availability'
 import { sizeCategoryFor } from '@/lib/size-canonical'
 import { slotForItemType } from '@/lib/composer'
 import type { ItemWithBrand } from '@/lib/admin-queries'
+import { rankSimilar, coloursNear, colourOf, nameWordsOf, PRICE_WINDOW } from '@/lib/similar-pieces'
+import { loadTasteGraph, blockedForHer } from '@/lib/taste-graph'
 import type { WaysPiece } from './actions'
 
 export interface PieceExtras {
@@ -36,8 +38,9 @@ export interface PieceExtras {
 }
 
 const EMPTY: PieceExtras = { brand_logo: null, brand_site: null, details: null, sizes: [], her_size: null, matches_owned: 0, owned_matches: [], similar: [] }
-const SIMILAR = 10
-const POOL = 700
+const SIMILAR = 12
+/** What likeness is read from: the card, the tags and the scored dimensions. */
+const SIMILAR_COLS = 'item_id, product_name, item_type, image_url, retailer_url, price_gbp, colour_family, colour_hex, material_category, material_primary, material_weight, material_formality, pattern, sheen, surface, fit, length, rise, structure, shoulder, waist_definition, leg_opening, neckline, sleeve, ownership, stock_status, brand_id, brand(name)'
 /** How close one of her own pieces must sit to count as going with it. */
 const OWNED_CLOSE = 0.82
 
@@ -46,6 +49,43 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, 
 function siteOf(url: string | null | undefined): string | null {
   if (!url) return null
   try { const u = new URL(url); return `${u.protocol}//${u.host}/` } catch { return null }
+}
+
+/**
+ * SIMILAR PIECES. Candidates are pulled the way they will be judged — the same
+ * kind of piece at about the same money, by its colour, by the words in its
+ * name (fur, kilt, pleated) — rather than whichever 700 the database hands
+ * over first, then ranked on everything MYRA knows (lib/similar-pieces).
+ */
+async function similarTo(admin: any, it: any, memberId: string, itemId: string): Promise<WaysPiece[]> {
+  try {
+    if (!it.item_type) return []
+    const price = Number(it.price_gbp) > 0 ? Number(it.price_gbp) : null
+    const base = (windowed = true) => {
+      let q = admin.from('item').select(SIMILAR_COLS)
+        .eq('item_type', it.item_type).in('status', ['ready', 'live']).not('image_url', 'is', null)
+        .neq('item_id', itemId).neq('stock_status', 'out_of_stock').neq('ownership', 'owned')
+      if (windowed && price) q = q.gte('price_gbp', Math.floor(price * PRICE_WINDOW.below)).lte('price_gbp', Math.ceil(price * PRICE_WINDOW.above))
+      return q
+    }
+    const colours = coloursNear(colourOf(it))
+    const words = nameWordsOf(it)
+    const [graph, ...pools] = await Promise.all([
+      loadTasteGraph(admin, memberId).catch(() => null),
+      base().limit(400),
+      colours.length ? base().in('colour_family', colours).limit(300) : null,
+      words.length ? base().or(words.map((w) => `product_name.ilike.%${w}%`).join(',')).limit(300) : null,
+      // The same thing at other money, for when little sits at hers.
+      words.length ? base(false).or(words.map((w) => `product_name.ilike.%${w}%`).join(',')).limit(200) : base(false).limit(200),
+    ])
+    const rows = pools.flatMap((r: any) => (r?.data ?? []) as any[])
+      .filter((r) => r.ownership !== 'owned' && !(graph && blockedForHer(graph, r)))
+    return rankSimilar(it, rows, { count: SIMILAR, herBrands: graph?.weights })
+      .map(({ it: r }): WaysPiece => ({
+        item_id: r.item_id, product_name: r.product_name ?? 'Piece', brand: r.brand?.name ?? null,
+        image_url: r.image_url ?? null, url: r.retailer_url ?? null, price_gbp: r.price_gbp ?? null,
+      }))
+  } catch (e) { console.error('[piece extras] similar', e); return [] }
 }
 
 export async function pieceExtrasFor(itemId: string, asMemberId?: string): Promise<PieceExtras> {
@@ -75,25 +115,8 @@ export async function pieceExtrasFor(itemId: string, asMemberId?: string): Promi
         return { sizes: ordered.map((r) => ({ label: r.size_label, in_stock: !!r.in_stock })), her_size: hers }
       } catch { return { sizes: [], her_size: null } }
     })(),
-    // Pieces of the same kind closest to it.
-    (async () => {
-      try {
-        if (!it.item_type) return []
-        const { data } = await admin.from('item').select('*, brand(name)')
-          .eq('item_type', it.item_type).in('status', ['ready', 'live']).not('image_url', 'is', null)
-          .neq('item_id', itemId).neq('stock_status', 'out_of_stock').limit(POOL)
-        return ((data ?? []) as any[])
-          .filter((r) => r.ownership !== 'owned')
-          .map((r) => ({ r, c: cosine(itemPseudoVector(r as ItemWithBrand), vector) }))
-          .filter((x) => Number.isFinite(x.c))
-          .sort((a, b) => b.c - a.c)
-          .slice(0, SIMILAR)
-          .map(({ r }): WaysPiece => ({
-            item_id: r.item_id, product_name: r.product_name ?? 'Piece', brand: r.brand?.name ?? null,
-            image_url: r.image_url ?? null, url: r.retailer_url ?? null, price_gbp: r.price_gbp ?? null,
-          }))
-      } catch { return [] }
-    })(),
+    // Pieces of the same kind that are really like it (lib/similar-pieces).
+    similarTo(admin, it, me.memberId, itemId),
     // Her own pieces of other kinds that sit in its world.
     (async () => {
       try {

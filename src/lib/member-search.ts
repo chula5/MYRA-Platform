@@ -471,6 +471,12 @@ export function nameFilters(p: ParsedQuery): string[] {
 export interface SearchOptions {
   /** Only pieces that came into MYRA after this moment (ISO), held to the note bar. */
   since?: string
+  /**
+   * How many answers to hand back. Browse asks for the whole shelf (Chloe,
+   * 2026-12-13: Vanessa Bruno has 841 pieces and showed 24); saved searches
+   * and the events finder keep the short list they were built on.
+   */
+  most?: number
 }
 
 export function blankView(q: string, error?: string): BrowseView {
@@ -552,10 +558,13 @@ export async function searchForMember(
   const pools: Promise<any>[] = []
   // Which pools answer everything she asked: the budget count reads those alone.
   const strict: number[] = []
-  if (facets > 0) { strict.push(pools.length); pools.push(withFacets(base()).limit(STRICT_POOL)) }
+  // A wider ask reads a wider pool: a label she named is read whole (PostgREST hands back 1,000 rows at most).
+  const most = Math.max(1, Math.min(opts.most ?? MOST, 1000))
+  const strictCap = most > MOST ? (brandIds.length ? 1000 : 400) : STRICT_POOL
+  if (facets > 0) { strict.push(pools.length); pools.push(withFacets(base()).limit(strictCap)) }
   // The strict pool is any 160 answers; her named labels' answers are pulled on their own so they are there to lead.
   const named = Array.from(herBrands.entries()).filter(([, w]) => w > SEED.coreFamily).map(([id]) => id)
-  if (facets > 0 && named.length) { strict.push(pools.length); pools.push(withFacets(base().in('brand_id', named)).limit(STRICT_POOL)) }
+  if (facets > 0 && named.length) { strict.push(pools.length); pools.push(withFacets(base().in('brand_id', named)).limit(strictCap)) }
   if (nameWords.length) pools.push(base().or(nameWords.map((w) => `product_name.ilike.${orVal(w)}`).join(',')).limit(POOL))
   if (facets >= 2) {
     if (brandIds.length) pools.push(base().in('brand_id', brandIds).limit(POOL))
@@ -608,7 +617,8 @@ export async function searchForMember(
 
   // 3. Rank: exact answers, then what comes close.
   const ranked = rankPieces(candidates, asked, ctx)
-  if (parsed !== heard) ranked.exact = mixByType(ranked.exact)
+  // An occasion, or a label on its own, is a shelf of many kinds of piece: dealt out by kind, not forty blouses first.
+  if (parsed !== heard || (brandIds.length > 0 && facets === 1)) ranked.exact = mixByType(ranked.exact)
   let similar: Scored<any>[] = ranked.similar
   const similarKind: BrowseView['similarKind'] = similar.length ? 'close' : null
 
@@ -688,11 +698,13 @@ export async function searchForMember(
     similarN = similarN.filter((k) => fit.has(k.it.item_id))
   }
 
-  const close = closeGroups(similarN.slice(0, MOST), asked, brandName)
+  // What comes close stays a short row, however long the answers run.
+  const mostClose = Math.min(most, 96)
+  const close = closeGroups(similarN.slice(0, mostClose), asked, brandName)
   return {
     query: q,
-    pieces: exactN.slice(0, MOST).map((k) => pieceOf(k.it)),
-    similar: (close ? close.ordered : similarN.slice(0, MOST)).map((k) => pieceOf(k.it)),
+    pieces: exactN.slice(0, most).map((k) => pieceOf(k.it)),
+    similar: (close ? close.ordered : similarN.slice(0, mostClose)).map((k) => pieceOf(k.it)),
     similarKind: similarN.length ? similarKind ?? 'close' : null,
     similarGroups: close?.groups ?? [],
     brand: brandName,

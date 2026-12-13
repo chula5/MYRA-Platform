@@ -162,3 +162,24 @@ export async function tryOnLook(memberId: string, itemIds: string[], opts: { sta
   kickAvatarDrain()
   return { state: 'making' }
 }
+
+/**
+ * One piece on her avatar, the quick way (the app's "Try it on").
+ *
+ * tryOnPiece cuts the piece into a layer for the avatar room: a 2K photograph
+ * and then a mask, one to three minutes. She is only waiting to SEE it, so the
+ * app asks for the same single photograph a whole look gets (tryOnLook →
+ * shootLookDirect, about twenty seconds). A piece already photographed as a
+ * layer is shown from that photograph rather than paid for twice.
+ */
+export async function tryOnPieceQuick(memberId: string, itemId: string, opts: { start?: boolean } = {}): Promise<TryOn> {
+  const seen = await tryOnLook(memberId, [itemId], { start: false })
+  if (seen.state === 'ready' || seen.state === 'making' || seen.state === 'no_avatar' || seen.state === 'unwearable') return seen
+  const avatar = await readyAvatar(memberId)
+  if (!avatar) return NO_AVATAR
+  const { data: layers } = await admin().from('avatar_layer').select('shot_url, status')
+    .eq('avatar_id', avatar.avatar_id).eq('item_id', itemId).in('status', ['ready', 'masking']).not('shot_url', 'is', null).limit(1)
+  if (layers?.[0]?.shot_url) return { state: 'ready', image_url: layers[0].shot_url }
+  if (!opts.start) return seen
+  return tryOnLook(memberId, [itemId], { start: true })
+}

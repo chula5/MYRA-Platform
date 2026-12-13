@@ -40,7 +40,8 @@ export async function browseSearch(
 ): Promise<BrowseView> {
   const me = await resolveClientMember(asMemberId)
   if (!me) return blankView(query, 'Not signed in')
-  return searchForMember(createAdminClient() as any, me.memberId, query, filters)
+  // The whole shelf, not a first page of it: the page draws it a screen at a time.
+  return searchForMember(createAdminClient() as any, me.memberId, query, filters, { most: 1000 })
 }
 
 /**

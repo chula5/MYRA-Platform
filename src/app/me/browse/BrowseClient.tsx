@@ -46,6 +46,8 @@ const EMPTY_SIZES: BrowseSizes = { clothing: [], shoes: [], mineClothing: [], mi
 const titleCase = (s: string) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
 /** A card in view this long is one she is looking at, not scrolling past. */
+/** Cards drawn at first, and added each time she nears the end. */
+const PAGE = 24
 const DWELL_MS = 1_500
 /** Noticed cards travel to the server together, once the scroll settles. */
 const FLUSH_MS = 800
@@ -85,6 +87,9 @@ export default function BrowseClient() {
   const [similarGroups, setSimilarGroups] = useState<Array<{ title: string; ids: string[] }>>([])
   const [brandName, setBrandName] = useState<string | null>(null)
   const [showSimilar, setShowSimilar] = useState(false)
+  // The answers are drawn a screen at a time and grow as she scrolls: a label's whole shelf can be hundreds.
+  const [shown, setShown] = useState(PAGE)
+  const moreRef = useRef<HTMLDivElement | null>(null)
   const [read, setRead] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
 
@@ -302,7 +307,7 @@ export default function BrowseClient() {
     const q = query.trim()
     if (!q) return
     setAsked(q); setDraft(q)
-    setBusy(true); setPieces(null); setError(null)
+    setBusy(true); setPieces(null); setError(null); setShown(PAGE)
     setPicked(null); setStyling(null); setNote(null); setLanded(0)
     forgetCards()
     const r = newIn.current ? await browseNewIn(newIn.current, filters) : await browseSearch(q, filters)
@@ -452,6 +457,16 @@ export default function BrowseClient() {
     const r = await answerFind(openSearchId, p.item_id, verdict).catch(() => ({ error: 'Could not answer' }))
     if (r.error) setNote(r.error)
   }
+
+  // More of the answers as she nears the end of what is drawn.
+  const total = pieces?.length ?? 0
+  useEffect(() => {
+    const el = moreRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setShown((n) => n + PAGE) }, { rootMargin: '900px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [total, shown])
 
   const grid = (list: BrowsePiece[], finds = false) => (
     <div className="grid grid-flow-row-dense grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-4">
@@ -692,7 +707,9 @@ export default function BrowseClient() {
               {grid(fresh, true)}
             </div>
           )}
-          {pieces.length > 0 && grid(fresh.length ? pieces.filter((p) => !fresh.some((f) => f.item_id === p.item_id)) : pieces)}
+          {pieces.length > PAGE && <p className="text-[15px] text-[#5B5F66] mb-4">{pieces.length} pieces</p>}
+          {pieces.length > 0 && grid((fresh.length ? pieces.filter((p) => !fresh.some((f) => f.item_id === p.item_id)) : pieces).slice(0, shown))}
+          {pieces.length > shown && <div ref={moreRef} aria-hidden className="h-24" />}
 
           {/* What answers most of her words, never in front of the real answers. */}
           {similar.length > 0 && pieces.length > 0 && !showSimilar && (
