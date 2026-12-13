@@ -2,8 +2,8 @@
 
 // ONE OF HER LOOKS, OPEN (redesign 2026-11-29, quietened 2026-12-02). The
 // outfit fills the screen; four white words down the right (Find similar,
-// Explore styles, Style it again, Style an item), and at the foot the
-// occasion, what it costs to complete, her answer (Not for me / I'd wear it),
+// Explore styles, Style it again, Style an item), and at the foot
+// her answer (Not for me / I'd wear it),
 // the pieces numbered beneath and on the picture, and Try it on.
 //
 // Drawn only by OutfitDetailClient when a host page hands it `host.look`
@@ -122,13 +122,6 @@ export default function LookHero({
   const youImage = view === "you" && you?.state === "ready" ? (you.image_url ?? null) : null
 
   const shown = pieces.filter((p) => p.image_url)
-  const owned = pieces.filter((p) => p.owned).length
-  const toComplete = Math.round(pieces.reduce((n, p) => n + (p.owned ? 0 : (p.price_gbp ?? 0)), 0))
-  const line = [
-    `${pieces.length} piece${pieces.length === 1 ? '' : 's'}`,
-    owned ? `${owned} yours` : null,
-    toComplete > 0 ? `£${toComplete.toLocaleString("en-GB")} to complete` : null,
-  ].filter(Boolean).join(' · ')
 
   // Try it on: the piece that makes the outfit — a dress, else the top, else the first she does not own.
   const order = ['dress', 'top', 'outerwear', 'bottom']
@@ -341,9 +334,9 @@ export default function LookHero({
             {more.note && <span className="text-[14px] text-[#3A3D42]">{more.note}</span>}
           </div>
         )}
-        <h2 className="text-[clamp(28px,7.6vw,40px)] leading-[1.04] tracking-[-0.03em] font-bold text-[#0B0C0E]">{title}</h2>
-        <p className="mt-1 text-[15px] text-[#3A3D42]">{line}</p>
-        <div className="mt-3 flex items-end gap-3">
+        {/* No title or pieces / price line on the picture (Chloe, 2026-12-13): the name is kept for screen readers only. */}
+        <h2 className="sr-only">{title}</h2>
+        <div className="flex items-end gap-3">
           <div className="app-row flex-1 min-w-0 !gap-2 pb-0.5" data-lenis-prevent data-look-row>
             {shown.map((p, i) => (
               <StripTile key={`${p.item_id ?? p.product_name}-${i}`} onClick={() => onOpenPiece(p)}
