@@ -32,7 +32,7 @@ export default async function SignInPage({
 
   return (
     <>
-      {/* Inside the iPhone app this page is the front door: logo, SIGN IN, APPLY — never the website. */}
+      {/* Inside the iPhone app this page is the front door: logo, SIGN IN, CREATE ACCOUNT — never the website. */}
       <AppDoor state="out" error={error} />
       {/* The website's page — white ground and form — is invisible in the app
           from the first paint (WebOnly), so the wait is the door's pearl. */}

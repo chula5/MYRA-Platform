@@ -24,6 +24,7 @@ import FoundPieces from './FoundPieces'
 import SavedSearches from './SavedSearches'
 import StyledOutfits from './StyledOutfits'
 import { loadEmailPanel } from './email-actions'
+import { GMAIL_CONNECT_OPEN } from '@/lib/email/gmail-open'
 import { useScrollTo } from '@/lib/smooth-scroll'
 import { MailIcon, InstagramIcon, ImageIcon, PersonIcon } from '@/components/me/AppIcons'
 
@@ -103,6 +104,9 @@ export default function DressingRoomClient({
     loadEmailPanel(testMemberId).then((v) => { if (live) setInboxes(v.connections.filter((c) => c.status !== 'disconnected').length) }).catch(() => { if (live) setInboxes(0) })
     return () => { live = false }
   }, [testMemberId])
+  // Gmail connect is hidden for now (lib/email/gmail-open): the mail circle and
+  // the Email finds shelf show only to a member who already has an inbox connected.
+  const showEmail = GMAIL_CONNECT_OPEN || !!inboxes
   const emailSync = () => {
     setTab('email')
     setTimeout(() => { const el = document.getElementById('email-finds'); if (el) scrollTo(el, { offset: -24 }) }, 60)
@@ -363,7 +367,7 @@ export default function DressingRoomClient({
     { id: 'wardrobe', label: `Wardrobe · ${n}` },
     { id: 'styled', label: 'Styled' },
     { id: 'saved', label: savedCount != null ? `Saved · ${savedCount}` : 'Saved' },
-    { id: 'email', label: 'Email finds' },
+    ...(showEmail ? [{ id: 'email' as const, label: 'Email finds' }] : []),
     { id: 'searches', label: 'Searches' },
   ]
 
@@ -383,9 +387,11 @@ export default function DressingRoomClient({
           </div>
           {/* The ways to fill the room: the apps' marks in circles, one line saying where it stands. */}
           <div className="flex items-center gap-2.5">
-            <button type="button" onClick={emailSync} data-tour="email-sync" className="app-circle !w-11 !h-11" aria-label={inboxes ? 'Sync email' : 'Connect email'} title={inboxes ? 'Read your inbox again for new orders' : 'Connect your email and MYRA finds what you have bought'}>
-              <MailIcon />
-            </button>
+            {showEmail && (
+              <button type="button" onClick={emailSync} data-tour="email-sync" className="app-circle !w-11 !h-11" aria-label={inboxes ? 'Sync email' : 'Connect email'} title={inboxes ? 'Read your inbox again for new orders' : 'Connect your email and MYRA finds what you have bought'}>
+                <MailIcon />
+              </button>
+            )}
             {!testMemberId && (
               <>
                 <Link href="/me/inspiration#archival-looks" className="app-circle !w-11 !h-11" aria-label="Instagram" title="Add your own outfits from Instagram"><InstagramIcon /></Link>
@@ -475,7 +481,7 @@ export default function DressingRoomClient({
         </div>
 
         {/* Fill the dressing room from her order emails. */}
-        <div className={tab === 'email' ? '' : 'hidden'}>
+        <div className={tab === 'email' && showEmail ? '' : 'hidden'}>
           <EmailFinds testMemberId={testMemberId} />
         </div>
 

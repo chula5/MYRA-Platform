@@ -27,6 +27,7 @@ import { useRouter } from 'next/navigation'
 import WorldTiles from '@/components/me/WorldTiles'
 import { PRICE_BUCKETS } from '@/lib/pilot-stylist'
 import { loadEmailPanel, scanNow, type EmailPanelView } from '../dressing-room/email-actions'
+import { GMAIL_CONNECT_OPEN } from '@/lib/email/gmail-open'
 import { loadMyAvatar, startMyAvatar } from '../avatar/actions'
 import { CONSENT_TEXT } from '../avatar/consent'
 import { shrinkAll, shrinkPhoto, UPLOAD_LIMIT_BYTES } from '../avatar/AvatarClient'
@@ -130,12 +131,15 @@ export default function WelcomeFlow({ firstName, previewMemberId }: { firstName:
 
   const gmailOn = (email?.connections ?? []).some((c) => c.status !== 'disconnected')
   const canEnter = brands > 0
-  const done = [canEnter && styleDone, budgetSaved, avatar !== 'none', photos > 0, gmailOn]
+  // Gmail connect is hidden for now (lib/email/gmail-open): the orders card
+  // shows only when it is open, or she has already connected an inbox.
+  const showOrders = GMAIL_CONNECT_OPEN || gmailOn
+  const done = [canEnter && styleDone, budgetSaved, avatar !== 'none', photos > 0, gmailOn].slice(0, showOrders ? 5 : 4)
   const doneCount = done.filter(Boolean).length
 
   /** Card i is finished: open the next one still to do, or close them all. */
   function next(i: number) {
-    const todo = [0, 1, 2, 3, 4].filter((k) => k !== i && !done[k])
+    const todo = done.map((_, k) => k).filter((k) => k !== i && !done[k])
     const to = todo.find((k) => k > i) ?? todo[0] ?? null
     setOpen(to)
     // The card that opens comes to the top of the list, so she is never left looking at a closed one.
@@ -216,7 +220,7 @@ export default function WelcomeFlow({ firstName, previewMemberId }: { firstName:
     { title: 'Your avatar', todo: 'Three photos of you', did: avatar === 'ready' ? 'Avatar ready' : avatar === 'choose' ? 'Ready for you to look at' : 'MYRA is making your avatar' },
     { title: 'Your wardrobe', todo: '10 photos of you in outfits, or of your pieces', did: `${photos} ${photos === 1 ? 'photo' : 'photos'} in, pieces arriving` },
     { title: 'Your orders', todo: 'Connect Gmail for orders and sizes', did: 'Gmail connected' },
-  ]
+  ].slice(0, showOrders ? 5 : 4)
 
   return (
     <div className="myra-app fixed inset-0 z-[70] flex justify-center" style={{ background: 'linear-gradient(180deg, #F1F2F4 0%, #E4E5E8 45%, #D3D5D9 100%)' }}>
@@ -225,7 +229,7 @@ export default function WelcomeFlow({ firstName, previewMemberId }: { firstName:
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/myra-logo-black.png" alt="MYRA" className="h-[34px] w-auto self-start" />
         <h1 className="app-h1 !text-[36px] mt-1">Make MYRA yours</h1>
-        <p className="text-[16px] leading-[1.4] text-[#5B5F66]">Five quick things, about two minutes. {doneCount} of 5 done.</p>
+        <p className="text-[16px] leading-[1.4] text-[#5B5F66]">{showOrders ? 'Five' : 'Four'} quick things, about two minutes. {doneCount} of {done.length} done.</p>
         {msg && <p role="status" className="text-[15px] text-[#0B0C0E] bg-white/80 rounded-[16px] px-4 py-3">{msg}</p>}
 
         <div ref={listRef} data-lenis-prevent className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 rounded-[26px] [scrollbar-width:none]">

@@ -4,7 +4,7 @@ import { MEMBER_HOME } from '@/lib/member-home'
 // THE APP'S FRONT DOOR.
 //
 // Inside the iPhone app the website is never shown: a person who opens the
-// app sees the MYRA logo on silver and two doors — SIGN IN and APPLY. Either
+// app sees the MYRA logo on silver and two doors — SIGN IN and CREATE ACCOUNT. Either
 // opens at once: the sign-in form, or the application (brands, price range,
 // whose style inspires her). The server cannot tell the app's web view from
 // Safari, so the page says so itself (inNativeApp) and draws the door over
@@ -62,7 +62,6 @@ export default function AppDoor({
 
   if (!app || state === 'member') return null
 
-  const openApply = () => window.dispatchEvent(new Event('myra:open-apply'))
   const whatIsMyra = () => { window.location.href = `x-safari-${SITE}` }
 
   return (
@@ -105,8 +104,10 @@ export default function AppDoor({
             <button type="button" onClick={() => setPanel('signin')} className="myra-silver-button text-[19px] tracking-[0.16em]">
               SIGN IN
             </button>
-            <button type="button" onClick={openApply} className="myra-silver-button text-[19px] tracking-[0.16em]">
-              APPLY
+            {/* No application any more (Chloe, 2026-12-13): a new email is given
+                an account by its code, so this is the same panel as SIGN IN. */}
+            <button type="button" onClick={() => setPanel('signin')} className="myra-silver-button text-[19px] tracking-[0.16em]">
+              CREATE ACCOUNT
             </button>
             <button
               type="button"

@@ -4,9 +4,11 @@ import { BLACK_FRIDAY } from '@/lib/sales/detect'
 
 // HER INVITATION — sent by ACCEPT on /admin/applications, and by the sign-up
 // form itself when AUTO-ACCEPT is on, as MYRA through Resend. The words follow
-// Chloe's hand-sent invitations (Landing Page folder, bella-gasparro-
-// invitation-draft.html, 2026-11-17): Step 1 her /join link and her brands,
-// Step 2 the iPhone app, Step 3 the rooms with their icons, Step 4 two things
+// Chloe's hand-sent invitations (Landing Page folder, arthur-thompson-
+// invitation-draft.html, 2026-11-29, the App Store version): Step 1 the app
+// from the App Store, Step 2 sign in with her own email (her door email opens
+// by code, so there is no link to press) and her brands, Step 3 the rooms with
+// their icons, Step 4 two things
 // worth doing first, Step 5 NEW THIS MONTH (avatar, wait for sale, and Black
 // Friday only inside the sales window), Step 6 the Mirror with its picture,
 // Step 7 Claude/ChatGPT.
@@ -23,7 +25,10 @@ const step = (n: number | string, title: string, body: string, first = false) =>
 <p style="margin:0 0 10px 0;font-size:19px;color:#2b2b2b;">${title}</p>
 ${body}`
 
-/** The iPhone TestFlight link, when Chloe has set it (NEXT_PUBLIC_MIRROR_IOS_URL). */
+/** MYRA Assistant on the App Store (live since 2026-11-29). */
+export const APP_STORE_URL = 'https://apps.apple.com/gb/app/myra-assistant/id6817475700'
+
+/** The old TestFlight link (NEXT_PUBLIC_MIRROR_IOS_URL); only the app-ready email still reads it. */
 export const testflightUrl = (): string => (process.env.NEXT_PUBLIC_MIRROR_IOS_URL ?? '').trim()
 
 // Pictures Chloe chose for these emails (2026-11-17): the brown-look avatar
@@ -59,19 +64,20 @@ const inSaleWindow = (d = new Date()) => {
   return day >= BLACK_FRIDAY.from && day <= BLACK_FRIDAY.to
 }
 
-export function invitationEmailHtml(name: string, inviteUrl: string, now = new Date()): string {
-  const who = esc((name ?? '').trim().split(/\s+/)[0] || 'there')
-  const link = esc(inviteUrl)
-  const tf = testflightUrl()
+/**
+ * `walkedIn`: she came through the open door (TRY MYRA, no application), so
+ * MYRA has no name she gave and no brands yet: the greeting is plain and Step 2
+ * asks her to choose her brands instead of checking them.
+ */
+export function invitationEmailHtml(name: string, email: string, opts: { now?: Date; walkedIn?: boolean } = {}): string {
+  const now = opts.now ?? new Date()
+  const first = esc((name ?? '').trim().split(/\s+/)[0] ?? '')
+  const greeting = opts.walkedIn || !first ? 'Hello,' : `Dear ${first},`
+  const brandsLine = opts.walkedIn
+    ? 'Choose the brands you love from the brand selection, then have a look around.'
+    : 'The brands you told me about are already in. Check them, and feel free to add any more you would like from the brand selection, then have a look around.'
+  const door = esc((email ?? '').trim())
   const web = `<p style="margin:0;font-size:14px;color:#5b5f66;">It works on your computer too, at <a href="${siteUrl('/signin')}" style="color:#2b2b2b;text-decoration:underline;">www.myraassistant.co.uk</a>, and looks exactly the same on both.</p>`
-
-  const appStep = tf
-    ? P(`MYRA is on ${B('TestFlight')}, Apple’s app for early versions. Download TestFlight from the App Store (it is free and made by Apple), then open this link on your phone to install MYRA. Sign in with the same email and password you just chose.`, '0 0 16px 0') +
-      `<p style="margin:0 0 16px 0;">${BUTTON(esc(tf), 'Install the app')}</p>` +
-      `<p style="margin:0 0 10px 0;font-size:14px;color:#5b5f66;">Keep TestFlight on your phone, because that is how MYRA updates itself.</p>` + web
-    : P(`MYRA is on ${B('TestFlight')}, Apple’s app for early versions. First, download TestFlight on your iPhone. It is free and made by Apple.`, '0 0 16px 0') +
-      `<p style="margin:0 0 16px 0;">${BUTTON('https://apps.apple.com/gb/app/testflight/id899247664', 'Download TestFlight')}</p>` +
-      P(`Then look out for an email from ${B('TestFlight')} inviting you to test MYRA. Open it on your phone, press ${B('View in TestFlight')}, then ${B('Accept')} and ${B('Install')}. Sign in there with the same email and password you just chose.`) + web
 
   const newThisMonth =
     P(`${B('Your own avatar.')} In the ${B('Dressing Room')}, press ${B('Make my avatar')}. MYRA builds an avatar of you from your own photos, in your real shape. Dress it in your pieces: tuck a top, button a jacket, swap the shoes, and see the whole outfit before you get dressed.`) +
@@ -82,21 +88,23 @@ export function invitationEmailHtml(name: string, inviteUrl: string, now = new D
       : '')
 
   const body = `
-<p style="margin:0 0 6px 0;font-size:15px;color:#2b2b2b;">Dear ${who},</p>
-${P('Thank you so much for applying to MYRA. I would love to have you as one of its very first members, and I would love to get you properly set up. Below is everything you need, step by step. It is just for you, so please do not forward it.', '0 0 12px 0')}
+<p style="margin:0 0 6px 0;font-size:15px;color:#2b2b2b;">${greeting}</p>
+${P(`Thank you so much for being one of MYRA’s very first users. It means a great deal to me, and I would love to get you properly set up. Below is everything you need, step by step.${opts.walkedIn ? '' : ' It is just for you, so please do not forward it.'}`, '0 0 12px 0')}
 
-${step('Step 1', 'Come in',
-  P('Press the button and choose a password. MYRA then walks you through a two-minute welcome. The brands you told me about are already in: check them, and feel free to add any more you would like from the brand selection, then have a look around.', '0 0 16px 0') +
-  `<p style="margin:0 0 8px 0;">${BUTTON(link, 'Open my invitation')}</p>` +
-  `<p style="margin:0;font-size:14px;color:#5b5f66;">Or type this into your browser: <a href="${link}" style="color:#2b2b2b;text-decoration:underline;">${link}</a></p>`, true)}
+${step('Step 1', 'Get MYRA on your iPhone',
+  P(opts.walkedIn
+    ? `MYRA is on the ${B('App Store')}. If you do not have it yet, download it on your iPhone. It is free.`
+    : `MYRA is now on the ${B('App Store')}. Download it on your iPhone. It is free.`, '0 0 16px 0') +
+  `<p style="margin:0;">${BUTTON(APP_STORE_URL, 'Download MYRA')}</p>`, true)}
 
-${step('Step 2', 'Get MYRA on your iPhone', appStep)}
+${step('Step 2', 'Come in',
+  P(`Open MYRA and sign in with ${door ? B(door) : 'the email you applied with'}. MYRA sends a code to that address, then walks you through a two-minute welcome. ${brandsLine}`) + web)}
 
 ${step('Step 3', 'Your rooms, in one line each', roomsTable())}
 
 ${step('Step 4', 'Two things worth doing first',
-  P(`${B('Upload your wardrobe.')} In the ${B('Dressing Room')}, add photos of the pieces you already own, or sync your Gmail and MYRA will find what you have bought from your order emails. From then on every outfit can be built around what is already in your cupboard.`) +
-  P(`${B('Connect Instagram.')} In the ${B('Dressing Room')}, beside the Gmail circle, press Instagram. MYRA keeps the outfits you have already worn as inspiration, and learns your taste from them.`, '0'))}
+  P(`${B('Upload your wardrobe.')} In the ${B('Dressing Room')}, add photos of the pieces you already own. From then on every outfit can be built around what is already in your cupboard.`) +
+  P(`${B('Connect Instagram.')} In the ${B('Dressing Room')}, press the Instagram circle. MYRA keeps the outfits you have already worn as inspiration, and learns your taste from them.`, '0'))}
 
 ${step('Step 5', 'New this month', newThisMonth)}
 
@@ -135,7 +143,7 @@ ${P('If anything is unclear at any point, just reply to this email or ring me. I
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e2e0db;border-radius:12px;overflow:hidden;">
 <tr><td style="padding:28px 32px 8px 32px;font-family:Helvetica,Arial,sans-serif;">
   <img src="${siteUrl('/myra-logo-black.png')}" width="118" alt="MYRA" style="display:block;width:118px;height:auto;border:0;margin:0 0 10px 0;" />
-  <p style="margin:0;font-size:15px;font-weight:600;color:#5b5f66;">Your invitation · how to use MYRA</p>
+  <p style="margin:0;font-size:15px;font-weight:600;color:#5b5f66;">${opts.walkedIn ? 'Welcome' : 'Your invitation'} · how to use MYRA</p>
 </td></tr>
 <tr><td style="padding:16px 32px 32px 32px;font-family:Helvetica,Arial,sans-serif;color:#4a4e57;font-size:15px;line-height:1.6;">
 ${body}
@@ -147,6 +155,14 @@ ${body}
 
 export const INVITATION_SUBJECT = 'Your MYRA invitation'
 
+/** `inviteUrl` (her /join link) is no longer printed: she signs in with her email. Kept on the record. */
 export async function sendInvitationEmail(to: string, name: string, inviteUrl: string) {
-  return sendStudioEmail({ kind: 'shopper_invitation', to, subject: INVITATION_SUBJECT, html: invitationEmailHtml(name, inviteUrl), meta: { to, name } })
+  return sendStudioEmail({ kind: 'shopper_invitation', to, subject: INVITATION_SUBJECT, html: invitationEmailHtml(name, to), meta: { to, name, inviteUrl } })
+}
+
+export const WALKED_IN_SUBJECT = 'Welcome to MYRA: how to get started'
+
+/** The same email for someone who walked in through the open door: sent once, when her member record is made. */
+export async function sendWalkedInWelcomeEmail(to: string) {
+  return sendStudioEmail({ kind: 'shopper_invitation', to, subject: WALKED_IN_SUBJECT, html: invitationEmailHtml('', to, { walkedIn: true }), meta: { to, walkedIn: true } })
 }
