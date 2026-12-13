@@ -18,6 +18,8 @@ import { loadMemberSizeProfile, loadSizeRowsFor, filterItemsForShopper } from '@
 import { CLOTHING_LADDER, SHOE_LADDER, sizeCategoryFor, acceptedValues } from '@/lib/size-canonical'
 import { loadTasteGraph, overHerBudget } from '@/lib/taste-graph'
 import { sellable } from '@/lib/stock-sellable'
+import { readOccasion, fitsSection, neverReason, sectionScore, sayOccasion, labelHas, type OccasionReading } from '@/lib/occasion-recipes'
+import { seasonSignal } from '@/lib/browse-rank'
 
 export interface BrowsePiece {
   item_id: string
@@ -26,6 +28,8 @@ export interface BrowsePiece {
   image_url: string | null
   price_gbp: number | null
   url: string | null
+  /** The kind of piece, for askers that must tell a dress from a bag (the events finder). */
+  item_type?: string | null
 }
 
 /** The ways she can narrow a search once MYRA has answered it. */
@@ -70,6 +74,9 @@ export interface BrowseView {
   /** What comes close, in the order it was given, each kind under what it still
    *  is: "CAMI TOPS IN OTHER COLOURS", then "NAVY BLUE TOPS". */
   similarGroups?: Array<{ title: string; ids: string[] }>
+  /** An occasion answered as an edit (lib/occasion-recipes): each role of the
+   *  look under its title, with MYRA's one line on why, hero first. */
+  edit?: Array<{ key: string; title: string; line: string; ids: string[] }>
   /** The label she named, as MYRA knows it. */
   brand: string | null
   /** What MYRA read out of her words: the label, the colours, the pieces, the cloth, the occasion. */
@@ -116,6 +123,7 @@ export const pieceOf = (it: any): BrowsePiece => ({
   image_url: it.image_url ?? null,
   price_gbp: it.price_gbp != null ? Number(it.price_gbp) : null,
   url: it.retailer_url ?? null,
+  item_type: it.item_type ?? null,
 })
 
 const showable = (it: any) =>
@@ -477,6 +485,14 @@ export interface SearchOptions {
    * and the events finder keep the short list they were built on.
    */
   most?: number
+  /**
+   * The occasion as the asker already read it — the events finder knows the
+   * event's name, date and place, so "cocktail dress" for a January birthday
+   * party is held to a winter party without her typing either word.
+   */
+  occasion?: OccasionReading | null
+  /** Pieces never to answer with (an event's earlier options, the ones she turned down). */
+  exclude?: Set<string>
 }
 
 export function blankView(q: string, error?: string): BrowseView {
@@ -555,11 +571,20 @@ export async function searchForMember(
     return qb
   }
 
+  // An occasion with no piece and no label named ("something for the office
+  // party", "dinner with the girls") is answered from its recipe, as an edit
+  // (lib/occasion-recipes). One she named a piece for keeps the plain search,
+  // held to the occasion's nevers.
+  // A wider ask reads a wider pool: a label she named is read whole (PostgREST hands back 1,000 rows at most).
+  const most = Math.max(1, Math.min(opts.most ?? MOST, 1000))
+  const occasion = opts.occasion ?? readOccasion(q)
+  const namedOccasion = occasion && (heard.itemTypes.length || brandIds.length) ? occasion : null
+  if (occasion && !namedOccasion) return answerOccasion(occasion)
+
+  {
   const pools: Promise<any>[] = []
   // Which pools answer everything she asked: the budget count reads those alone.
   const strict: number[] = []
-  // A wider ask reads a wider pool: a label she named is read whole (PostgREST hands back 1,000 rows at most).
-  const most = Math.max(1, Math.min(opts.most ?? MOST, 1000))
   const strictCap = most > MOST ? (brandIds.length ? 1000 : 400) : STRICT_POOL
   if (facets > 0) { strict.push(pools.length); pools.push(withFacets(base()).limit(strictCap)) }
   // The strict pool is any 160 answers; her named labels' answers are pulled on their own so they are there to lead.
@@ -619,6 +644,114 @@ export async function searchForMember(
   const ranked = rankPieces(candidates, asked, ctx)
   // An occasion, or a label on its own, is a shelf of many kinds of piece: dealt out by kind, not forty blouses first.
   if (parsed !== heard || (brandIds.length > 0 && facets === 1)) ranked.exact = mixByType(ranked.exact)
+  // She named a piece for an occasion ("a black dress for a winter wedding"):
+  // the piece is hers to choose, but nothing plainly wrong for the occasion
+  // stands — no cream at a wedding, no linen in December.
+  if (namedOccasion) {
+    // A kind she asked for by name stands ("a mini dress for the wedding");
+    // "a dress" is not a mini, so the wedding still rules the mini out.
+    const namedOnly = parsed.itemTypes.every((t) => namedOccasion.never.types.includes(t))
+    const never = { ...namedOccasion.never, types: namedOnly ? [] : namedOccasion.never.types, colours: namedOccasion.never.colours.filter((c) => !parsed.colourFamilies.includes(c)) }
+    const ok = (s: Scored<any>) => !neverReason(s.it, never)
+    // Within her answers, the occasion's own sense leads: velvet and crepe
+    // for a winter wedding before a cotton day dress.
+    const fit = (s: Scored<any>) => Math.max(0, ...namedOccasion.sections.filter((x) => fitsSection(s.it, { ...x, onlyColours: undefined })).map((x) => 0.2 + sectionScore(s.it, x, namedOccasion.modifiers)))
+    // Right for the occasion first (satin for the party), then the kinds the
+    // recipe has no view on, and last the ones it does and that miss it (a
+    // cable-knit dress is a dress, but not a cocktail one).
+    const tier = (s: Scored<any>) => fit(s) > 0 ? 2 : namedOccasion.sections.some((x) => x.types.includes(String(s.it.item_type ?? ''))) ? 0 : 1
+    const lead = (list: Scored<any>[]) => list.filter(ok).map((s) => ({ s, t: tier(s), k: s.score + fit(s) })).sort((a, b) => b.t - a.t || b.k - a.k).map((x) => x.s)
+    ranked.exact = lead(ranked.exact)
+    ranked.similar = ranked.similar.filter(ok)
+  }
+  return finish(ranked.exact, ranked.similar, asked, held)
+  }
+
+  /**
+   * The occasion's edit: each role of its recipe filled from her graph and
+   * budget, hero first. A piece stands in a role only if it fits it (type,
+   * cloth, colour, plainness), passes every never, and is not plainly the
+   * wrong season. Within a role her labels lead, then the piece most right for
+   * the role, and no label takes two places before every label has had one.
+   */
+  async function answerOccasion(r: OccasionReading): Promise<BrowseView> {
+    const season = r.warmth === 'cold' ? 'winter' : 'summer'
+    const colours = heard.colourFamilies
+    const materials = heard.materials
+    const pulls = r.sections.map((s) => {
+      const qs = [base().in('item_type', s.types).limit(STRICT_POOL)]
+      // Each kind of piece pulled on its own, so the skirts are not lost
+      // behind a page of trousers.
+      const terms = dedupe(s.words ?? []).slice(0, 24)
+      const clothOr = terms.flatMap((t) => [`product_name.ilike.${orVal(t)}`, `material_primary.ilike.${orVal(t)}`]).join(',')
+      for (const t of s.types) qs.push((terms.length ? base().eq('item_type', t).or(clothOr) : base().eq('item_type', t)).limit(POOL))
+      if (colours.length) qs.push(base().in('item_type', s.types).in('colour_family', colours).limit(STRICT_POOL))
+      return Promise.all(qs)
+    })
+    const results = await Promise.all(pulls)
+
+    const used = new Set<string>(opts.exclude ?? [])
+    const perBrand = new Map<string, number>()
+    const exact: Scored<any>[] = []
+    const edit: NonNullable<BrowseView['edit']> = []
+    r.sections.forEach((s, i) => {
+      const seen = new Set<string>()
+      const fits: Array<{ it: any; score: number }> = []
+      for (const res of results[i]) {
+        for (const it of ((res?.data ?? []) as any[])) {
+          if (seen.has(it.item_id) || used.has(it.item_id)) continue
+          seen.add(it.item_id)
+          if (!showable(it)) continue
+          if (!affordable(it)) { overBudget++; continue }
+          if (!fitsSection(it, s) || neverReason(it, r.never)) continue
+          // What she said on top of the occasion holds where the role can carry it.
+          const isClothing = CLOTHING_CATS.has(sizeCategoryFor(it.item_type) ?? '')
+          if (colours.length && isClothing && !colours.includes(String(it.colour_family ?? ''))) continue
+          if (materials.length && isClothing && s.key === r.sections[0].key && !materials.some((m) => (MATERIAL_TERMS[m] ?? [m]).some((t) => labelHas(it, t)))) continue
+          const signal = seasonSignal(it, season)
+          if (signal <= -2) continue
+          const mine = ctx.herBrands?.get(String(it.brand_id ?? '')) ?? 0
+          const score = sectionScore(it, s, r.modifiers) + 0.6 * mine + 0.04 * Math.max(-2, Math.min(4, signal)) + (String(it.status) === 'live' ? 0.05 : 0)
+          fits.push({ it, score })
+        }
+      }
+      fits.sort((a, b) => b.score - a.score || String(a.it.product_name ?? '').localeCompare(String(b.it.product_name ?? '')))
+      const max = s.max ?? 4
+      const picked: Array<{ it: any; score: number }> = []
+      const inRole = new Set<string>()
+      const perType = new Map<string, number>()
+      // A role with several kinds of piece shows them all: "a skirt or a
+      // trouser" is never five trousers.
+      const typeCap = Math.ceil(max / Math.min(3, new Set(fits.map((f) => String(f.it.item_type))).size || 1))
+      // First pass: one piece a label, and each kind its share; then a label
+      // may come back once more, and never more than three times across the edit.
+      for (const pass of [0, 1]) {
+        for (const f of fits) {
+          if (picked.length >= max) break
+          if (picked.includes(f)) continue
+          const b = String(f.it.brand_id ?? f.it.brand?.name ?? '')
+          const t = String(f.it.item_type ?? '')
+          if (pass === 0 && (inRole.has(b) || (perType.get(t) ?? 0) >= typeCap)) continue
+          perType.set(t, (perType.get(t) ?? 0) + 1)
+          if ((perBrand.get(b) ?? 0) >= 3) continue
+          picked.push(f)
+          inRole.add(b)
+          perBrand.set(b, (perBrand.get(b) ?? 0) + 1)
+        }
+      }
+      if (!picked.length) return
+      for (const f of picked) {
+        used.add(f.it.item_id)
+        exact.push({ it: f.it, score: f.score, hits: 1, facets: 1, bonus: 0 })
+      }
+      edit.push({ key: s.key, title: s.title, line: s.line, ids: picked.map((f) => f.it.item_id) })
+    })
+    return finish(exact, [], heard, [], edit, sayOccasion(r))
+  }
+
+  /** Steps 4–5, shared by every way a search is answered: filter options, her sizes, her filters. */
+  async function finish(exact: Scored<any>[], similarIn: Scored<any>[], asked: ParsedQuery, held: string[], edit?: BrowseView['edit'], readOver?: string[]): Promise<BrowseView> {
+  const ranked = { exact, similar: similarIn }
   let similar: Scored<any>[] = ranked.similar
   const similarKind: BrowseView['similarKind'] = similar.length ? 'close' : null
 
@@ -701,16 +834,22 @@ export async function searchForMember(
   // What comes close stays a short row, however long the answers run.
   const mostClose = Math.min(most, 96)
   const close = closeGroups(similarN.slice(0, mostClose), asked, brandName)
+  // An occasion is answered as an edit: each role under its own title and
+  // line, holding only the pieces her filters and sizes left standing.
+  const kept = new Set(exactN.map((k) => k.it.item_id))
+  const editOut = edit?.map((s) => ({ ...s, ids: s.ids.filter((id) => kept.has(id)) })).filter((s) => s.ids.length)
   return {
     query: q,
-    pieces: exactN.slice(0, most).map((k) => pieceOf(k.it)),
+    ...(editOut ? { edit: editOut } : {}),
+    pieces: exactN.slice(0, edit ? exactN.length : most).map((k) => pieceOf(k.it)),
     similar: (close ? close.ordered : similarN.slice(0, mostClose)).map((k) => pieceOf(k.it)),
     similarKind: similarN.length ? similarKind ?? 'close' : null,
     similarGroups: close?.groups ?? [],
     brand: brandName,
-    read: readOf(held.length ? { ...heard, cuts: [...heard.cuts, ...held] } : heard, brandName),
+    read: readOver ?? readOf(held.length ? { ...heard, cuts: [...heard.cuts, ...held] } : heard, brandName),
     facets: facetsOut,
     sizes,
     overBudget,
+  }
   }
 }

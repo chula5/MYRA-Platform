@@ -85,6 +85,8 @@ export default function BrowseClient() {
   const [similar, setSimilar] = useState<BrowsePiece[]>([])
   const [similarKind, setSimilarKind] = useState<'brands' | 'close' | null>(null)
   const [similarGroups, setSimilarGroups] = useState<Array<{ title: string; ids: string[] }>>([])
+  // An occasion answered as an edit: each role under its title and MYRA's line on why.
+  const [edit, setEdit] = useState<Array<{ key: string; title: string; line: string; ids: string[] }>>([])
   const [brandName, setBrandName] = useState<string | null>(null)
   const [showSimilar, setShowSimilar] = useState(false)
   // The answers are drawn a screen at a time and grow as she scrolls: a label's whole shelf can be hundreds.
@@ -313,7 +315,7 @@ export default function BrowseClient() {
     const r = newIn.current ? await browseNewIn(newIn.current, filters) : await browseSearch(q, filters)
     setBusy(false)
     setPieces(r.pieces); setRead(r.read); setError(r.error ?? null); setOverBudget(r.overBudget ?? 0)
-    setSimilar(r.similar); setSimilarKind(r.similarKind); setSimilarGroups(r.similarGroups ?? []); setBrandName(r.brand)
+    setSimilar(r.similar); setSimilarKind(r.similarKind); setSimilarGroups(r.similarGroups ?? []); setEdit(r.edit ?? []); setBrandName(r.brand)
     // Nothing exact: what comes close is the answer, so it is shown at once.
     setShowSimilar(r.pieces.length === 0 && r.similar.length > 0)
     setFacets(r.facets); setSizes(r.sizes)
@@ -707,9 +709,26 @@ export default function BrowseClient() {
               {grid(fresh, true)}
             </div>
           )}
-          {pieces.length > PAGE && <p className="text-[15px] text-[#5B5F66] mb-4">{pieces.length} pieces</p>}
-          {pieces.length > 0 && grid((fresh.length ? pieces.filter((p) => !fresh.some((f) => f.item_id === p.item_id)) : pieces).slice(0, shown))}
-          {pieces.length > shown && <div ref={moreRef} aria-hidden className="h-24" />}
+          {pieces.length > 0 && edit.length > 0 ? (
+            // An occasion: the look in its roles, hero first, each with why.
+            edit.map((s, i) => {
+              const list = s.ids.map((id) => pieces.find((p) => p.item_id === id)).filter((p): p is BrowsePiece => !!p && !fresh.some((f) => f.item_id === p.item_id))
+              if (!list.length) return null
+              return (
+                <section key={s.key} className={i > 0 ? 'mt-14' : ''}>
+                  <p className="app-h2 mb-2">{s.title}</p>
+                  <p className="myra-guide-text normal-case text-[17px] sm:text-[19px] text-[#4A4E57] mb-5">{s.line}</p>
+                  {grid(list)}
+                </section>
+              )
+            })
+          ) : (
+            <>
+              {pieces.length > PAGE && <p className="text-[15px] text-[#5B5F66] mb-4">{pieces.length} pieces</p>}
+              {pieces.length > 0 && grid((fresh.length ? pieces.filter((p) => !fresh.some((f) => f.item_id === p.item_id)) : pieces).slice(0, shown))}
+              {pieces.length > shown && <div ref={moreRef} aria-hidden className="h-24" />}
+            </>
+          )}
 
           {/* What answers most of her words, never in front of the real answers. */}
           {similar.length > 0 && pieces.length > 0 && !showSimilar && (
