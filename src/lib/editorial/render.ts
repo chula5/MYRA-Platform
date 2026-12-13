@@ -25,6 +25,7 @@ import { siteUrl } from '@/lib/studio/email'
 import type { ShootItem } from '@/lib/higgsfield-shoot'
 import type { EditorialCast } from './library'
 import { buildEditorialPrompt } from './prompt'
+import { onePersonOnly, ONE_PERSON_CORRECTION } from '@/lib/one-person'
 
 export { buildEditorialPrompt }
 
@@ -76,9 +77,25 @@ async function loadProduct(url: string): Promise<Buffer | null> {
  * Outfit + cast → one picture kept on Cloudinary under editorial-shoots/<publicId>.
  * Same result shape as runHiggsfieldGeneration, so a caller can hold either.
  * `productUrls` runs parallel to the items that have a photo (already
- * de-identified by the caller where it wants that).
+ * de-identified by the caller where it wants that). Only a picture of one
+ * model, once, comes back (lib/one-person).
  */
 export async function runEditorialGeneration(
+  items: ShootItem[],
+  productUrls: string[],
+  publicId: string,
+  cast: EditorialCast,
+  opts: { notes?: string; budgetMs?: number } = {},
+): Promise<Awaited<ReturnType<typeof generateOnce>>> {
+  return onePersonOnly(
+    (attempt) => attempt === 1
+      ? generateOnce(items, productUrls, publicId, cast, opts)
+      : generateOnce(items, productUrls, `${publicId}-again`, cast, { notes: `${opts.notes ?? ''}${ONE_PERSON_CORRECTION}`.trim(), budgetMs: 120_000 }),
+    { retryWithinMs: 130_000 },
+  )
+}
+
+async function generateOnce(
   items: ShootItem[],
   productUrls: string[],
   publicId: string,

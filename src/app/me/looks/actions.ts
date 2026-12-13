@@ -22,6 +22,7 @@ import type { MirrorMember } from '@/lib/mirror/auth'
 import type { StyledLook } from '@/app/admin/private-stylist/actions'
 import type { StudioLook } from '@/lib/studio-looks'
 import { lookSourceOf, type LookSource } from '@/lib/emailed-looks'
+import { tidiedDeliveries, tidiedInspirations } from '@/lib/tidied'
 
 export interface ClientLookItem {
   item_id: string | null
@@ -50,6 +51,8 @@ export interface ClientLook {
   items: ClientLookItem[]
   response: 'yes' | 'no' | null
   published_at: string | null
+  /** She removed the occasion or inspiration it came from: kept only as a saved look or for the learning. */
+  tidied?: boolean
 }
 
 export interface ClientView {
@@ -97,7 +100,7 @@ async function loadLooksFor(memberId: string): Promise<ClientView> {
     // One round of reads, side by side (Chloe, 2026-11-15: "takes ages to
     // load"). The looks come with their delivery joined, so they no longer
     // wait on a separate list of her deliveries first.
-    const [{ data: member }, { data: looks }, { count: unread }, { data: pictures }] = await Promise.all([
+    const [{ data: member }, { data: looks }, { count: unread }, { data: pictures }, goneDeliveries, gonePictures] = await Promise.all([
       admin.from('pilot_member').select('member_id, name, occasions').eq('member_id', memberId).maybeSingle(),
       admin
         .from('pilot_look')
@@ -112,7 +115,9 @@ async function loadLooksFor(memberId: string): Promise<ClientView> {
         .select('inspiration_id, image_url, title, status, looks_count, delivery_id, created_at')
         .eq('member_id', memberId)
         .order('created_at', { ascending: false })
-        .limit(24),
+        .limit(48),
+      tidiedDeliveries(admin, memberId),
+      tidiedInspirations(admin, memberId),
     ])
     if (!member) return empty
     const me = { memberId: member.member_id as string, name: ((member.name as string | null) ?? '') }
@@ -123,7 +128,7 @@ async function loadLooksFor(memberId: string): Promise<ClientView> {
       name: me.name,
       unread: unread ?? 0,
       occasions: occasionsForMember(member.occasions),
-      inspirations: ((pictures ?? []) as any[]).map((p) => ({
+      inspirations: ((pictures ?? []) as any[]).filter((p) => !gonePictures.has(p.inspiration_id)).slice(0, 24).map((p) => ({
         id: p.inspiration_id,
         image_url: p.image_url ?? null,
         title: p.title ?? '',
@@ -132,7 +137,8 @@ async function loadLooksFor(memberId: string): Promise<ClientView> {
         delivery_id: p.delivery_id ?? null,
         created_at: p.created_at,
       })),
-      looks: (looks ?? []).map((l: any) => {
+      // What she tidied away goes, except a look she saved or answered.
+      looks: (looks ?? []).filter((l: any) => !goneDeliveries.has(l.delivery_id) || l.response || lookSourceOf(byDelivery.get(l.delivery_id) as any) === 'saved').map((l: any) => {
         const d: any = byDelivery.get(l.delivery_id)
         return {
           look_id: l.look_id,
@@ -147,6 +153,7 @@ async function loadLooksFor(memberId: string): Promise<ClientView> {
             : d?.occasion ? (OCCASION_LABEL[d.occasion] ?? d.occasion) : 'For you',
           request_text: d?.request_text ?? null,
           response: l.response ?? null,
+          tidied: goneDeliveries.has(l.delivery_id),
           published_at: l.published_at,
           items: ((l.items ?? []) as any[]).map((it) => ({
             item_id: it.item_id ?? null,
@@ -352,29 +359,65 @@ export async function moreLooks(lookId: string): Promise<{ ok?: boolean; error?:
 }
 
 /** What she has asked for, and whether anything from it has reached her yet. */
-export async function myRequests(): Promise<{ body: string; when: string; answered: boolean; occasion: string | null; occasion_label: string }[]> {
+export async function myRequests(): Promise<{ delivery_id: string; body: string; when: string; answered: boolean; occasion: string | null; occasion_label: string }[]> {
   const me = await memberForCurrentUser()
   if (!me) return []
   const admin = createAdminClient() as any
-  const { data: dels } = await admin
+  const gone = await tidiedDeliveries(admin, me.memberId)
+  const { data: recent } = await admin
     .from('pilot_delivery')
     .select('delivery_id, request_text, occasion, created_at')
     .eq('member_id', me.memberId)
     .eq('trigger', 'request')
     .order('created_at', { ascending: false })
-    .limit(3)
+    .limit(12)
+  const dels = ((recent ?? []) as any[]).filter((d) => !gone.has(d.delivery_id)).slice(0, 3)
   const ids = (dels ?? []).map((d: any) => d.delivery_id)
   const { data: looks } = ids.length
     ? await admin.from('pilot_look').select('delivery_id').in('delivery_id', ids).eq('visible_to_client', true)
     : { data: [] as any[] }
   const sentIds = new Set(((looks ?? []) as any[]).map((l: any) => l.delivery_id))
   return (dels ?? []).map((d: any) => ({
+    delivery_id: d.delivery_id,
     body: String(d.request_text ?? '').trim() || 'Something new',
     when: d.created_at,
     answered: sentIds.has(d.delivery_id),
     occasion: d.occasion ?? null,
     occasion_label: askTitle(d.request_text) ?? (d.occasion ? (OCCASION_LABEL[d.occasion] ?? d.occasion) : 'For you'),
   }))
+}
+
+// ── TIDYING UP ──────────────────────────────────────────────────────────────
+
+/**
+ * Remove occasions or inspirations from her Looks, or put them back (Undo).
+ * Scoped to her own rows by member_id, whatever ids the browser sends.
+ */
+export async function tidyLooks(
+  what: { deliveryIds?: string[]; inspirationIds?: string[] },
+  restore = false,
+): Promise<{ error?: string }> {
+  const me = await memberForCurrentUser()
+  if (!me) return { error: 'Not signed in' }
+  const uuids = (v: unknown) => (Array.isArray(v) ? v : []).filter((s): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s)).slice(0, 200)
+  const deliveryIds = uuids(what?.deliveryIds), inspirationIds = uuids(what?.inspirationIds)
+  const admin = createAdminClient() as any
+  const hidden_at = restore ? null : new Date().toISOString()
+  try {
+    if (inspirationIds.length) {
+      const { error } = await admin.from('member_inspiration').update({ hidden_at }).eq('member_id', me.memberId).in('inspiration_id', inspirationIds)
+      if (error) throw new Error(error.message)
+    }
+    if (deliveryIds.length) {
+      const { error } = await admin.from('pilot_delivery').update({ hidden_at }).eq('member_id', me.memberId).in('delivery_id', deliveryIds)
+      if (error) throw new Error(error.message)
+    }
+    revalidatePath('/me/looks')
+    return {}
+  } catch (err) {
+    console.error('[tidyLooks]', err)
+    return { error: restore ? 'That did not come back. Try again.' : 'That did not work. Try again.' }
+  }
 }
 
 // ── WHAT SHE KEPT WHILE BROWSING ────────────────────────────────────────────

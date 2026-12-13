@@ -17,7 +17,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createPortal } from 'react-dom'
 import ClientWardrobe from './ClientWardrobe'
-import { moreLooks, myRequests, reactToLook, requestLooks, savedWhileBrowsing, searchStudioLooks, type ClientView, type ClientLook, type ClientLookItem, type BrowsedPiece, type ClientInspiration } from './actions'
+import { moreLooks, tidyLooks, myRequests, reactToLook, requestLooks, savedWhileBrowsing, searchStudioLooks, type ClientView, type ClientLook, type ClientLookItem, type BrowsedPiece, type ClientInspiration } from './actions'
 import ComposedLookCard from '@/components/me/ComposedLookCard'
 import type { StudioLook } from '@/lib/studio-looks'
 import { CLIENT_OCCASIONS, askKindForEvent, whereFor, ASK_KINDS, askKindFromWords, askWhenFor, askClimateFromWords, askFollowUp } from '@/lib/client-occasions'
@@ -134,7 +134,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
   const [askWords, setAskWords] = useState('')
   // What she has asked for that has not come back yet — kept under the ask
   // button, so a sent request never feels like it vanished into a spinner.
-  const [pendingAsks, setPendingAsks] = useState<{ when: string; occasion_label: string; body?: string }[]>([])
+  const [pendingAsks, setPendingAsks] = useState<{ delivery_id: string; when: string; occasion_label: string; body?: string }[]>([])
   const router = useRouter()
   useEffect(() => {
     if (readOnly) return
@@ -143,7 +143,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
     const look = () => myRequests()
       .then((r) => {
         if (!live) return
-        const open = r.filter((a) => !a.answered).map(({ when, occasion_label, body }) => ({ when, occasion_label, body }))
+        const open = r.filter((a) => !a.answered).map(({ delivery_id, when, occasion_label, body }) => ({ delivery_id, when, occasion_label, body }))
         setPendingAsks(open)
         // An ask that has just come back: the looks are hers now, so redraw the room.
         if (had > 0 && open.length < had) router.refresh()
@@ -259,12 +259,41 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
     })
   }
 
+  // TIDYING UP (Chloe, 2026-12-13): she removes an occasion or an inspiration;
+  // it goes at once, Undo brings it back, and a look she saved stays saved.
+  const [tidying, setTidying] = useState<'occasions' | 'inspirations' | null>(null)
+  const [goneNow, setGoneNow] = useState<Set<string>>(new Set())
+  const [tidied, setTidied] = useState<{ label: string; deliveryIds: string[]; inspirationIds: string[]; error?: string } | null>(null)
+  const markGone = (ids: string[], gone: boolean) => setGoneNow((s) => {
+    const n = new Set(s); for (const id of ids) { if (gone) n.add(id); else n.delete(id) } return n
+  })
+  async function tidy(label: string, deliveryIds: string[], inspirationIds: string[] = []) {
+    const ids = [...deliveryIds, ...inspirationIds]
+    if (!ids.length) return
+    markGone(ids, true); setTidied({ label, deliveryIds, inspirationIds })
+    const r = await tidyLooks({ deliveryIds, inspirationIds }).catch(() => ({ error: 'That did not work. Try again.' }))
+    if (r.error) { markGone(ids, false); setTidied({ label, deliveryIds: [], inspirationIds: [], error: r.error }) }
+  }
+  async function untidy() {
+    if (!tidied) return
+    const { label, deliveryIds, inspirationIds } = tidied
+    const ids = [...deliveryIds, ...inspirationIds]
+    setTidied(null); markGone(ids, false)
+    const r = await tidyLooks({ deliveryIds, inspirationIds }, true).catch(() => ({ error: 'That did not come back. Try again.' }))
+    if (r.error) { markGone(ids, true); setTidied({ label, deliveryIds: [], inspirationIds: [], error: r.error }) } else router.refresh()
+  }
+  useEffect(() => { if (!tidied) return; const t = setTimeout(() => setTidied(null), 7000); return () => clearTimeout(t) }, [tidied])
+  const inspirations = useMemo(() => (view.inspirations ?? []).filter((p) => !goneNow.has(p.id)), [view.inspirations, goneNow])
+
   // Everything she browses excludes what she has already turned down. A look
   // she said no to still counts for the learning; it just stops being offered
   // back to her in a grid, a search or an Explore row.
   const allLooks = useMemo(
-    () => view.looks.map((l) => (answers[l.look_id] ? { ...l, response: answers[l.look_id] } : l)),
-    [view.looks, answers],
+    () => view.looks
+      .map((l) => (answers[l.look_id] ? { ...l, response: answers[l.look_id] } : l))
+      .map((l) => (l.delivery_id && goneNow.has(l.delivery_id) ? { ...l, tidied: true } : l))
+      .filter((l) => !l.tidied || l.response || l.source === 'saved'),
+    [view.looks, answers, goneNow],
   )
   // Only whole outfits on the model are offered (Chloe, 2026-12-02: "outfits
   // are only made in full, like it makes up the outfit photo as well, not just
@@ -284,7 +313,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
     const day = Date.now() - 36 * 3_600_000
     const labels = new Set<string>()
     for (const l of allLooks) {
-      if (l.source === 'asked' && !l.image_url && l.response !== 'no' && Date.parse(l.published_at ?? '') > day) labels.add(l.occasion_label)
+      if (l.source === 'asked' && !l.tidied && !l.image_url && l.response !== 'no' && Date.parse(l.published_at ?? '') > day) labels.add(l.occasion_label)
     }
     return Array.from(labels)
   }, [allLooks])
@@ -326,8 +355,10 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
 
   const occasions = useMemo(() => {
     const m = new Map<string, ClientLook[]>()
-    // Emailed looks live in RECOMMENDED, not as an occasion of their own.
-    for (const l of deckable) if (l.source !== "emailed") m.set(l.occasion_label, [...(m.get(l.occasion_label) ?? []), l])
+    // Emailed looks live in RECOMMENDED, not as an occasion of their own; what
+    // came from a picture sits under that picture in YOUR INSPIRATION (Chloe,
+    // 2026-12-13); what she tidied away stays away.
+    for (const l of deckable) if (l.source !== "emailed" && l.source !== 'inspiration' && !l.tidied) m.set(l.occasion_label, [...(m.get(l.occasion_label) ?? []), l])
     return Array.from(m.entries())
   }, [deckable])
 
@@ -387,7 +418,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
   const shelfLooks: Record<ShelfKey, ClientLook[]> = useMemo(() => ({
     emailed: browsable.filter((l) => l.source === 'emailed'),
     asked: browsable.filter((l) => l.source === 'asked'),
-    inspiration: browsable.filter((l) => l.source === 'inspiration'),
+    inspiration: browsable.filter((l) => l.source === 'inspiration' && !l.tidied),
     new: browsable.filter((l) => !l.response && (l.source ?? 'for_you') === 'for_you'),
     saved: browsable.filter((l) => l.source === 'saved' || l.response === 'yes'),
   }), [browsable])
@@ -440,6 +471,9 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
 
   // RECOMMENDED: every whole outfit she has not answered, best guess first.
   const recommended = useMemo(() => ranked.filter((l) => !l.response), [ranked])
+  // Asks still being styled that have no tile of their own yet.
+  const waitingAsks = pendingAsks.filter((a) => !goneNow.has(a.delivery_id) && !occasions.some(([label]) => sameOccasion(label, a.occasion_label)))
+  const hasOccasions = occasions.length > 0 || waitingAsks.length > 0 || shootingAsks.length > 0
   const emailedCount = useMemo(() => browsable.filter((l) => l.source === "emailed").length, [browsable])
 
   if (!view.memberId) {
@@ -563,11 +597,19 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
           onClose={() => setStyling(null)}
         />
       )}
-      <ClientWardrobe readOnly={readOnly} loved={loved} onOpenLook={(l) => { setRelated(null); setQuery(''); setOccasion(l.occasion_label) }} />
+      <ClientWardrobe readOnly={readOnly} loved={loved} onOpenLook={(l) => { setRelated(null); setQuery(''); if (l.source === 'inspiration' || l.tidied) openIn(l, [l]); else setOccasion(l.occasion_label) }} />
 
       {notice && (
         <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] z-[130] rounded-full bg-[#141414] text-[#F7F6F3] px-6 py-3.5 text-[15px] md:text-[19px] shadow-[0_10px_26px_rgba(0,0,0,0.26)]">
           {notice}
+        </div>
+      )}
+      {tidied && (
+        <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] z-[130] max-w-[calc(100vw-32px)] rounded-full bg-[#141414] text-[#F7F6F3] pl-6 pr-3 py-2 text-[15px] md:text-[18px] shadow-[0_10px_26px_rgba(0,0,0,0.26)] flex items-center gap-3">
+          <span className="truncate">{tidied.error ?? `${tidied.label} removed`}</span>
+          {tidied.error
+            ? <button type="button" onClick={() => setTidied(null)} className="shrink-0 min-h-[40px] px-3 font-semibold underline underline-offset-4">OK</button>
+            : <button type="button" onClick={() => void untidy()} className="shrink-0 min-h-[40px] px-3 font-semibold underline underline-offset-4">Undo</button>}
         </div>
       )}
       <div className="w-full px-6 sm:px-10 pb-16 flex flex-col">
@@ -627,11 +669,25 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
           )}
 
           {/* OCCASIONS — each through one of her own looks, name over the foot
-              of the picture. NEW LOOK leads the row. */}
+              of the picture. NEW LOOK is a big card until she has one; after
+              that a button beside the title (Chloe, 2026-12-13). */}
           {!related && !searched && !occasion && !shelf && (
             <section className="mt-10 sm:mt-14">
-              <h2 className="app-h2">Occasions</h2>
+              <div className="flex items-center gap-3 min-h-[44px]">
+                <h2 className="app-h2">Occasions</h2>
+                {hasOccasions && (
+                  <button type="button" onClick={() => setAsking(true)} className="app-chip-on inline-flex items-center gap-1.5 min-h-[44px] !pl-3.5">
+                    <PlusIcon className="w-4 h-4" />{readOnly ? 'New look (test)' : 'New look'}
+                  </button>
+                )}
+                {hasOccasions && !readOnly && (
+                  <button type="button" onClick={() => setTidying((t) => (t === 'occasions' ? null : 'occasions'))} aria-pressed={tidying === 'occasions'} className="app-link ml-auto shrink-0 min-h-[44px]">
+                    {tidying === 'occasions' ? 'Done' : 'Edit'}
+                  </button>
+                )}
+              </div>
               <div className="app-row mt-4 -mx-6 px-6 sm:-mx-10 sm:px-10 pb-2" data-lenis-prevent>
+                {!hasOccasions && (
                 <button
                   type="button"
                   onClick={() => setAsking(true)}
@@ -643,11 +699,13 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                     <span className="block mt-1 text-[15px] text-[#5B5F66] leading-snug">Tell Myra the occasion</span>
                   </span>
                 </button>
+                )}
                 {/* An ask on its way with no looks of its own yet: a grey tile, styling. */}
-                {pendingAsks.filter((a) => !occasions.some(([label]) => sameOccasion(label, a.occasion_label))).map((a, i) => (
+                {waitingAsks.map((a, i) => (
                   <div key={`pending-${i}`} className="app-photo relative shrink-0 w-[150px] sm:w-[230px] aspect-[3/4.1] !bg-[#DCDDE0]" aria-busy="true">
                     <span className="absolute inset-0 flex items-center justify-center"><span className="text-[15px] font-semibold text-[#3A3D42] animate-pulse">Styling…</span></span>
                     <span className="absolute left-3.5 right-3 bottom-3 text-left text-[#0B0C0E] text-[17px] sm:text-[21px] font-bold tracking-[-0.01em] leading-[1.15] line-clamp-2">{a.body?.trim() || a.occasion_label}</span>
+                    {tidying === 'occasions' && <RemoveButton label={a.occasion_label} onRemove={() => void tidy(a.occasion_label, [a.delivery_id])} />}
                   </div>
                 ))}
                 {/* Back from styling, still being shot on the model: grey, styling, until the pictures land. */}
@@ -661,8 +719,8 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                   // The occasion through her first look that has a shoot; else a plain grey tile with its name.
                   const cover = looks.find((l) => l.image_url)?.image_url ?? looks[0]?.items.find((i) => i.image_url)?.image_url ?? null
                   return (
+                  <div key={label} className="relative shrink-0">
                   <button
-                    key={label}
                     type="button"
                     // Straight into the look itself, swiping through this occasion (Chloe, 2026-12-02).
                     onClick={() => {
@@ -672,7 +730,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                       setDeckIds(ids.length ? ids : looks.map((l) => l.look_id))
                       noteViewed(first.look_id); setOpenItem(null); setOpenMode(null); setOpenLook(first)
                     }}
-                    className="group app-photo relative shrink-0 w-[150px] sm:w-[230px] aspect-[3/4.1] !bg-[#DADBDE]"
+                    className="group app-photo relative block w-[150px] sm:w-[230px] aspect-[3/4.1] !bg-[#DADBDE]"
                   >
                     {cover && (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -690,6 +748,10 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
                       <span className={`block text-[14px] font-medium mt-0.5 ${cover ? 'text-white/80' : 'text-[#5B5F66]'}`}>{looks.length} look{looks.length === 1 ? '' : 's'}</span>
                     </span>
                   </button>
+                  {tidying === 'occasions' && (
+                    <RemoveButton label={label} onRemove={() => void tidy(label, Array.from(new Set(looks.map((l) => l.delivery_id).filter((id): id is string => !!id))))} />
+                  )}
+                  </div>
                   )
                 })}
               </div>
@@ -697,10 +759,13 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
           )}
 
           {/* YOUR INSPIRATION — every picture she dropped in. */}
-          {!related && !searched && !occasion && !shelf && !asking && (view.inspirations?.length ?? 0) > 0 && (
+          {!related && !searched && !occasion && !shelf && !asking && inspirations.length > 0 && (
             <div className="mt-10 sm:mt-14">
               <InspirationRow
-                pictures={view.inspirations!}
+                pictures={inspirations}
+                editing={tidying === 'inspirations'}
+                onEdit={readOnly ? undefined : () => setTidying((t) => (t === 'inspirations' ? null : 'inspirations'))}
+                onRemove={(p) => void tidy(p.title || 'Inspiration', p.delivery_id ? [p.delivery_id] : [], [p.id])}
                 onOpen={(deliveryId) => { setShelf({ key: 'inspiration', deliveryId }) }}
                 onSeeAll={() => setShelf({ key: 'inspiration' })}
               />
@@ -878,7 +943,10 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
  * far MYRA has got. A picture still styling shows STYLING… and the page
  * re-reads every 10 seconds until it lands, so leaving the sheet never loses it.
  */
-function InspirationRow({ pictures, onOpen, onSeeAll }: { pictures: ClientInspiration[]; onOpen: (deliveryId: string) => void; onSeeAll?: () => void }) {
+function InspirationRow({ pictures, onOpen, onSeeAll, editing = false, onEdit, onRemove }: {
+  pictures: ClientInspiration[]; onOpen: (deliveryId: string) => void; onSeeAll?: () => void
+  editing?: boolean; onEdit?: () => void; onRemove: (p: ClientInspiration) => void
+}) {
   const router = useRouter()
   const styling = pictures.some((p) => p.status === 'queued' || p.status === 'running')
   useEffect(() => {
@@ -888,7 +956,11 @@ function InspirationRow({ pictures, onOpen, onSeeAll }: { pictures: ClientInspir
   }, [styling, router])
   return (
     <section>
-      <SectionHead label="Your inspiration" onSeeAll={onSeeAll} />
+      <div className="flex items-center gap-5 mb-4 min-h-[44px]">
+        <h2 className="app-h2 mr-auto">Your inspiration</h2>
+        {onEdit && <button type="button" onClick={onEdit} aria-pressed={editing} className="app-link shrink-0 min-h-[44px]">{editing ? 'Done' : 'Edit'}</button>}
+        {onSeeAll && !editing && <button type="button" onClick={onSeeAll} className="app-link shrink-0 min-h-[44px]">See all</button>}
+      </div>
       <div className="app-row -mx-6 px-6 sm:-mx-10 sm:px-10 pb-2" data-lenis-prevent>
         {pictures.map((p) => {
           const working = p.status === 'queued' || p.status === 'running'
@@ -897,12 +969,12 @@ function InspirationRow({ pictures, onOpen, onSeeAll }: { pictures: ClientInspir
             : ready ? `${p.looks_count} outfit${p.looks_count === 1 ? '' : 's'}`
             : 'None kept'
           return (
+            <div key={p.id} className="relative shrink-0">
             <button
-              key={p.id}
               type="button"
               disabled={!ready}
               onClick={() => ready && onOpen(p.delivery_id!)}
-              className="shrink-0 w-[132px] md:w-[190px] text-left disabled:cursor-default"
+              className="block w-[132px] md:w-[190px] text-left disabled:cursor-default"
               title={p.title}
             >
               <span className="app-photo relative block w-full aspect-[3/4]">
@@ -920,10 +992,22 @@ function InspirationRow({ pictures, onOpen, onSeeAll }: { pictures: ClientInspir
               <span className="block mt-2 text-[15px] md:text-[17px] font-semibold text-[#0B0C0E]">{line}</span>
               <span className="block text-[15px] md:text-[17px] text-[#6B6F76] truncate">{p.title}</span>
             </button>
+            {/* One still styling is left to finish first. */}
+            {editing && !working && <RemoveButton label={p.title || 'this inspiration'} onRemove={() => onRemove(p)} />}
+            </div>
           )
         })}
       </div>
     </section>
+  )
+}
+
+/** The cross on a tile while she is tidying up. */
+function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} className="absolute top-0 right-0 z-10 w-[52px] h-[52px] flex items-center justify-center">
+      <span className="w-9 h-9 rounded-full bg-white text-[#0B0C0E] flex items-center justify-center shadow-[0_2px_10px_rgba(0,0,0,0.28)]"><CloseIcon className="w-[18px] h-[18px]" /></span>
+    </button>
   )
 }
 

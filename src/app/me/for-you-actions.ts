@@ -4,6 +4,7 @@
 // tap to answer. Runs for Alison signed in, or for Chloe testing as her from
 // HER VIEW (lib/client-member) — in which case nothing she would record is saved.
 
+import { tidiedDeliveries } from '@/lib/tidied'
 import { createAdminClient } from '@/lib/supabase-server'
 import { revalidatePath } from 'next/cache'
 import { resolveClientMember, firstNameOf } from '@/lib/client-member'
@@ -54,7 +55,8 @@ export async function loadForYou(asMemberId?: string): Promise<ForYouView> {
       admin.from('pilot_member').select('*').eq('member_id', me.memberId).single(),
       admin.from('pilot_delivery').select('delivery_id, occasion').eq('member_id', me.memberId),
     ])
-    const byDelivery = new Map<string, any>(((dels ?? []) as any[]).map((d) => [d.delivery_id, d]))
+    const tidied = await tidiedDeliveries(admin, me.memberId)
+    const byDelivery = new Map<string, any>(((dels ?? []) as any[]).filter((d) => !tidied.has(d.delivery_id)).map((d) => [d.delivery_id, d]))
     if (!byDelivery.size) return { ...base, looks: [] }
 
     const { data: looks } = await admin.from('pilot_look')

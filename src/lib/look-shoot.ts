@@ -98,6 +98,17 @@ export async function shootAskedLooks(lookIds: string[], budgetMs = 280_000):
 }
 
 /**
+ * REDO one look's picture, whatever it has now (a picture Chloe turned down).
+ * The old one stays in shoot_history; the look only changes when the new
+ * picture passes the same checks an ask does, one model only included.
+ */
+export async function reshootLook(lookId: string): Promise<{ imageUrl?: string; error?: string }> {
+  const renderer = editorialRendererAvailable() ? 'editorial' as const : modelRenderer()
+  if (!renderer) return { error: 'No picture-maker here (no OPENAI_API_KEY, no Higgsfield CLI or API keys)' }
+  return higgsfieldShootForLook(lookId, 'E5', { light: true, renderer, deidentify: true, requirePass: true })
+}
+
+/**
  * Start the shoot without holding her page. On Vercel it borrows the
  * looks-render function's 300s (the page has 60); locally it simply runs.
  */
