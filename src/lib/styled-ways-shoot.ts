@@ -15,6 +15,7 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { HIGGSFIELD_COMBOS, buildGenerationPrompt, buildReferenceUrls, type ShootItem } from '@/lib/higgsfield-shoot'
 import { runHiggsfieldGeneration, getHiggsfieldJob } from '@/app/admin/projects/higgsfield-actions'
 import { persistImageToCloudinary } from '@/lib/cloudinary-persist'
+import { checkOnePerson } from '@/lib/one-person'
 import { checkRenderFidelity } from '@/app/admin/ai/render-fidelity'
 import { rendererAvailable } from '@/lib/studio/render-queue'
 import { slotForItemType } from '@/lib/composer'
@@ -101,6 +102,14 @@ export async function shootStyledWay(admin: any, styledWayId: string, poseKey = 
       if (job.state === 'pending') return done({ error: 'Still rendering at Higgsfield — try again in a minute' })
       if (job.state === 'completed' && job.imageUrl) {
         const url = (await persistImageToCloudinary(job.imageUrl, { folder: 'higgsfield-shoots', publicId: `styled-way-${styledWayId}-${jobId.slice(0, 8)}` })) ?? job.imageUrl
+        // A recovered picture skipped the generator's own check (lib/one-person).
+        const one = await checkOnePerson(url)
+        if (!one.ok) {
+          // Counted and wrong is done with; one nobody could count stays recoverable.
+          const error = one.error ? `recovered shoot could not be checked: ${one.error}`.slice(0, 300) : 'recovered shoot rejected: it must show one model, once'
+          if (!one.error) await admin.from('styled_way').update({ shoot_error: error }).eq('styled_way_id', styledWayId)
+          return done({ error })
+        }
         return keep(url)
       }
     }

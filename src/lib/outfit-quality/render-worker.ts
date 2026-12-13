@@ -612,7 +612,7 @@ export function realQualityRenderAdapters(): RenderAdapters {
     },
     generate: async (prompt, referenceUrls, publicId) => {
       const { runHiggsfieldGeneration } = await import('@/app/admin/projects/higgsfield-actions')
-      const r = await runHiggsfieldGeneration(prompt, referenceUrls, publicId)
+      const r = await runHiggsfieldGeneration(prompt, referenceUrls, publicId, { retry: false })
       const providerJobId = r.providerJobIds?.[0]
       if (r.imageUrl) return { submitted: true, imageUrl: r.imageUrl, providerJobId }
       // Accepted but the result wasn't retrieved — recoverable, never re-created.

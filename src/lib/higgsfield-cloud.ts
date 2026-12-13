@@ -17,6 +17,7 @@
 import 'server-only'
 import crypto from 'node:crypto'
 import { persistImageToCloudinary } from '@/lib/cloudinary-persist'
+import { onePersonOnly, ONE_PERSON_CORRECTION } from '@/lib/one-person'
 
 const API = 'https://api.higgsfield.ai'
 const DEFAULT_MODEL = 'xai/grok-imagine-image-2.0'
@@ -51,9 +52,24 @@ const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
 /**
  * Prompt + public reference URLs → one picture persisted to Cloudinary under
  * higgsfield-shoots/<publicId>. Same shape as runHiggsfieldGeneration so a
- * caller can hold either. `budgetMs` bounds the wait for the render.
+ * caller can hold either. `budgetMs` bounds the wait for the render. Only a
+ * picture of one model, once, comes back (lib/one-person).
  */
 export async function runHiggsfieldCloudGeneration(
+  prompt: string,
+  referenceUrls: string[],
+  publicId: string,
+  opts: { budgetMs?: number } = {},
+): Promise<Awaited<ReturnType<typeof generateOnce>>> {
+  return onePersonOnly(
+    (attempt) => attempt === 1
+      ? generateOnce(prompt, referenceUrls, publicId, opts)
+      : generateOnce(prompt + ONE_PERSON_CORRECTION, referenceUrls, `${publicId}-again`, { budgetMs: 120_000 }),
+    { retryWithinMs: 130_000 },
+  )
+}
+
+async function generateOnce(
   prompt: string,
   referenceUrls: string[],
   publicId: string,

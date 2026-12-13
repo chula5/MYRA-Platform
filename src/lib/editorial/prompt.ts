@@ -31,7 +31,7 @@ export function buildEditorialPrompt(cast: EditorialCast, products: ShootItem[],
     `Image ${sceneImage} is the POSE, LIGHTING AND BACKGROUND reference. Reproduce all three exactly and take nothing else from it: not the person, the hair, the grey clothes or the grey bag.`,
     `POSE: she is ${pose.text}${hasBag ? `; ${pose.bag}` : '; she carries no bag'}.`,
     `SET AND LIGHT: ${bg.text}.`,
-    'Full-length framing: her whole body from head to shoes fits inside the frame, with space above her head, below her feet and at both sides. One woman only. No text, no logo, no watermark, no lettering anywhere.',
+    'Full-length framing: her whole body from head to shoes fits inside the frame, with space above her head, below her feet and at both sides. ONE woman, shown ONCE, in ONE single photograph: never a second figure, a pair, a side-by-side, a split screen or a collage. No text, no logo, no watermark, no lettering anywhere.',
     notes ? `MANDATORY CORRECTIONS (the previous picture misrepresented the clothes): ${notes}` : '',
   ].filter(Boolean).join('\n')
 }

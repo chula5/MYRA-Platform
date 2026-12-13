@@ -14,8 +14,7 @@
 //                   (lib/look-shoot shootAskedLooks — 2026-12-02)
 
 import { NextRequest, NextResponse } from 'next/server'
-import { renderMemberLooks, shootAskedLooks } from '@/lib/look-shoot'
-import { higgsfieldShootForLook } from '@/app/admin/private-stylist/actions'
+import { renderMemberLooks, reshootLook, shootAskedLooks } from '@/lib/look-shoot'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -32,7 +31,7 @@ export async function GET(req: NextRequest) {
   const asked = (q.get('looks') ?? '').split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s)).slice(0, 12)
   if (asked.length) return NextResponse.json(await shootAskedLooks(asked))
   const look = q.get('look')
-  if (look) return NextResponse.json(await higgsfieldShootForLook(look, 'E5', { light: true }))
+  if (look) return NextResponse.json(await reshootLook(look))
   const limit = Math.max(1, Math.min(40, Number(q.get('limit') ?? 6) || 6))
   const budgetMs = Math.max(60_000, Math.min(60 * 60_000, Number(q.get('budget') ?? 280_000) || 280_000))
   return NextResponse.json(await renderMemberLooks({ memberId: q.get('member') ?? undefined, limit, budgetMs }))

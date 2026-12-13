@@ -22,6 +22,7 @@
 // Nothing in any part → nothing sent. Silence reads as taste.
 
 import 'server-only'
+import { tidiedDeliveries } from '@/lib/tidied'
 import { memberCardShell, siteUrl, sentenceCase } from './email'
 import { greetingName } from './black-friday-email'
 import { thumbUrl } from '@/lib/image-utils'
@@ -84,7 +85,8 @@ async function looksThisWeek(admin: any, memberId: string, since: string, reach?
   const { data: deliveries } = await admin.from('pilot_delivery')
     .select('delivery_id, request_text, sent_at').eq('member_id', memberId).gte('sent_at', since)
     .not('request_text', 'ilike', `${EMAILED_PREFIX}%`)
-  const ids = ((deliveries ?? []) as any[]).map((d) => d.delivery_id)
+  const tidied = await tidiedDeliveries(admin, memberId)
+  const ids = ((deliveries ?? []) as any[]).map((d) => d.delivery_id).filter((id) => !tidied.has(id))
   if (!ids.length) return []
   const labelOf = new Map(((deliveries ?? []) as any[]).map((d) => [d.delivery_id, String(d.request_text ?? '')]))
   const { data: looks } = await admin.from('pilot_look')
