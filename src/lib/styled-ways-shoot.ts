@@ -32,11 +32,12 @@ async function fidelityOf(imageUrl: string, shootItems: ShootItem[]): Promise<{ 
     const check = await checkRenderFidelity(imageUrl, shootItems
       .filter((i): i is ShootItem & { image_url: string } => !!i.image_url)
       .map((i) => ({ label: [i.brand_name, i.product_name].filter(Boolean).join(' — ') || String(i.item_type), image_url: i.image_url })))
-    if (!check.passed && !check.error) {
+    if (check.error) return { ok: false, score: null, error: `pieces could not be checked: ${check.error}`.slice(0, 300) }
+    if (!check.passed) {
       return { ok: false, score: check.score, error: `fidelity ${Math.round(check.score * 100)}%: ${check.issues?.slice(0, 2).map((x: any) => x?.issue ?? x).join('; ')}`.slice(0, 300) }
     }
     return { ok: true, score: check.score }
-  } catch (err) { console.error('[styled-ways-shoot] fidelity', err); return { ok: true, score: null } }
+  } catch (err) { console.error('[styled-ways-shoot] fidelity', err); return { ok: false, score: null, error: 'pieces could not be checked' } }
 }
 
 /** Make the picture of one kept way and write it onto the row. */

@@ -314,6 +314,8 @@ async function renderRescueJob(
         }))
       const first = await checkRenderFidelity(res.imageUrl, fidelityItems)
       await logRenderCheck({ outfitId: plan.outfitId, imageUrl: res.imageUrl, attempt: 1, result: first })
+      // A check that never ran is not a pass, and not worth paying for a second picture.
+      if (first.error) return { error: `The pieces could not be checked (${first.error}), so the picture was not used` }
       if (!first.passed) {
         const retryPrompt = first.correctiveNotes
           ? `${prompt}\n\nMANDATORY CORRECTIONS — the previous render misrepresented the clothes: ${first.correctiveNotes}`
@@ -326,7 +328,8 @@ async function renderRescueJob(
         res = retry
       }
     } catch (err) {
-      console.error('[renderRescueJob] fidelity check errored — continuing unchecked', err)
+      console.error('[renderRescueJob] fidelity check errored', err)
+      return { error: 'The pieces could not be checked, so the picture was not used' }
     }
   }
   return res

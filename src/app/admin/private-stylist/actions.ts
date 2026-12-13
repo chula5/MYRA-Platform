@@ -69,7 +69,7 @@ import { ownerRefsForMember, isOwnedItem, styledInCounts } from '@/lib/wardrobe/
 import { resolveClientMember, firstNameOf } from '@/lib/client-member'
 import { whyThisSuitsHer } from '@/lib/look-why'
 import { CLIENT_OCCASIONS, occasionsForMember } from '@/lib/client-occasions'
-import { checkRenderFidelity } from '@/app/admin/ai/render-fidelity'
+import { checkRenderFidelity, fidelityHolds, type FidelityResult } from '@/app/admin/ai/render-fidelity'
 import { loadMemberSizeProfile, filterItemsForShopper } from '@/lib/size-availability'
 import { checkSizesForMember } from '@/lib/look-size-check'
 import { judgeLooksForMember, lookPasses, checkDidNotRun, CHECK_DOWN_ERROR } from '@/lib/look-check'
@@ -3043,8 +3043,9 @@ export async function higgsfieldShootForLook(
   poseKey = 'E5',
   // renderer: 'cloud' shoots over the Higgsfield API (Vercel); default is the Mac CLI.
   // deidentify: re-host the references with faces pixelated (lib/higgsfield-refs) so the
-  //   brand's model is not copied. requirePass: a render that fails the fidelity
-  //   check is kept in history but never becomes the look's picture (member asks).
+  //   brand's model is not copied. EVERY shoot must pass the fidelity check to
+  //   become the look's picture; one that fails, or could not be checked, waits
+  //   in history (Chloe, 2026-12-13). requirePass is kept for its callers only.
   // renderer 'editorial': the scene-and-model library on OpenAI (lib/editorial) — a
   //   different approved model and one of Chloe's scenes each time, in rotation.
   //   castOffset separates looks shot side by side, which cannot see each other's choice.
@@ -3102,6 +3103,7 @@ export async function higgsfieldShootForLook(
   const generate = (p: string, r: string[], id: string): Promise<{ imageUrl?: string; imageUrls?: string[]; error?: string }> =>
     cast ? runEditorialGeneration(shootItems, r, id, cast, { notes: p.length > prompt.length ? p.slice(prompt.length).replace(/^[\s\S]*?clothes:\s*/, '') : undefined })
       : opts.renderer === 'cloud' ? runHiggsfieldCloudGeneration(p, r, id) : runHiggsfieldGeneration(p, r, id)
+  const shotAt = Date.now()
   let gen = await generate(prompt, refs, `pilot-look-${lookId}-${Date.now()}`)
   if (!gen.imageUrl) return gen
 
@@ -3110,56 +3112,43 @@ export async function higgsfieldShootForLook(
   // photos (for owned pieces, the extracted cutout). Fail → one retry with
   // corrective notes; second failure → the render is kept in history, flagged,
   // and does NOT become the look's image.
-  let fidelity: { score: number; passed: boolean; issues: any[] } | null = null
-  try {
-    const fidelityItems = shootItems
-      .filter((i): i is ShootItem & { image_url: string } => !!i.image_url)
-      .map((i) => ({ label: [i.brand_name, i.product_name].filter(Boolean).join(' — ') || String(i.item_type), image_url: i.image_url }))
-    const first = await checkRenderFidelity(gen.imageUrl, fidelityItems)
-    fidelity = { score: first.score, passed: first.passed, issues: first.issues }
-    if (!first.passed && !first.error && !opts.light) {
-      const retryPrompt = first.correctiveNotes
-        ? `${prompt}\n\nMANDATORY CORRECTIONS — the previous render misrepresented the clothes: ${first.correctiveNotes}`
-        : prompt
-      const retry = await generate(retryPrompt, refs, `pilot-look-${lookId}-${Date.now()}`)
-      if (retry.imageUrl) {
-        const second = await checkRenderFidelity(retry.imageUrl, fidelityItems)
-        const secondFidelity = { score: second.score, passed: second.passed, issues: second.issues }
-        if (second.passed || second.error) {
-          gen = retry
-          fidelity = secondFidelity
-        } else {
-          // BOTH attempts are kept. The first used to be discarded here — its
-          // file survived on Cloudinary but the URL was lost — and the retry is
-          // often the WORSE of the two: corrective notes told it to fix a
-          // striped blouse and it changed the trousers instead. Measured on
-          // 23 Aug: 72%→42%, 55%→35%, 62%→62%. Throwing away the better image
-          // and showing her the worse one is not a defensible default.
-          const history: any[] = Array.isArray(look.shoot_history) ? look.shoot_history : []
-          const at = new Date().toISOString()
-          history.push({ url: gen.imageUrl, pose: poseKey, ...castTag, created_at: at, fidelity, flagged: true, attempt: 1 })
-          history.push({ url: retry.imageUrl, pose: poseKey, ...castTag, created_at: at, fidelity: secondFidelity, flagged: true, attempt: 2 })
-          await admin.from('pilot_look').update({ shoot_history: history.slice(-12) }).eq('look_id', lookId)
-          revalidatePath(PATH)
-          const best = Math.round(Math.max(first.score, second.score) * 100)
-          return { error: `Render misrepresented the clothes on both attempts — best was ${best}% faithful. Both are on the look to keep or reshoot.` }
-        }
-      }
-    }
-  } catch (err) {
-    console.error('[higgsfieldShootForLook] fidelity check errored — continuing unchecked', err)
-  }
-
-  // A member's ask shows her the picture only when it is faithful to the
-  // clothes; otherwise the grid of pieces stays and the render waits in history.
-  // The checker fails a render on any one nit (navy velvet read as black), so
-  // 80%+ faithful still counts: tested 2026-12-02, an 85% render was a good picture.
-  if (opts.requirePass && fidelity && !fidelity.passed && fidelity.score < 0.8) {
+  const fidelityItems = shootItems
+    .filter((i): i is ShootItem & { image_url: string } => !!i.image_url)
+    .map((i) => ({ label: [i.brand_name, i.product_name].filter(Boolean).join(' — ') || String(i.item_type), image_url: i.image_url }))
+  const recorded = (f: FidelityResult) => ({ score: f.score, passed: f.passed, issues: f.issues, ...(f.error ? { error: f.error } : {}) })
+  const waitInHistory = async (shots: { url: string; f: FidelityResult }[]) => {
     const history: any[] = Array.isArray(look.shoot_history) ? look.shoot_history : []
-    history.push({ url: gen.imageUrl, pose: poseKey, ...castTag, created_at: new Date().toISOString(), fidelity, flagged: true })
+    const at = new Date().toISOString()
+    shots.forEach((s, i) => history.push({ url: s.url, pose: poseKey, ...castTag, created_at: at, fidelity: recorded(s.f), flagged: true, ...(s.f.error ? { unchecked: true } : {}), ...(shots.length > 1 ? { attempt: i + 1 } : {}) }))
     await admin.from('pilot_look').update({ shoot_history: history.slice(-12) }).eq('look_id', lookId)
-    return { error: `Render failed the fidelity check (${Math.round(fidelity.score * 100)}%) — kept in history, grid stays` }
   }
+  let check = await checkRenderFidelity(gen.imageUrl, fidelityItems)
+  // One corrective retry. A light shoot runs inside a 300s function, so it
+  // tries again only while there is time for a second picture and its check.
+  if (!check.error && !fidelityHolds(check) && (!opts.light || Date.now() - shotAt < 120_000)) {
+    const first = { url: gen.imageUrl, f: check }
+    const retry = await generate(check.correctiveNotes
+      ? `${prompt}\n\nMANDATORY CORRECTIONS — the previous render misrepresented the clothes: ${check.correctiveNotes}`
+      : prompt, refs, `pilot-look-${lookId}-${Date.now()}`)
+    if (retry.imageUrl) {
+      const second = await checkRenderFidelity(retry.imageUrl, fidelityItems)
+      if (!fidelityHolds(second)) {
+        // Both attempts are kept: the retry is often the worse of the two.
+        await waitInHistory([first, { url: retry.imageUrl, f: second }])
+        revalidatePath(PATH)
+        return { error: `Render misrepresented the clothes on both attempts — best was ${Math.round(Math.max(first.f.score, second.score) * 100)}% faithful. Both are on the look to keep or reshoot.` }
+      }
+      gen = retry
+      check = second
+    }
+  }
+  if (!fidelityHolds(check)) {
+    await waitInHistory([{ url: gen.imageUrl as string, f: check }])
+    return { error: check.error
+      ? `The pieces could not be checked (${check.error}) — kept in history, not shown`
+      : `Render failed the fidelity check (${Math.round(check.score * 100)}%) — kept in history, not shown` }
+  }
+  const fidelity = recorded(check)
 
   // Append to history rather than replacing — the previous shoot stays
   // reachable. EVERY frame the generation returned goes in, not just the one
