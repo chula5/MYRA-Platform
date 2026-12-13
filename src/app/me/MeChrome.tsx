@@ -14,6 +14,7 @@ import WardrobeButton from '@/components/me/WardrobeButton'
 import SaleButton from '@/components/me/SaleButton'
 import MobileTabBar, { TabIcon } from '@/components/me/MobileTabBar'
 import StylingBadge from '@/components/me/StylingBadge'
+import TryOnTray from '@/components/me/TryOnTray'
 import { MEMBER_HOME } from '@/lib/member-home'
 
 function activeRoom(path: string): RoomId {
@@ -80,6 +81,8 @@ export default function MeChrome() {
       <MobileTabBar active={active} />
       {/* The dress form that says what MYRA is styling: it follows her from room to room. */}
       <StylingBadge />
+      {/* Her avatar being dressed: the chip that says keep browsing, then shows her the picture. */}
+      <TryOnTray />
     </>
   )
 }

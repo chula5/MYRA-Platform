@@ -23,6 +23,7 @@ import StylingBadge from '@/components/me/StylingBadge'
 import { PIECE_SAVED_EVENT } from '@/components/me/SaveScreenshot'
 import { STYLING_OPEN_EVENT, clearStylingReady, getStylingProgress, keepWatchingStyling, publishStyling, stopWatchingStyling } from '@/components/me/styling-progress'
 import { WAYS } from '@/lib/styled-ways-core'
+import StylingBar from '@/components/me/StylingBar'
 import { useScrollTo } from '@/lib/smooth-scroll'
 import { CloseIcon, TagIcon } from '@/components/me/AppIcons'
 import { loadShopBrain, type ShopBrainView, type ShopPiece } from './shop-brain-actions'
@@ -149,7 +150,18 @@ const DOOR_TABS: { id: Door; label: string; short: string }[] = [
 // left out (rule 2026-12-04: no piece grid as a stand-in).
 function LookThumb({ look }: { look: StyledLook; heroId?: string }) {
   const [gone, setGone] = useState(false)
-  if (!look.image_url || gone) return null
+  // No model photo: the outfit as four of its pieces, so a styled piece always shows its outfits.
+  if (!look.image_url || gone) {
+    const pics = (look.items ?? []).map((it) => it.image_url).filter((u): u is string => !!u).slice(0, 4)
+    if (!pics.length) return null
+    return (
+      <div className="aspect-[3/4] bg-white rounded-[10px] overflow-hidden grid grid-cols-2 grid-rows-2 gap-px">
+        {pics.map((u, i) => (
+          <div key={i} className="relative bg-[#F1F2F4]"><FallbackImage src={u} thumbWidth={200} alt="" className="absolute inset-0 w-full h-full object-cover" /></div>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="relative aspect-[3/4] bg-[#DADBDE] rounded-[10px] overflow-hidden">
       <FallbackImage src={look.image_url} thumbWidth={360} alt="" onGone={() => setGone(true)} className="absolute inset-0 w-full h-full object-cover object-top" />
@@ -160,7 +172,7 @@ function LookThumb({ look }: { look: StyledLook; heroId?: string }) {
 // THREE OUTFITS for one of her pieces, side by side — or quiet placeholders
 // while MYRA is still putting them together.
 function ThreeLooks({ looks, heroId, working, note }: { looks?: StyledLook[]; heroId?: string; working?: boolean; note?: string }) {
-  const shot = looks?.filter((l) => l.image_url)
+  const shot = looks?.filter((l) => l.image_url || l.items?.some((it) => it.image_url))
   if (shot?.length) {
     return (
       <div className="grid grid-cols-3 gap-2">
@@ -197,8 +209,11 @@ function StyledPiece({ piece, looks, working, note, active, onPick }: {
       </div>
       {/* Its outfits sit right under it, already there — no loader to flip
           over, nothing to wait for (Chloe, 2026-12-04). */}
-      {!!looks?.some((l) => l.image_url) && (
+      {looks?.length ? (
         <div className="mt-2"><ThreeLooks looks={looks} heroId={piece.item_id} /></div>
+      ) : (
+        // Not styled yet: say so, rather than let "styled for you" promise outfits that are not there.
+        <p className="mt-2 text-[15px] font-medium text-[#5B5F66]">{working ? 'Styling…' : 'Tap to style'}</p>
       )}
       {/* The piece whose outfits are open below says so in its name — there is
           no card left to shade. */}
@@ -352,6 +367,11 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
   // watches the shelf fill. A piece never styled before reads as "working";
   // one MYRA could not style says so.
   const done = useRef<Set<string>>(new Set())
+  // When each piece's styling began, for the bar that says how long is left.
+  const startedAt = useRef<Record<string, number>>({})
+  const mountedAt = useRef(Date.now())
+  // Her kept outfits have been read: the tile can say how many pieces are styled.
+  const [warmed, setWarmed] = useState(false)
 
   // Watch pieces until MYRA has finished them. A piece she tapped herself
   // turns the pill to READY when its outfits land.
@@ -389,6 +409,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
       const w = await warmUpShopBrain(testMemberId).catch(() => ({ looks: {} as Record<string, StyledWayLook[]>, working: [] as string[], capped: false }))
       if (!live) return
       setLooks((l) => ({ ...l, ...w.looks }))
+      setWarmed(true)
       for (const id of ids) if ((w.looks[id]?.length ?? 0) >= 3) done.current.add(id)
       let pending = ids.filter((id) => !done.current.has(id))
       for (const id of pending) if (!w.working.includes(id) && !w.looks[id]) {
@@ -415,6 +436,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
     if ((looks[id]?.length ?? 0) >= WAYS) return
     done.current.delete(id)
     tapped.current.add(id)
+    startedAt.current[id] = Date.now()
     setFailed((f) => { const n = { ...f }; delete n[id]; return n })
     setTrack((t) => (t.includes(id) ? t : [...t, id]))
     const r = await openWaysToWear(id, {}, testMemberId).catch(() => null)
@@ -503,13 +525,14 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
             )}
           </>
         ) : current && currentWorking && !failed[current.item_id] ? (
-          <p className="text-[17px] xl:text-[19px] text-[#5B5F66] animate-pulse">MYRA is styling it…</p>
+          <StylingBar since={startedAt.current[current.item_id] ?? mountedAt.current} />
         ) : (
           <p className="text-[19px] xl:text-[21px] text-[#5B5F66]">{(current && failed[current.item_id]) ?? 'Tap a piece to see it styled.'}</p>
         )}
       </div>
     </>
   )
+  const styledCount = view.saved.filter((s) => (looks[s.item_id]?.length ?? 0) > 0).length
   const firstLook = current ? looks[current.item_id]?.[0] : undefined
   const styledCover = firstLook?.image_url ?? current?.image_url ?? null
   return (
@@ -546,7 +569,7 @@ export default function ShopBrain({ testMemberId, initialView, onReady, onSale, 
         // is the real length of what is behind the tile; an empty door is not drawn.
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {view.saved.length > 0 ? (
-            <Tile hero kicker="For you" count={view.saved.length} line={`${view.saved.length === 1 ? 'piece' : 'pieces'} styled for you`}
+            <Tile hero kicker="For you" count={view.saved.length} line={!warmed || styledCount >= view.saved.length ? `${view.saved.length === 1 ? 'piece' : 'pieces'} styled for you` : `saved ${view.saved.length === 1 ? 'piece' : 'pieces'} · ${styledCount} styled`}
               note="Outfits built around what you save, try on and keep." image={styledCover} onClick={() => toggle('styled')} />
           ) : view.similar.length > 0 ? (
             <Tile hero kicker="For you" count={view.similar.length} line={`new ${view.similar.length === 1 ? 'pick' : 'picks'} for you`}
