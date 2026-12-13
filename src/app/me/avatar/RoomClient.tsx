@@ -1,13 +1,15 @@
 'use client'
 
 // MY AVATAR — the room (Chloe's sketch, 2026-11-09): her avatar in the middle, the pieces
-// she has on docked at the edges of the grey stage (tops and jackets left; bottoms, scarves,
+// she has on docked at the edges of the grey stage (tops, jackets and bags left; bottoms, scarves,
 // belts and shoes right), a shelf bar, a swipe rail, ways under it, Undress / Finish.
 // Swaps are instant: every piece was shot once on her avatar and kept as a layer.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import type { RoomView, RoomPiece } from '@/lib/avatar/wardrobe'
+import { defaultWayFor } from '@/lib/avatar/way-default'
 import { loadMyRoom, nudgeMyWardrobe, finishMyLook, retryMyLayers, deleteMyLook, shootMyWay, reshootMyPiece } from './room-actions'
+import { beltSpread, type Spread } from './belt-spread'
 
 const STAGE = '#E4E2DD'
 const EYEBROW = 'text-[15px] font-medium text-[#5B5F66]'
@@ -23,6 +25,7 @@ const SHELVES: { family: string; label: string; side: 'left' | 'right' }[] = [
   { family: 'scarf', label: 'Scarves', side: 'right' },
   { family: 'belt', label: 'Belts', side: 'right' },
   { family: 'shoes', label: 'Shoes', side: 'right' },
+  { family: 'bag', label: 'Bags', side: 'left' },
 ]
 const sideOf = (family: string) => SHELVES.find((s) => s.family === family)?.side ?? 'right'
 
@@ -34,9 +37,7 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
   const startPiece = startItem ? initial.pieces.find((p) => p.item_id === startItem) ?? null : null
   const [on, setOn] = useState<On>(() => {
     if (!startPiece) return {}
-    const ways = initial.ways.filter((w) => w.item_types.includes(startPiece.item_type))
-    const def = ways.find((w) => w.is_default) ?? ways[0]
-    return { [startPiece.item_id]: def?.way_key ?? '' }
+    return { [startPiece.item_id]: defaultWayFor(initial.ways, startPiece.item_type)?.way_key ?? '' }
   })
   const [chosen, setChosen] = useState<Set<string>>(new Set())   // pieces whose way she picked herself
   const [shelf, setShelf] = useState<string>(() => startPiece?.family ?? SHELVES.find((s) => initial.pieces.some((p) => p.family === s.family))?.family ?? 'top')
@@ -106,6 +107,21 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
 
   const outerClip = worn.find((w) => w.piece.family === 'outer' && w.layer?.clip_url)?.layer?.clip_url ?? null
 
+  // a belt over a top: drawn as wide as the top is at her waist, so no knit shows either side of it
+  const beltOn = worn.find((w) => w.piece.family === 'belt' && w.layer?.layer_url)
+  const beltUnders = beltOn ? worn.filter((w) => (w.piece.family === 'top' || w.piece.family === 'dress') && w.layer?.layer_url && w.z < beltOn.z).map((w) => w.layer!.layer_url!) : []
+  const spreadKey = beltOn && beltUnders.length ? [beltOn.layer!.layer_url, ...beltUnders].join('|') : ''
+  const [spread, setSpread] = useState<{ key: string; s: Spread } | null>(null)
+  useEffect(() => {
+    if (!spreadKey || !beltOn) return
+    let alive = true
+    const aspect = view.avatar.width && view.avatar.height ? view.avatar.height / view.avatar.width : 1.5
+    beltSpread(view.avatar.base_url, beltOn.layer!.layer_url!, beltUnders, aspect).then((s) => { if (alive) setSpread({ key: spreadKey, s }) })
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spreadKey, view.avatar.base_url])
+  const beltScale = spread && spread.key === spreadKey && spread.s.scale > 1 ? spread.s : null
+
   const putOn = (p: RoomPiece) => {
     setError(null)
     setOn((cur) => {
@@ -120,23 +136,25 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
           ((p.family === 'top' || p.family === 'bottom') && q.family === 'dress')
         if (!clash) n[id] = way
       }
-      const ways = waysFor(p)
-      const def = ways.find((w) => w.is_default) ?? ways[0]
-      n[p.item_id] = def?.way_key ?? ''
+      n[p.item_id] = defaultWayFor(waysFor(p), p.item_type)?.way_key ?? ''
       return n
     })
     setChosen((c) => { const n = new Set(c); n.delete(p.item_id); return n })
+    // a saved bag (or a way never queued) has nothing shot yet: shoot its default way now
+    const def = defaultWayFor(waysFor(p), p.item_type)?.way_key
+    if (!on[p.item_id] && def && !p.layers.some((l) => l.way_key === def)) requestShot(p.item_id, def)
+  }
+  const requestShot = (itemId: string, way: string) => {
+    const key = `${itemId}|${way}`
+    setRequested((r) => new Set(r).add(key))
+    shootMyWay(itemId, way).then((res) => { if (res.error) { setError(res.error); setRequested((r) => { const n = new Set(r); n.delete(key); return n }) } }).catch(() => undefined)
   }
   const takeOff = (id: string) => setOn((cur) => { const n = { ...cur }; delete n[id]; return n })
   const pickWay = (p: RoomPiece, way: string) => {
     setOn((cur) => ({ ...cur, [p.item_id]: way }))
     setChosen((c) => new Set(c).add(p.item_id))
-    if (!readyLayer(p, way)) {
-      // not shot yet: ask for it now; the stage switches to it the moment it lands
-      const key = `${p.item_id}|${way}`
-      setRequested((r) => new Set(r).add(key))
-      shootMyWay(p.item_id, way).then((res) => { if (res.error) { setError(res.error); setRequested((r) => { const n = new Set(r); n.delete(key); return n }) } }).catch(() => undefined)
-    }
+    // not shot yet: ask for it now; the stage switches to it the moment it lands
+    if (!readyLayer(p, way)) requestShot(p.item_id, way)
   }
   // a requested way that has landed is no longer outstanding
   useEffect(() => {
@@ -181,19 +199,12 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
 
   return (
     <div className="space-y-5 pb-20">
-      {/* progress: a quiet line, not a bar */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-[#5B5F66]">
-        {shooting > 0 ? (
-          <span className="inline-flex items-center gap-2"><span className="inline-block h-2 w-2 rounded-full bg-[#141414] animate-pulse" />MYRA is shooting your pieces · {view.progress.ready} of {view.progress.total} ready</span>
-        ) : view.progress.total > 0 ? (
-          <span>{view.progress.ready} layers ready · every swap is instant</span>
-        ) : (
-          <span>Nothing in your wardrobe yet that the avatar can wear.</span>
-        )}
-        {view.progress.failed > 0 && (
-          <button type="button" className="underline underline-offset-4" onClick={() => start(async () => { await retryMyLayers(); await refresh() })}>{view.progress.failed} didn&apos;t come out · try again</button>
-        )}
-      </div>
+      {/* only said when there is something to say: pieces still being shot, or none at all */}
+      {shooting > 0 ? (
+        <p className="inline-flex items-center gap-2 text-[15px] text-[#5B5F66]"><span className="inline-block h-2 w-2 rounded-full bg-[#141414] animate-pulse" />Dressing your avatar · {view.progress.ready} of {view.progress.total}</p>
+      ) : view.progress.total === 0 ? (
+        <p className="app-sub">Nothing in your wardrobe yet that the avatar can wear.</p>
+      ) : null}
       {error && <p className="text-[16px] text-[#B83A3A]">{error}</p>}
 
       <div className="lg:grid lg:grid-cols-[minmax(0,auto)_minmax(0,1fr)] lg:items-start lg:gap-8 space-y-5 lg:space-y-0">
@@ -204,6 +215,7 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
             <img src={view.avatar.base_url} alt="Your avatar" className="absolute inset-0 h-full w-full" draggable={false} />
             {worn.filter((w) => w.layer).sort((a, b) => a.z - b.z).map((w) => {
               const under = outerClip && (w.piece.family === 'top' || w.piece.family === 'scarf') && w.z < 8
+              const widen = beltScale && w.piece.family === 'belt' ? { transform: `scaleX(${beltScale.scale})`, transformOrigin: `${beltScale.originX}% 50%` } : {}
               return (
                 <img
                   key={`${w.piece.item_id}-${w.way}`}
@@ -211,7 +223,7 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
                   alt=""
                   draggable={false}
                   className="absolute inset-0 h-full w-full transition-opacity duration-150"
-                  style={{ zIndex: w.z, ...(under ? { WebkitMaskImage: `url(${outerClip})`, maskImage: `url(${outerClip})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {}) }}
+                  style={{ zIndex: w.z, ...widen, ...(under ? { WebkitMaskImage: `url(${outerClip})`, maskImage: `url(${outerClip})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {}) }}
                 />
               )
             })}
@@ -254,15 +266,16 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
           const isOn = !!on[p.item_id]
           const ready = anyReady(p)
           const failed = allFailed(p)
+          const untouched = !p.layers.length && !Array.from(requested).some((k) => k.startsWith(`${p.item_id}|`))
           return (
             <button key={p.item_id} type="button" aria-pressed={isOn} onClick={() => putOn(p)} className="relative flex-none w-[112px] sm:w-[128px] snap-start text-left">
               <div className="relative h-[140px] sm:h-[160px] overflow-hidden rounded-[14px] bg-[#DADBDE]">
                 {p.image_url && <img src={p.image_url} alt="" onError={(e) => { const tile = e.currentTarget.closest('button'); if (tile) tile.style.display = 'none' }} className={`h-full w-full object-cover ${ready ? '' : 'opacity-50'}`} />}
-                {!ready && <span className="absolute inset-x-0 bottom-0 bg-[#141414]/80 py-1 text-center text-[15px] text-white">{failed ? 'Didn’t come out' : 'Shooting'}</span>}
+                {!ready && <span className="absolute inset-x-0 bottom-0 bg-[#141414]/80 py-1 text-center text-[15px] text-white">{failed ? 'Didn’t come out' : untouched ? 'Tap to try on' : 'Shooting'}</span>}
                 {isOn && <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-[#141414] text-[15px] text-white">✓</span>}
               </div>
               <p className="mt-2 line-clamp-2 text-[15px] leading-[1.25] text-[#0B0C0E]">{p.name}</p>
-              {p.brand && <p className="mt-0.5 truncate text-[15px] text-[#7C838B]">{p.brand}</p>}
+              {(p.brand || p.saved) && <p className="mt-0.5 truncate text-[15px] text-[#7C838B]">{[p.brand, p.saved ? 'Saved' : null].filter(Boolean).join(' · ')}</p>}
             </button>
           )
         })}
@@ -288,8 +301,8 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
           </>
         )}
         {shownPiece && (
-          <button type="button" onClick={() => reshoot(shownPiece)} disabled={requested.has(`${shownPiece.item_id}|*`)} className="ml-auto text-[15px] text-[#5B5F66] underline underline-offset-4 disabled:no-underline disabled:opacity-60">
-            {requested.has(`${shownPiece.item_id}|*`) ? 'Shooting again' : 'Shoot again'}
+          <button type="button" onClick={() => reshoot(shownPiece)} disabled={requested.has(`${shownPiece.item_id}|*`)} className="app-chip ml-auto !px-4 !py-2 !text-[15px] disabled:opacity-60">
+            {requested.has(`${shownPiece.item_id}|*`) ? 'Redoing…' : 'Redo this piece'}
           </button>
         )}
       </div>
@@ -299,6 +312,11 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
         <button type="button" onClick={() => { setOn({}); setChosen(new Set()); setShowFinish(null) }} className={`${PILL} flex-1 border-[#141414] py-3`}>Undress</button>
         <button type="button" onClick={finish} disabled={!!finishing || !worn.some((w) => w.layer)} className={`${PILL} ${PILL_ON} flex-1 py-3`}>Finish the look</button>
       </div>
+      {view.progress.failed > 0 && shooting === 0 && (
+        <button type="button" disabled={pending} onClick={() => start(async () => { await retryMyLayers(); await refresh() })} className="app-chip !px-4 !py-2 !text-[15px] disabled:opacity-60">
+          Redo {view.progress.failed === 1 ? '1 piece' : `${view.progress.failed} pieces`}
+        </button>
+      )}
       </div>
       </div>
 
@@ -324,9 +342,9 @@ export default function RoomClient({ initial, startItem = null, onDelete }: { in
       )}
 
       {onDelete && (
-        <p className="pt-6 text-[15px] text-[#5B5F66]">
-          <button type="button" className="underline underline-offset-4" onClick={onDelete}>Delete my avatar</button> · removes the avatar and every picture made from it.
-        </p>
+        <div className="pt-6">
+          <button type="button" className="app-chip !px-4 !py-2 !text-[15px] !text-[#5B5F66]" onClick={onDelete}>Delete my avatar</button>
+        </div>
       )}
     </div>
   )
