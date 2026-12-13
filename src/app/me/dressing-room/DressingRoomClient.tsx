@@ -47,6 +47,9 @@ const CARD = 'app-card'
 // emails turned up. A link can open a shelf — /me/dressing-room?tab=saved,
 // or the old #saved-pieces / #email-finds / ?piece= — and the tour asks for
 // one with the DRESSING_TAB_EVENT.
+/** Roughly how long a build takes; the bar is two-thirds full by then. */
+const BUILD_USUALLY_MS = 14_000
+
 export type DressingTab = 'wardrobe' | 'styled' | 'saved' | 'email' | 'searches'
 export const DRESSING_TAB_EVENT = 'myra:dressing-tab'
 const TABS: { id: DressingTab; label: string }[] = [
@@ -119,6 +122,18 @@ export default function DressingRoomClient({
   const [loadingWorn, setLoadingWorn] = useState(false)
   const [styling, setStyling] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  // The ask box stays shut until she presses Build outfit (Chloe, 2026-12-13).
+  const [askOpen, setAskOpen] = useState(false)
+  // How far along the build is, 0–100: a bar that fills towards the usual wait
+  // and only reaches the end when the outfits are really there.
+  const [progress, setProgress] = useState(0)
+  useEffect(() => {
+    if (!styling) { setProgress(0); return }
+    const started = Date.now()
+    setProgress(3)
+    const id = setInterval(() => setProgress(Math.min(96, 3 + 93 * (1 - Math.exp(-(Date.now() - started) / BUILD_USUALLY_MS)))), 200)
+    return () => clearInterval(id)
+  }, [styling])
   // Only the latest tap's outfits are shown, however fast she moves.
   const wanted = useRef<string | null>(null)
   // Under a tapped tile: the studio outfits the piece is in (read once per piece) and the look she opened.
@@ -129,6 +144,7 @@ export default function DressingRoomClient({
 
   /** Tapping a piece shows the looks she already has with it — free and instant. */
   async function pick(p: DressingRoomPiece) {
+    if (picked?.item_id !== p.item_id) setAskOpen(false)
     setPicked(p)
     setWorn([])
     setLooks([])
@@ -158,16 +174,17 @@ export default function DressingRoomClient({
   const avatarWears = (p: DressingRoomPiece) =>
     ['top', 'bottom', 'dress', 'outerwear', 'shoe'].includes(p.slot ?? '') || ['belt', 'scarf'].includes(String(p.item_type ?? ''))
 
-  /** The small looks under a tapped tile: her own looks with it, then the studio's. */
+  /** The looks in the row under a tapped piece: her own looks with it, then the studio's. */
   const tileLooks = (p: DressingRoomPiece): SheetLook[] => {
     const mine: SheetLook[] = picked?.item_id === p.item_id ? worn : []
     const studio: SheetLook[] = (studioFor[p.item_id] ?? []).map((l) => ({ image_url: l.image_url, items: l.items, why: l.why, occasion_id: l.occasion_id ?? null, occasion_label: l.occasion_label }))
-    return [...mine, ...studio].slice(0, 6)
+    return [...mine, ...studio].filter((l) => l.image_url).slice(0, 12)
   }
 
   /** New outfits are built only when she asks: real composing, checked before it shows. */
   async function styleNow(p: DressingRoomPiece, opts: { shuffle?: number; query?: string } = {}) {
     setStyling(true)
+    setAskOpen(true)
     setNote(null)
     wanted.current = p.item_id
     const r = await styleMyPiece(p.item_id, { shuffle: opts.shuffle ?? 0, query: opts.query ?? null }, testMemberId)
@@ -196,10 +213,9 @@ export default function DressingRoomClient({
 
   const openPiece = (itemId: string) => { if (onOpenPiece) onOpenPiece(itemId) }
 
-  /** One piece on a shelf: the cut-out on white, build + avatar marks in its corner, its looks under it once tapped. */
+  /** One piece on a shelf: the cut-out on white, build + avatar marks in its corner. Its looks open in the pane under the row. */
   const tile = (p: DressingRoomPiece, cls: string) => {
     const on = picked?.item_id === p.item_id
-    const under = on ? tileLooks(p) : []
     return (
       <div key={p.item_id} className={`relative bg-white rounded-[22px] overflow-hidden transition-[transform,box-shadow] ${on ? '-translate-y-1 shadow-[0_16px_32px_-12px_rgba(20,22,26,0.5)]' : 'shadow-[0_1px_2px_rgba(20,22,26,0.04),0_8px_22px_-14px_rgba(20,22,26,0.25)]'} ${cls}`}>
         <button onClick={() => pick(p)} className="block w-full text-left" aria-label={`${p.product_name}: see its looks`}>
@@ -219,22 +235,6 @@ export default function DressingRoomClient({
             </Link>
           )}
         </div>
-        {on && (
-          <div className="px-2 pb-2 pt-1">
-            {under.length > 0 ? (
-              <div data-lenis-prevent className="flex gap-1.5 overflow-x-auto" aria-label={`Looks with ${p.product_name}`}>
-                {under.filter((l) => l.image_url).map((l, i) => (
-                  <button key={i} type="button" onClick={() => setOpenLook({ look: l, heroId: p.item_id })} aria-label={`Open look ${i + 1}`}
-                    className="relative shrink-0 w-[72%] aspect-[3/4] rounded-[12px] overflow-hidden bg-[#DADBDE] [@media(hover:hover)]:hover:opacity-80">
-                    <FallbackImage src={l.image_url} thumbWidth={200} alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="text-[15px] text-[#5B5F66] leading-snug px-1">{loadingWorn ? 'Looking…' : 'No looks yet'}</p>
-            )}
-          </div>
-        )}
       </div>
     )
   }
@@ -246,81 +246,83 @@ export default function DressingRoomClient({
   ].filter((sh) => sh.pieces.length > 0)
   const openShelf = typeFilter === 'all' ? null : shelves.find((sh) => sh.id === typeFilter) ?? null
 
+  const paneLooks = picked ? tileLooks(picked) : []
   const pane = picked ? (
-                <aside ref={paneRef} data-tour="styling-pane" className="app-card p-5 sm:p-7 space-y-4 mt-3">
-                  {picked && (
-                    <>
-                      {/* Just the button and the box (Chloe, 2026-12-04): the piece is
-                          already on screen above, so no second picture or words. */}
-                      <div className="flex items-center gap-3 flex-wrap">
-                        <div className="contents">
-                          <button
-                            onClick={() => styleNow(picked)}
-                            disabled={styling}
-                            className="text-[17px] xl:text-[20px] px-5 py-2.5 rounded-full bg-[#0B0C0E] text-white font-semibold disabled:opacity-40"
-                          >
-                            {styling ? 'Building…' : looks.length ? 'Build more' : 'Build outfit'}
-                          </button>
-                          {looks.length > 0 && (
-                            <button
-                              onClick={() => reshuffle(picked)}
-                              disabled={styling}
-                              className="text-[17px] xl:text-[20px] px-5 py-2.5 rounded-full bg-white text-[#3A3D42] font-semibold shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)] disabled:opacity-40"
-                            >
-                              Reshuffle
-                            </button>
-                          )}
-                        </div>
-                      </div>
-  
-                      {/* Ask for something in particular: "a white shirt to go with this". */}
-                      <form
-                        onSubmit={(e) => { e.preventDefault(); void styleNow(picked, { shuffle, query: ask }) }}
-                        className="flex flex-wrap gap-3 items-center"
-                      >
-                        <input
-                          value={ask}
-                          onChange={(e) => setAsk(e.target.value)}
-                          placeholder="Find a black top to go with these bottoms…"
-                          className="myra-guide-text flex-1 min-w-[240px] rounded-full bg-white px-6 py-3 text-[19px] xl:text-[22px] 2xl:text-[26px] outline-none border-2 border-transparent focus:border-[#C9C9C9]"
-                        />
-                        <MicButton size="sm" onText={(t, final) => { setAsk(t); if (final && t.trim() && !styling) void styleNow(picked, { shuffle, query: t }) }} />
-                        <button type="submit" disabled={styling || !ask.trim()} className="text-[19px] xl:text-[22px] 2xl:text-[26px] px-5 py-2.5 rounded-full bg-[#3A3D42] text-white disabled:opacity-40">
-                          Find it
+                <aside ref={paneRef} data-tour="styling-pane" className="mt-3 space-y-4">
+                  {/* Her looks with this piece, in a row under it (Chloe, 2026-12-13):
+                      bigger than a thumbnail, three across on a phone; tap one to open it. */}
+                  {paneLooks.length > 0 ? (
+                    <div data-lenis-prevent className="flex gap-2.5 overflow-x-auto -mx-6 px-6 scroll-px-6 sm:mx-0 sm:px-0 sm:scroll-px-0 pb-1 snap-x" aria-label={`Looks with ${picked.product_name}`}>
+                      {paneLooks.map((l, i) => (
+                        <button key={i} type="button" onClick={() => setOpenLook({ look: l, heroId: picked.item_id })} aria-label={`Open look ${i + 1}`}
+                          className="relative shrink-0 snap-start w-[31%] sm:w-[220px] xl:w-[260px] aspect-[3/4] rounded-[18px] overflow-hidden bg-[#DADBDE] shadow-[0_8px_22px_-14px_rgba(20,22,26,0.35)] [@media(hover:hover)]:hover:opacity-85">
+                          <FallbackImage src={l.image_url} thumbWidth={500} alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
                         </button>
-                        {ask && (
-                          <button type="button" onClick={() => { setAsk(''); void styleNow(picked, { shuffle }) }} className="text-[19px] xl:text-[22px] text-[#5B5F66] underline underline-offset-4">
-                            Clear
-                          </button>
-                        )}
-                      </form>
-  
-                      {loadingWorn && <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#5B5F66]">Looking for what you wear it with…</p>}
-  
-                      {worn.length > 0 && (
-                        <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] text-[#5B5F66]">
-                          Already styled · {worn.length} look{worn.length === 1 ? '' : 's'}
-                        </p>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="app-sub">{loadingWorn ? 'Looking…' : 'No looks with this one yet.'}</p>
+                  )}
+
+                  {/* One button. Pressing it starts the build and opens the ask box. */}
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <button
+                      onClick={() => styleNow(picked, { shuffle, query: ask })}
+                      disabled={styling}
+                      className="text-[17px] xl:text-[20px] px-5 py-2.5 rounded-full bg-[#0B0C0E] text-white font-semibold disabled:opacity-40"
+                    >
+                      {styling ? 'Building…' : looks.length ? 'Build more' : 'Build outfit'}
+                    </button>
+                    {looks.length > 0 && (
+                      <button
+                        onClick={() => reshuffle(picked)}
+                        disabled={styling}
+                        className="text-[17px] xl:text-[20px] px-5 py-2.5 rounded-full bg-white text-[#3A3D42] font-semibold shadow-[0_8px_18px_-12px_rgba(43,43,43,0.5)] disabled:opacity-40"
+                      >
+                        Reshuffle
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Ask for something in particular: "a white shirt to go with this". */}
+                  {askOpen && (
+                    <form
+                      onSubmit={(e) => { e.preventDefault(); void styleNow(picked, { shuffle, query: ask }) }}
+                      className="flex flex-wrap gap-3 items-center"
+                    >
+                      <input
+                        value={ask}
+                        onChange={(e) => setAsk(e.target.value)}
+                        placeholder="Find a black top to go with this…"
+                        className="myra-guide-text flex-1 min-w-[200px] rounded-full bg-white px-6 py-3 text-[19px] xl:text-[22px] 2xl:text-[26px] outline-none border-2 border-transparent focus:border-[#C9C9C9]"
+                      />
+                      <MicButton size="sm" onText={(t, final) => { setAsk(t); if (final && t.trim() && !styling) void styleNow(picked, { shuffle, query: t }) }} />
+                      <button type="submit" disabled={styling || !ask.trim()} className="text-[19px] xl:text-[22px] 2xl:text-[26px] px-5 py-2.5 rounded-full bg-[#3A3D42] text-white disabled:opacity-40">
+                        Find it
+                      </button>
+                      {ask && (
+                        <button type="button" onClick={() => { setAsk(''); void styleNow(picked, { shuffle }) }} className="text-[19px] xl:text-[22px] text-[#5B5F66] underline underline-offset-4">
+                          Clear
+                        </button>
                       )}
-                      {!loadingWorn && !worn.length && !looks.length && !styling && (
-                        <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#3A3D42]">MYRA hasn&rsquo;t styled this one yet. Build an outfit around it.</p>
-                      )}
-  
-                      {styling && (
-                        <div className="rounded-[16px] bg-white/70 px-6 py-10 text-center">
-                          <img src="/myra-mirror-transparent.png" alt="" className="myra-mirror-wiggle h-24 w-auto mx-auto" />
-                          <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#3A3D42] mt-4">Building outfits around it…</p>
-                        </div>
-                      )}
-  
-                      {note && !styling && <p className="text-[20px] xl:text-[23px] 2xl:text-[27px] text-[#3A3D42]">{note}</p>}
-  
-                      {looks.length > 0 && (
-                        <p className="text-[19px] xl:text-[22px] 2xl:text-[26px] text-[#5B5F66]">New — built just now</p>
-                      )}
-  
-                      <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4">
-                      {/* Built just now: every piece can be swapped, with undo. */}
+                    </form>
+                  )}
+
+                  {/* The wait, as a bar that fills. */}
+                  {styling && (
+                    <div role="progressbar" aria-label="Building outfits" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} className="space-y-2">
+                      <div className="h-2 w-full rounded-full bg-white overflow-hidden shadow-[inset_0_0_0_1px_rgba(20,22,26,0.06)]">
+                        <div className="h-full rounded-full bg-[#0B0C0E] transition-[width] duration-200 ease-linear" style={{ width: `${progress}%` }} />
+                      </div>
+                      <p className="app-sub">Building outfits around it. About half a minute.</p>
+                    </div>
+                  )}
+
+                  {note && !styling && <p className="app-body text-[#3A3D42]">{note}</p>}
+
+                  {/* Built just now: every piece can be swapped, with undo. */}
+                  {looks.length > 0 && (
+                    <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4">
                       {looks.map((l, i) => (
                         <div key={`new-${i}`} className="space-y-2">
                           <BuiltOutfit
@@ -346,18 +348,7 @@ export default function DressingRoomClient({
                           )}
                         </div>
                       ))}
-                      {/* Outfits show only as their model photo; one without is left out. */}
-                      {/* The picture only — no line beneath; tap it to open the look. */}
-                      {worn.filter((l) => l.image_url).map((l, i) => (
-                        <button key={l.look_id ?? i} type="button" onClick={() => setOpenLook({ look: l, heroId: picked.item_id })} aria-label={`Open look ${i + 1}`}
-                          className="block w-full rounded-[16px] overflow-hidden shadow-[0_1px_8px_rgba(43,43,43,0.06)]">
-                          <span className="relative block aspect-[3/4] bg-[#DADBDE] overflow-hidden">
-                            <FallbackImage src={l.image_url} thumbWidth={800} alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
-                          </span>
-                        </button>
-                      ))}
-                      </div>
-                    </>
+                    </div>
                   )}
                 </aside>
     ) : null
