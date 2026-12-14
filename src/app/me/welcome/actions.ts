@@ -37,6 +37,30 @@ export async function markWelcomed(opts?: { app?: boolean }): Promise<{ ok: bool
   return { ok: true }
 }
 
+/**
+ * Enter MYRA: she has just chosen her style worlds, so her first looks are
+ * fetched now. The catch-up at sign-up and at first welcome both ran before she
+ * had named a brand (the open door makes her member with none), and found
+ * nothing. Waits for them, up to a few seconds, so her Looks page opens full.
+ * From HER VIEW it runs for the member Chloe is previewing.
+ */
+export async function landFirstLooks(): Promise<{ landed: number }> {
+  try {
+    const { resolveClientMember } = await import('@/lib/client-member')
+    const me = await resolveClientMember()
+    if (!me) return { landed: 0 }
+    const { catchUpStudioLooks } = await import('@/lib/review-to-members')
+    const run = catchUpStudioLooks(createAdminClient(), me.memberId)
+      .then((r) => { console.log('[new-member looks enter]', me.memberId, r); return { landed: r.landed } })
+      .catch((err) => { console.error('[new-member looks enter]', me.memberId, err); return { landed: 0 } })
+    try { const { waitUntil } = await import('@vercel/functions'); waitUntil(run) } catch { /* outside Vercel the promise simply runs */ }
+    return await Promise.race([run, new Promise<{ landed: number }>((done) => setTimeout(() => done({ landed: 0 }), FIRST_LOOKS_WAIT_MS))])
+  } catch {
+    return { landed: 0 }
+  }
+}
+const FIRST_LOOKS_WAIT_MS = 10_000
+
 export async function markTourDone(): Promise<{ ok: boolean }> {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()

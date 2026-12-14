@@ -139,7 +139,7 @@ async function alreadyHers(admin: any, memberId: string, itemSet: Set<string>): 
 }
 
 /** Today's studio delivery for her (made on first use, with one note), then the look on the end of it. */
-async function landLook(admin: any, memberId: string, items: ReturnType<typeof toLookItem>[], vector: number[] | null): Promise<void> {
+async function landLook(admin: any, memberId: string, items: ReturnType<typeof toLookItem>[], vector: number[] | null, imageUrl: string | null = null): Promise<void> {
   const label = `${STUDIO_PREFIX} · ${isoDay()}`
   const now = new Date().toISOString()
   let { data: delivery } = await admin
@@ -168,6 +168,9 @@ async function landLook(admin: any, memberId: string, items: ReturnType<typeof t
     position: (last?.position ?? 0) + 1,
     taste_vector: vector,
     items,
+    // The outfit's own model photo, where the look it came from had one: her
+    // Looks page shows only looks with a photo, so one without never appears.
+    ...(imageUrl ? { image_url: imageUrl } : {}),
     notes: null,
     approved_at: now,
     visible_to_client: true,
@@ -191,7 +194,10 @@ async function landLook(admin: any, memberId: string, items: ReturnType<typeof t
  *   whyNotForHer passes (buyable, no one's own wardrobe, pre-loved only if she
  *     opted in, her avoids, budget, age reach, her rules + stylist nevers)
  *   nothing is known to be out of her size, and she doesn't already have it.
- * Ranked by how many pieces are from her named labels, then newest; no two
+ * Looks that already have their model photo come first and bring it with
+ * them (her Looks page shows only photographed looks: until 2026-12-13 every
+ * caught-up look landed without one, so a new member opened an empty page).
+ * Then ranked by how many pieces are from her named labels, then newest; no two
  * share more than one piece; at most CATCH_UP_MAX land, so a first open is a
  * shelf, not a flood. Stock and price are read fresh. Safe to run again.
  */
@@ -225,14 +231,18 @@ export async function catchUpStudioLooks(
   if (!otherIds.length) return { landed: 0, checked: 0, suits: 0 }
   const since = new Date(Date.now() - days * 864e5).toISOString()
   const { data: looks } = await admin
-    .from('pilot_look').select('items, created_at, delivery:delivery_id!inner(member_id)')
+    .from('pilot_look').select('items, image_url, created_at, delivery:delivery_id!inner(member_id)')
     .in('delivery.member_id', otherIds).eq('visible_to_client', true).not('approved_at', 'is', null)
     .gte('created_at', since).order('created_at', { ascending: false }).limit(3000)
   const sets = new Map<string, string[]>()
+  // The same pieces shown to two members are one outfit: any copy's photo is its photo.
+  const photos = new Map<string, string>()
   for (const l of (looks ?? []) as any[]) {
     const ids = ((l.items ?? []) as any[]).map((i) => i?.item_id).filter(Boolean) as string[]
     const key = [...ids].sort().join(',')
-    if (ids.length >= 2 && !sets.has(key)) sets.set(key, ids)
+    if (ids.length < 2) continue
+    if (!sets.has(key)) sets.set(key, ids)
+    if (l.image_url && !photos.has(key)) photos.set(key, l.image_url as string)
   }
 
   // Every piece in one read, then each look judged in memory.
@@ -243,8 +253,8 @@ export async function catchUpStudioLooks(
     for (const r of (rows ?? []) as ItemWithBrand[]) byId.set(r.item_id, r)
   }
 
-  const suits: { ids: string[]; pieces: ItemWithBrand[]; score: number }[] = []
-  for (const ids of Array.from(sets.values())) {
+  const suits: { ids: string[]; pieces: ItemWithBrand[]; score: number; photo: string | null }[] = []
+  for (const [key, ids] of Array.from(sets.entries())) {
     const pieces = ids.map((id) => byId.get(id)).filter(Boolean) as ItemWithBrand[]
     if (pieces.length !== ids.length) continue
     const lead = pieces.findIndex(named)
@@ -253,9 +263,10 @@ export async function catchUpStudioLooks(
     const anchor = pieces[lead]
     const rest = pieces.filter((_, i) => i !== lead).map((item) => ({ item, slot: slotForItemType(item.item_type) as Slot }))
     if (whyNotForHer(taste, graph, anchor, rest, age, { acceptsSecondHand: !!m.accepts_second_hand })) continue
-    suits.push({ ids, pieces: [anchor, ...rest.map((r) => r.item)], score: pieces.filter(named).length })
+    suits.push({ ids, pieces: [anchor, ...rest.map((r) => r.item)], score: pieces.filter(named).length, photo: photos.get(key) ?? null })
   }
-  suits.sort((a, b) => b.score - a.score) // stable: newest first within a score
+  // Photographed looks first (the ones she can see), then her named labels; stable: newest first within those.
+  suits.sort((a, b) => Number(!!b.photo) - Number(!!a.photo) || b.score - a.score)
 
   let landed = 0
   const picked: string[][] = []
@@ -268,7 +279,7 @@ export async function catchUpStudioLooks(
     if (await alreadyHers(admin, memberId, new Set(s.ids))) continue
     picked.push(s.ids)
     if (!opts.dryRun) {
-      await landLook(admin, memberId, lookItems.map((p) => ({ ...p, size: (p.item_id && sizes.get(p.item_id)?.label) || p.size })), lookVectorFromItems(s.pieces as any[]))
+      await landLook(admin, memberId, lookItems.map((p) => ({ ...p, size: (p.item_id && sizes.get(p.item_id)?.label) || p.size })), lookVectorFromItems(s.pieces as any[]), s.photo)
     }
     landed++
   }

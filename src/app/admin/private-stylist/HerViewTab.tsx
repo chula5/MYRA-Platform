@@ -69,6 +69,11 @@ export default function HerViewTab({
   function home() {
     if (frame.current) frame.current.src = src
   }
+  // Her first screen: Make MYRA yours, exactly as a new member meets it. It
+  // opens as the chosen member, so what she has already picked shows as picked.
+  function onboarding() {
+    if (frame.current) frame.current.src = '/me/welcome'
+  }
 
   const btn = (on: boolean) =>
     `text-[13px] tracking-[0.14em] px-4 py-2.5 border transition-colors ${on ? 'border-[#2B2B2B] bg-[#2B2B2B] text-white' : 'border-[#C3BFB8] text-[#2B2B2B]'}`
@@ -99,6 +104,7 @@ export default function HerViewTab({
         <button onClick={() => setDevice('computer')} className={btn(device === 'computer')}>COMPUTER</button>
         <span className="w-4" />
         <button onClick={home} className={btn(false)}>BACK TO FOR YOU</button>
+        <button onClick={onboarding} className={btn(false)}>ONBOARDING</button>
         <button onClick={() => setReload((n) => n + 1)} className={btn(false)}>RELOAD</button>
         <button onClick={() => window.open(src, '_blank', 'noopener')} className={btn(false)}>
           OPEN AS {first.toUpperCase()} IN A NEW TAB
