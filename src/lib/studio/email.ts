@@ -52,6 +52,8 @@ export type EmailKind =
   | 'shopper_brand_discovery'
   | 'shopper_party_looks'
   | 'shopper_black_friday_finds'
+  // The new look of the app, and how much faster looks and the avatar now arrive.
+  | 'shopper_app_refresh'
 
 /** Shopper-facing kinds go out as MYRA, with replies to Chloe; the studio kinds stay MYRA Studio. */
 const isMemberKind = (kind: EmailKind) => kind.startsWith('shopper_')
