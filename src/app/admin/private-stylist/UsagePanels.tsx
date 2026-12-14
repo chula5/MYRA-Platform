@@ -8,15 +8,45 @@
 // back, and — week by week — whether she keeps coming.
 
 import { useEffect, useState } from 'react'
-import { loadUsage } from './journey-actions'
+import { loadDiscoverySheets, loadUsage } from './journey-actions'
 import { SERIES, STATUS } from '@/components/admin/charts/palette'
 import { fmtNumber, fmtPct } from '@/components/admin/charts/format'
+import { CLICK_SOURCE, type ClickSource } from '@/lib/journey'
 import type { JourneyUsage, UsageRank, UsageRow } from '@/lib/journey-usage'
+import type { DiscoveryLine, Ratio } from '@/lib/journey-discovery'
+import { xlsxBlob } from '@/lib/xlsx-lite'
+
+/** MYRA reaching out gets the colour; her own finds stay quiet grey. */
+const GROUP_COLOUR = { myra: SERIES[0], asked: SERIES[1], her: '#C9C7C2' } as const
+const GROUP_LABEL = { myra: 'MYRA REACHED OUT FIRST', asked: 'MYRA’S PICK, ON HER ASK', her: 'SHE FOUND IT HERSELF' } as const
+const CALENDAR_STATUS: Record<string, string> = { suggested: 'SUGGESTED', planning: 'PLANNING AN OUTFIT', ignored: 'NOT THIS ONE' }
 
 const day = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase() : '—'
 const stamp = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).toUpperCase()
+const hostOf = (url: string | null | undefined) => {
+  try { return url ? new URL(url).host.replace(/^www\./, '') : '' } catch { return '' }
+}
+
+/** The thing itself: the retailer's page in a new tab, and the piece in MYRA's library. */
+function Where({ url, admin }: { url?: string | null; admin?: string | null }) {
+  if (!url && !admin) return null
+  return (
+    <>
+      {url && (
+        <a href={url} target="_blank" rel="noopener noreferrer" className="text-[#7C838B] hover:text-[#0A0A0A] transition-colors normal-case">
+          {' · '}{hostOf(url)} ↗
+        </a>
+      )}
+      {admin && (
+        <a href={admin} className="text-[#7C838B] hover:text-[#0A0A0A] transition-colors">
+          {' · '}IN MYRA →
+        </a>
+      )}
+    </>
+  )
+}
 
 export default function UsagePanels({
   memberId, days, onPick,
@@ -43,7 +73,17 @@ export default function UsagePanels({
 
   return (
     <div className="space-y-6">
+      <AtAGlance data={data} />
+
+      <Discovery data={data} everyone={everyone} memberId={memberId} />
+
       <Retention data={data} everyone={everyone} onPick={onPick} />
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Prompted data={data} everyone={everyone} />
+        <SavedLooks data={data} everyone={everyone} />
+        <Calendar data={data} everyone={everyone} />
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Box title="BRANDS SHE CLICKED THROUGH TO" note={`${fmtNumber(data.clickTotal)} CLICKS TO A RETAILER · FROM THE OUTBOUND LOG`}>
@@ -73,7 +113,7 @@ export default function UsagePanels({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Box title="WHAT SHE SEARCHED FOR AND ASKED" note="HER OWN WORDS · NEWEST FIRST">
+        <Box title="WHAT SHE SEARCHED FOR AND ASKED" note={`${fmtNumber(data.searchTotal)} SEARCH${data.searchTotal === 1 ? '' : 'ES'} · ${fmtNumber(data.questionTotal)} QUESTION${data.questionTotal === 1 ? '' : 'S'} · HER OWN WORDS, NEWEST FIRST`}>
           {!data.searches.length && <Empty>NO SEARCHES OR QUESTIONS IN THIS WINDOW</Empty>}
           <div className="max-h-[520px] overflow-y-auto" data-lenis-prevent>
             {data.searches.map((s, i) => (
@@ -163,6 +203,331 @@ function Retention({ data, everyone, onPick }: { data: JourneyUsage; everyone: b
   )
 }
 
+// ── At a glance ─────────────────────────────────────────────────────────────
+
+function AtAGlance({ data }: { data: JourneyUsage }) {
+  const share = data.clickTotal ? fmtPct(data.promptedTotal / data.clickTotal, 0) : '—'
+  const connected = data.calendar.connections.filter((c) => c.status === 'connected').length
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+      <Fact label="CLICK-THROUGHS" value={fmtNumber(data.clickTotal)} sub={`LAST ${data.days} DAYS`} />
+      <Fact label="STARTED BY MYRA" value={fmtNumber(data.promptedTotal)} sub={`${share} OF CLICK-THROUGHS · UNASKED`} />
+      <Fact label="SAVED OUTFITS" value={fmtNumber(data.savedLookTotal)} />
+      <Fact label="SAVED PIECES" value={fmtNumber(data.savedPieceTotal)} />
+      <Fact label="SEARCHES" value={fmtNumber(data.searchTotal)} sub={`${fmtNumber(data.questionTotal)} QUESTIONS ASKED`} />
+      <Fact
+        label="CALENDAR EVENTS"
+        value={fmtNumber(data.calendar.events.length)}
+        sub={connected ? `${fmtNumber(data.calendar.planned)} PLANNING AN OUTFIT` : 'NO CALENDAR CONNECTED'}
+      />
+    </div>
+  )
+}
+
+// ── Discovery ───────────────────────────────────────────────────────────────
+
+const NEW_BRAND_STATE = { named: 'SINCE ADDED TO HER BRANDS', returned: 'CAME BACK TO IT ANOTHER DAY', ruled_out: 'SINCE MARKED NOT FOR HER', once: 'ONCE SO FAR' } as const
+const ACT_LABEL = { tap: 'OPENED A PIECE IN A LOOK', click: 'CLICKED THROUGH TO A RETAILER', save: 'SAVED A PIECE' } as const
+
+/** Did MYRA show her something she was not already looking for — and was it any good. */
+function Discovery({ data, everyone, memberId }: { data: JourneyUsage; everyone: boolean; memberId: string }) {
+  const d = data.discovery
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  const part = (r: Ratio) => (r.total ? `${fmtPct(r.fresh / r.total, 0)} · ${fmtNumber(r.fresh)} OF ${fmtNumber(r.total)}` : 'NONE IN THIS WINDOW')
+  const liked = (r: { yes: number; no: number }) => (r.yes + r.no ? fmtPct(r.yes / (r.yes + r.no), 0) : '—')
+  const stuck = d.adoption.named + d.adoption.returned
+  const stretched = d.stretch.category + d.stretch.colour + d.stretch.price
+
+  async function download() {
+    setSaving(true)
+    setFailed(null)
+    try {
+      const sheets = await loadDiscoverySheets(memberId || null, data.days)
+      const blob = await xlsxBlob(sheets)
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `myra-discovery-${data.days}-days-${new Date().toISOString().slice(0, 10)}.xlsx`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : String(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="border border-[#E2E0DB] p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 max-w-[1100px]">
+          <p className="text-[20px] tracking-[0.14em] text-[#6B6B6B]">DISCOVERY</p>
+          <p className="text-[20px] tracking-[0.06em] text-[#C9C7C2] mt-1">
+            A NEW BRAND IS ONE SHE HAD NOT NAMED, DOES NOT OWN AND HAD NOT RULED OUT. IT IS DISCOVERED WHEN SHE CLICKS ONE OF ITS PIECES INSIDE A LOOK · NOT NAMING A BRAND IS NOT PROOF SHE DID NOT KNOW IT
+          </p>
+        </div>
+        <button onClick={download} disabled={saving} className="shrink-0 border border-[#0A0A0A] px-5 py-3 text-[20px] tracking-[0.1em] text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white transition-colors disabled:opacity-40">
+          {saving ? 'PREPARING THE FILE…' : 'DOWNLOAD EXCEL'}
+        </button>
+      </div>
+      {failed && <p className="text-[20px] tracking-[0.06em] text-[#B83A3A] mt-3">COULD NOT MAKE THE FILE — {failed.toUpperCase()}</p>}
+
+      {/* ── New brands ── */}
+      <Sub>NEW BRANDS</Sub>
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+        {everyone
+          ? <Fact label="DISCOVERY RATE" value={d.rate.clickedInLook ? fmtPct(d.rate.found / d.rate.clickedInLook, 0) : '—'} sub={`${fmtNumber(d.rate.found)} OF THE ${fmtNumber(d.rate.clickedInLook)} MEMBERS WHO CLICKED A PIECE IN A LOOK`} />
+          : <Fact label="DISCOVERED A NEW BRAND" value={d.rate.found ? 'YES' : 'NOT YET'} sub={d.rate.clickedInLook ? 'SHE HAS CLICKED PIECES IN A LOOK' : 'SHE HAS NOT CLICKED A PIECE IN A LOOK'} />}
+        <Fact label="NEW BRANDS DISCOVERED" value={fmtNumber(d.brandCount)} sub={`LAST ${data.days} DAYS`} />
+        <Fact label="DISCOVERY SHARE" value={d.share.lookClicks.total ? fmtPct(d.share.lookClicks.fresh / d.share.lookClicks.total, 0) : '—'} sub={`OF CLICKS ON A PIECE IN A LOOK · ${fmtNumber(d.share.lookClicks.fresh)} OF ${fmtNumber(d.share.lookClicks.total)}`} />
+        <Fact label="BRAND ADOPTION" value={fmtNumber(stuck)} sub={`${fmtNumber(d.adoption.named)} ADDED TO HER BRANDS · ${fmtNumber(d.adoption.returned)} CAME BACK TO · ${fmtNumber(d.adoption.ruledOut)} RULED OUT`} />
+        <Fact label="FIRST ORDERS AT A NEW BRAND" value={fmtNumber(d.orders.fresh)} sub={d.orders.total ? `OF ${fmtNumber(d.orders.total)} ORDERS TRACED TO HER CLICK` : 'NO ORDER HAS BEEN TRACED TO A MEMBER’S CLICK YET'} />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+        <div>
+          <Small>SHARE GOING TO NEW BRANDS</Small>
+          <Line label="CLICKS ON A PIECE IN A LOOK" value={part(d.share.lookClicks)} />
+          <Line label="ALL CLICK-THROUGHS TO A RETAILER" value={part(d.share.clicks)} />
+          <Line label="SAVED PIECES" value={part(d.share.saves)} />
+          <Line label="COMMISSION" value={d.share.commissionGbp.total ? `${fmtPct(d.share.commissionGbp.fresh / d.share.commissionGbp.total, 0)} · £${d.share.commissionGbp.fresh.toFixed(2)} OF £${d.share.commissionGbp.total.toFixed(2)}` : 'NONE TRACED YET'} />
+        </div>
+        <div className="lg:col-span-2 max-h-[460px] overflow-y-auto" data-lenis-prevent>
+          {!d.brands.length && <Empty>NO NEW BRAND DISCOVERED IN THIS WINDOW — EVERY PIECE SHE CLICKED IN A LOOK WAS FROM A BRAND SHE HAD ALREADY NAMED</Empty>}
+          {d.brands.map((b) => (
+            <div key={b.key} className="flex items-baseline justify-between gap-4 py-3 border-b border-[#F2F2F0] last:border-0">
+              <div className="min-w-0">
+                <p className="text-[20px] tracking-[0.06em] text-[#0A0A0A] truncate">
+                  {b.brand.toUpperCase()}{everyone && b.member ? ` · ${b.member.toUpperCase()}` : ''}
+                </p>
+                <p className="text-[20px] tracking-[0.05em] text-[#A8A8A4] mt-1">
+                  <span className="inline-block w-2 h-2 rounded-full mr-2 translate-y-[-2px]" style={{ background: GROUP_COLOUR[b.group] }} aria-hidden />
+                  FIRST {day(b.first)} · {b.why}
+                </p>
+                <p className="text-[20px] tracking-[0.05em] mt-1" style={{ color: b.state === 'once' ? '#C9C7C2' : b.state === 'ruled_out' ? '#B83A3A' : STATUS.good }}>{NEW_BRAND_STATE[b.state]}</p>
+              </div>
+              <p className="text-[20px] tracking-[0.05em] text-[#4A4E57] shrink-0 text-right">
+                {[b.taps && `${b.taps} OPENED`, b.clicks && `${b.clicks} CLICKED THROUGH`, b.saves && `${b.saves} SAVED`, b.orders && `${b.orders} ORDERED`].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Things she was not looking for ── */}
+      <Sub>THINGS SHE WAS NOT LOOKING FOR</Sub>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div>
+          <Small>UNPROMPTED AGAINST SEARCHED</Small>
+          {d.sources.map((s) => {
+            const total = s.myra + s.asked + s.her
+            return (
+              <div key={s.kind} className="py-2.5 border-b border-[#F2F2F0] last:border-0">
+                <div className="flex justify-between gap-3">
+                  <p className="text-[20px] tracking-[0.05em] text-[#0A0A0A]">{ACT_LABEL[s.kind]}</p>
+                  <p className="text-[20px] tracking-[0.05em] text-[#4A4E57]">{fmtNumber(total)}</p>
+                </div>
+                {total > 0 && (
+                  <div className="flex h-[6px] bg-[#F2F2F0] mt-1.5">
+                    {(['myra', 'asked', 'her'] as const).map((g) => (
+                      <div key={g} className="h-full" style={{ width: `${(s[g] / total) * 100}%`, background: GROUP_COLOUR[g] }} />
+                    ))}
+                  </div>
+                )}
+                <p className="text-[20px] tracking-[0.05em] text-[#A8A8A4] mt-1.5">
+                  {fmtNumber(s.myra)} MYRA UNASKED · {fmtNumber(s.asked)} ON HER ASK · {fmtNumber(s.her)} HERSELF
+                </p>
+              </div>
+            )
+          })}
+        </div>
+        <div>
+          <Small>OUTFIT PULL-THROUGH · {fmtNumber(d.pullThrough.total)}</Small>
+          <p className="text-[20px] tracking-[0.05em] text-[#A8A8A4] mb-2">
+            CAME INTO A LOOK FOR ONE PIECE, ACTED ON ANOTHER{d.pullThrough.of ? ` · OF ${fmtNumber(d.pullThrough.of)} WHERE THE PIECE SHE CAME FOR IS KNOWN` : ''}
+          </p>
+          <Lines rows={d.pullThrough.rows} everyone={everyone} empty="NONE YET — THE PIECE SHE CAME FOR IS RECORDED FROM 14 DEC 2026" />
+        </div>
+        <div>
+          <Small>CATEGORY STRETCH · {fmtNumber(d.stretch.rows.length)}</Small>
+          <p className="text-[20px] tracking-[0.05em] text-[#A8A8A4] mb-2">
+            {stretched
+              ? `${fmtNumber(d.stretch.category)} FIRST IN A CATEGORY · ${fmtNumber(d.stretch.colour)} A COLOUR · ${fmtNumber(d.stretch.price)} A PRICE BAND · ${fmtNumber(d.stretch.fromLook)} INTRODUCED BY A LOOK`
+              : 'HER FIRST PIECE IN A CATEGORY, COLOUR OR PRICE BAND · COUNTED ONCE SHE HAS FIVE PIECES OF HISTORY'}
+          </p>
+          <Lines rows={d.stretch.rows} everyone={everyone} empty="NOTHING NEW TO HER IN THIS WINDOW" />
+        </div>
+      </div>
+      <div className="mt-6">
+        <Small>TASTE DISTANCE · {fmtNumber(d.distance.measured)} PIECES MEASURED</Small>
+        <p className="text-[20px] tracking-[0.05em] text-[#A8A8A4] mb-3">
+          HOW FAR EACH PIECE SHE ACTED ON SITS FROM HER TASTE · 0 IS EXACTLY HER, 1 IS NOTHING LIKE HER · MEASURED AGAINST HER TASTE TODAY
+        </p>
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+          {d.distance.rows.map((r) => (
+            <Fact key={r.label} label={r.label} value={r.avg === null ? '—' : r.avg.toFixed(2)} sub={`${fmtNumber(r.n)} PIECE${r.n === 1 ? '' : 'S'}`} />
+          ))}
+        </div>
+      </div>
+
+      {/* ── Whether the discovery is good ── */}
+      <Sub>WHETHER THE DISCOVERY IS GOOD</Sub>
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+        <Fact label="YES TO LOOKS WITH A NEW BRAND" value={liked(d.looks.fresh)} sub={`${fmtNumber(d.looks.fresh.yes)} YES · ${fmtNumber(d.looks.fresh.no)} NO`} />
+        <Fact label="YES TO LOOKS OF BRANDS SHE KNEW" value={liked(d.looks.familiar)} sub={`${fmtNumber(d.looks.familiar.yes)} YES · ${fmtNumber(d.looks.familiar.no)} NO`} />
+        <Fact label="NOT FOR ME ON NEW BRANDS" value={fmtNumber(d.looks.fresh.no + d.adoption.ruledOut)} sub={`${fmtNumber(d.looks.fresh.no)} LOOKS SHE SAID NO TO · ${fmtNumber(d.adoption.ruledOut)} BRANDS RULED OUT`} />
+        <Fact label="BRANDS TO DISCOVER EMAIL" value={d.email.sent ? `${fmtNumber(d.email.clickedMembers)} OF ${fmtNumber(d.email.sent)}` : '—'} sub={d.email.sent ? `CLICKED IT · ${fmtNumber(d.email.clicks)} CLICKS` : 'NONE SENT IN THIS WINDOW'} />
+        <Fact label="THEN ACTED ON A NEW BRAND" value={fmtNumber(d.email.followed)} sub="WITHIN 28 DAYS OF CLICKING THAT EMAIL" />
+      </div>
+      <p className="text-[20px] tracking-[0.06em] text-[#C9C7C2] mt-4">
+        THE FEED HAS NO DISCOVERY SLOTS TO SCORE, SO LOOKS WITH A NEW BRAND STAND IN FOR THEM · THE LOOK A PIECE WAS CLICKED IN IS RECORDED FROM 14 DEC 2026; BEFORE THAT IT IS READ FROM THE ROOM SHE WAS IN
+      </p>
+    </div>
+  )
+}
+
+function Sub({ children }: { children: React.ReactNode }) {
+  return <p className="text-[20px] tracking-[0.14em] text-[#0A0A0A] border-t border-[#E2E0DB] pt-5 mt-7 mb-4">{children}</p>
+}
+
+function Small({ children }: { children: React.ReactNode }) {
+  return <p className="text-[20px] tracking-[0.1em] text-[#0A0A0A] mb-2">{children}</p>
+}
+
+function Line({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-2.5 border-b border-[#F2F2F0] last:border-0">
+      <p className="text-[20px] tracking-[0.05em] text-[#4A4E57]">{label}</p>
+      <p className="text-[20px] tracking-[0.05em] text-[#0A0A0A] text-right">{value}</p>
+    </div>
+  )
+}
+
+function Lines({ rows, everyone, empty }: { rows: DiscoveryLine[]; everyone: boolean; empty: string }) {
+  if (!rows.length) return <Empty>{empty}</Empty>
+  return (
+    <div className="max-h-[360px] overflow-y-auto" data-lenis-prevent>
+      {rows.map((r, i) => (
+        <div key={`${r.at}-${i}`} className="py-3 border-b border-[#F2F2F0] last:border-0">
+          <p className="text-[20px] tracking-[0.04em] text-[#0A0A0A] truncate">{r.label.toUpperCase()}</p>
+          <p className="text-[20px] tracking-[0.05em] text-[#A8A8A4] mt-1">
+            {r.detail} · {day(r.at)}{everyone && r.member ? ` · ${r.member.toUpperCase()}` : ''}
+          </p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// ── What started each click-through ─────────────────────────────────────────
+
+function Prompted({ data, everyone }: { data: JourneyUsage; everyone: boolean }) {
+  const max = Math.max(1, ...data.clickSources.map((s) => s.value))
+  const groups = (['myra', 'asked', 'her'] as const).map((g) => ({
+    g, rows: data.clickSources.filter((s) => CLICK_SOURCE[s.source].group === g),
+  }))
+  return (
+    <Box title="WHAT STARTED EACH CLICK-THROUGH" note="UNASKED = AN EMAIL, AN EVENT PICK OR A LOOK MYRA SENT BEFORE SHE LOOKED">
+      {!data.clickTotal && <Empty>NO CLICK-THROUGHS IN THIS WINDOW</Empty>}
+      {data.clickTotal > 0 && (
+        <div className="space-y-5">
+          {groups.map(({ g, rows }) => (
+            <div key={g}>
+              <p className="text-[20px] tracking-[0.1em] mb-2" style={{ color: g === 'her' ? '#7C838B' : '#0A0A0A' }}>
+                {GROUP_LABEL[g]} · {fmtNumber(rows.reduce((a, r) => a + r.value, 0))}
+              </p>
+              <div className="space-y-2.5">
+                {rows.map((r) => (
+                  <div key={r.source}>
+                    <div className="flex justify-between gap-3">
+                      <p className="text-[20px] tracking-[0.05em] text-[#4A4E57] truncate">{CLICK_SOURCE[r.source].label}</p>
+                      <p className="text-[20px] tracking-[0.05em] text-[#4A4E57]">{fmtNumber(r.value)}</p>
+                    </div>
+                    <div className="h-[6px] bg-[#F2F2F0] mt-1.5">
+                      <div className="h-full" style={{ width: `${(r.value / max) * 100}%`, background: GROUP_COLOUR[g] }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="max-h-[360px] overflow-y-auto border-t border-[#E2E0DB] pt-3" data-lenis-prevent>
+            {data.clicks.map((c, i) => (
+              <ClickLine key={`${c.at}-${i}`} source={c.source} label={c.label} why={c.why} at={c.at} member={everyone ? c.member : ''} url={c.url} admin={c.admin} />
+            ))}
+          </div>
+        </div>
+      )}
+    </Box>
+  )
+}
+
+function ClickLine({ source, label, why, at, member, url, admin }: { source: ClickSource; label: string; why: string; at: string; member: string; url?: string | null; admin?: string | null }) {
+  const g = CLICK_SOURCE[source].group
+  return (
+    <div className="py-3 border-b border-[#F2F2F0] last:border-0">
+      <p className="text-[20px] tracking-[0.04em] text-[#0A0A0A] truncate">
+        {url
+          ? <a href={url} target="_blank" rel="noopener noreferrer" className="hover:text-[#7C838B] transition-colors">{label.toUpperCase()}</a>
+          : label.toUpperCase()}
+      </p>
+      <p className="text-[20px] tracking-[0.05em] text-[#A8A8A4] mt-1">
+        <span className="inline-block w-2 h-2 rounded-full mr-2 translate-y-[-2px]" style={{ background: GROUP_COLOUR[g] }} aria-hidden />
+        {why} · {stamp(at)}{member ? ` · ${member.toUpperCase()}` : ''}
+        <Where url={url} admin={admin} />
+      </p>
+    </div>
+  )
+}
+
+// ── Saved outfits ───────────────────────────────────────────────────────────
+
+function SavedLooks({ data, everyone }: { data: JourneyUsage; everyone: boolean }) {
+  return (
+    <Box title="OUTFITS SHE SAVED" note={`${fmtNumber(data.savedLookTotal)} · A LOOK SHE SAID YES TO, OR A WAY TO WEAR SHE KEPT`}>
+      {!data.savedLooks.length && <Empty>NO OUTFITS SAVED IN THIS WINDOW</Empty>}
+      <div className="max-h-[620px] overflow-y-auto" data-lenis-prevent>
+        {data.savedLooks.map((l) => (
+          <div key={l.lookId} className="py-3 border-b border-[#F2F2F0] last:border-0">
+            <p className="text-[20px] tracking-[0.04em] text-[#0A0A0A] normal-case leading-snug">{l.label}</p>
+            <p className="text-[20px] tracking-[0.05em] text-[#A8A8A4] mt-1">
+              {l.source} · {day(l.at)}{everyone && l.member ? ` · ${l.member.toUpperCase()}` : ''}
+            </p>
+          </div>
+        ))}
+      </div>
+    </Box>
+  )
+}
+
+// ── Calendar ────────────────────────────────────────────────────────────────
+
+function Calendar({ data, everyone }: { data: JourneyUsage; everyone: boolean }) {
+  const c = data.calendar
+  const note = c.connections.length
+    ? c.connections.map((x) => `${everyone && x.member ? `${x.member.toUpperCase()} · ` : ''}${x.status.toUpperCase()}${x.lastSynced ? ` · SYNCED ${day(x.lastSynced)}` : ''}`).join(' / ')
+    : 'NO CALENDAR CONNECTED'
+  return (
+    <Box title="CALENDAR EVENTS" note={`${fmtNumber(c.events.length)} LOGGED · ${note}`}>
+      {!c.events.length && <Empty>{c.connections.length ? 'NOTHING WORTH DRESSING FOR IN THIS WINDOW' : 'SHE HAS NOT CONNECTED A CALENDAR'}</Empty>}
+      <div className="max-h-[620px] overflow-y-auto" data-lenis-prevent>
+        {c.events.map((e, i) => (
+          <div key={`${e.at}-${i}`} className="py-3 border-b border-[#F2F2F0] last:border-0">
+            <p className="text-[20px] tracking-[0.04em] text-[#0A0A0A] normal-case truncate">{e.title}</p>
+            <p className="text-[20px] tracking-[0.05em] text-[#A8A8A4] mt-1">
+              {day(e.at)} · {CALENDAR_STATUS[e.status] ?? e.status.toUpperCase()}
+              {e.occasion ? ` · ${e.occasion.replace(/_/g, ' ').toUpperCase()}` : ''}
+              {e.picks ? ` · ${e.picks} OPTION${e.picks === 1 ? '' : 'S'} SENT, ${e.pickClicks} CLICKED` : ''}
+              {everyone && e.member ? ` · ${e.member.toUpperCase()}` : ''}
+            </p>
+          </div>
+        ))}
+      </div>
+    </Box>
+  )
+}
+
 // ── Emails ──────────────────────────────────────────────────────────────────
 
 function Emails({ data, everyone }: { data: JourneyUsage; everyone: boolean }) {
@@ -246,9 +611,14 @@ function Pieces({ rows, everyone, empty }: { rows: UsageRow[]; everyone: boolean
       {rows.map((r) => (
         <div key={r.key} className="flex items-baseline justify-between gap-4 py-3 border-b border-[#F2F2F0] last:border-0">
           <div className="min-w-0">
-            <p className="text-[20px] tracking-[0.04em] text-[#0A0A0A] truncate">{r.label.toUpperCase()}</p>
+            <p className="text-[20px] tracking-[0.04em] text-[#0A0A0A] truncate">
+              {r.url
+                ? <a href={r.url} target="_blank" rel="noopener noreferrer" className="hover:text-[#7C838B] transition-colors">{r.label.toUpperCase()}</a>
+                : r.label.toUpperCase()}
+            </p>
             <p className="text-[20px] tracking-[0.05em] text-[#A8A8A4] mt-1">
               LAST {day(r.last)}{everyone && r.who?.length ? ` · ${r.who.map((w) => w.toUpperCase()).join(', ')}` : ''}
+              <Where url={r.url} admin={r.admin} />
             </p>
           </div>
           <p className="text-[20px] tracking-[0.05em] text-[#4A4E57] shrink-0">×{fmtNumber(r.value)}</p>

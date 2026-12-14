@@ -346,11 +346,12 @@ export default function ClientJourneyTracker() {
 
       if (targetKind === 'shop' || viaGo) {
         const brand = el.closest<HTMLElement>('[data-journey-brand]')?.dataset.journeyBrand ?? null
+        const outfit = el.closest<HTMLElement>('[data-journey-outfit]')?.dataset.journeyOutfit ?? null
         push('click_out', {
           label,
           target_kind: 'item',
           target_id: targetId,
-          meta: { ...meta, brand, via: viaGo ? 'go' : 'beacon' },
+          meta: { ...meta, brand, outfit, via: viaGo ? 'go' : 'beacon' },
         })
         flush(true)
         return
