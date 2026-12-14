@@ -17,6 +17,7 @@ import {
 } from '@/lib/client-journey'
 import { loadSignOn, loadUnmatchedSignOn, type SignOnEvent, type SignOnStatus } from '@/lib/sign-on'
 import { loadJourneyUsage, type JourneyUsage } from '@/lib/journey-usage'
+import type { DiscoverySheet } from '@/lib/journey-discovery'
 
 export async function loadJourney(
   memberId: string | null,
@@ -48,4 +49,11 @@ export async function loadSignOnView(
 export async function loadUsage(memberId: string | null, days: number): Promise<JourneyUsage> {
   await assertAdmin()
   return loadJourneyUsage({ memberId, days })
+}
+
+/** Every row behind the DISCOVERY numbers, as the sheets of the Excel download. */
+export async function loadDiscoverySheets(memberId: string | null, days: number): Promise<DiscoverySheet[]> {
+  await assertAdmin()
+  const usage = await loadJourneyUsage({ memberId, days, withSheets: true })
+  return usage.discovery.sheets ?? []
 }

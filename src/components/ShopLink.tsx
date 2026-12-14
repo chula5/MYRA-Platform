@@ -134,6 +134,8 @@ export default function ShopLink({
       data-journey-id={item.item_id}
       data-journey={label(item) || undefined}
       data-journey-brand={item.brand?.name || undefined}
+      // The look she was in when she left, so a click on a piece IN a look is told from any other.
+      data-journey-outfit={outfitId || undefined}
     >
       {children}
     </a>

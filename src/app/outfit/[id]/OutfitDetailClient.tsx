@@ -20,6 +20,7 @@ import { getRelatedOutfits, getStyleItemOutfits } from './related-actions'
 import { trackEngagement } from '@/lib/track'
 import { toggleSaveItem } from '@/app/edit/save-actions'
 import ShopLink from '@/components/ShopLink'
+import { journeySignal } from '@/lib/journey'
 import LookHero, { type LookHeroPiece } from '@/components/me/LookHero'
 import { formatGbp } from '@/lib/currency'
 import { useScrollTo } from '@/lib/smooth-scroll'
@@ -560,6 +561,7 @@ export default function OutfitDetailClient({
                piece, so going back means leaving the piece view altogether. */
             onBackToOutfit={host?.look ? () => { setCurrentImageIndex(0); setHeroShown(true) } : outfit.image_url ? () => setCurrentImageIndex(0) : () => (host ? host.onBack() : router.back())}
             outfitId={outfitId}
+            enteredItemId={initialItemId}
             outfitImage={outfit.image_url}
             linkBase={linkBase}
             soft={!!host}
@@ -948,6 +950,7 @@ function ItemDetailView({
   onNext,
   onBackToOutfit,
   outfitId,
+  enteredItemId,
   outfitImage,
   linkBase,
   soft = false,
@@ -962,6 +965,8 @@ function ItemDetailView({
   onNext: () => void
   onBackToOutfit: () => void
   outfitId: string
+  /** The piece she tapped to come into this look, when she came in on one. */
+  enteredItemId?: string
   outfitImage: string | null
   linkBase: string
   /** Hosted on her own page: rounder, larger, and no tall reserved height (the host scales the view). */
@@ -985,6 +990,18 @@ function ItemDetailView({
   const [tagged, setTagged] = useState<OutfitWithItems[]>([])
   const [deadLooks, setDeadLooks] = useState<Set<string>>(new Set())
   const touchX = useRef<number | null>(null)
+  // The JOURNEY's discovery count: she tapped THIS piece inside THIS look. A
+  // no-op outside her rooms (the tracker is only mounted there).
+  useEffect(() => {
+    journeySignal({
+      type: 'item_open',
+      target_kind: 'item',
+      target_id: item.item_id,
+      label: [item.brand?.name, item.product_name].filter(Boolean).join(' — ') || null,
+      meta: { brand: item.brand?.name ?? null, look: outfitId, entered: enteredItemId ?? null },
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.item_id, outfitId])
   useEffect(() => {
     if (prevImg.current && prevImg.current !== nextImg) setBack(prevImg.current)
     setFront(nextImg)
