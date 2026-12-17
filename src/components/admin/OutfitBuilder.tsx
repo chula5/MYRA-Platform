@@ -1300,6 +1300,16 @@ INSTRUCTIONS:
                               </div>
                               <div className="flex flex-col items-end gap-1.5 shrink-0">
                                 <button type="button" onClick={() => startEdit(oi)} className="text-[9px] tracking-[0.068em] text-[#6B6B6B] hover:text-[#4A4E57] transition-colors">EDIT</button>
+                                {oi.item?.image_url && (
+                                  <a
+                                    href={`/api/admin/item-image?url=${encodeURIComponent(oi.item.image_url)}&name=${encodeURIComponent([oi.item.brand?.name, oi.item.product_name].filter(Boolean).join(' '))}`}
+                                    download
+                                    title="Download this item's photo"
+                                    className="text-[9px] tracking-[0.068em] text-[#6B6B6B] hover:text-[#4A4E57] transition-colors"
+                                  >
+                                    ↓ DOWNLOAD
+                                  </a>
+                                )}
                                 {/* Keep an out-of-size piece on purpose, with a
                                     note she'll see in the sourcing panel. */}
                                 <SizeOverrideControl

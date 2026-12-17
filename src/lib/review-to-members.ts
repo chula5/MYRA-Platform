@@ -81,7 +81,7 @@ export function whyNotForHer(
  * Land one Review outfit with every member it suits. Safe to run twice: a
  * member who already has these exact pieces as a look is skipped.
  */
-export async function landReviewOutfitForMembers(admin: any, outfitId: string): Promise<MemberLanding[]> {
+export async function landReviewOutfitForMembers(admin: any, outfitId: string, opts: { dryRun?: boolean } = {}): Promise<MemberLanding[]> {
   const { data: links } = await admin
     .from('outfit_item').select('item_id, slot, sort_order').eq('outfit_id', outfitId).order('sort_order')
   const ids = ((links ?? []) as any[]).map((l) => l.item_id as string)
@@ -119,7 +119,7 @@ export async function landReviewOutfitForMembers(admin: any, outfitId: string): 
       if (tooSmall) { out.push(res(`${tooSmall.brand} ${tooSmall.product_name} is not in her size`)); continue }
 
       if (await alreadyHers(admin, m.member_id, itemSet)) { out.push(res('she already has this look')); continue }
-      await landLook(admin, m.member_id, lookItems.map((p) => ({ ...p, size: (p.item_id && sizes.get(p.item_id)?.label) || p.size })), vector)
+      if (!opts.dryRun) await landLook(admin, m.member_id, lookItems.map((p) => ({ ...p, size: (p.item_id && sizes.get(p.item_id)?.label) || p.size })), vector)
       out.push(res(null))
     } catch (err) {
       console.error('[review-to-members]', m.member_id, err)
@@ -140,6 +140,10 @@ async function alreadyHers(admin: any, memberId: string, itemSet: Set<string>): 
 
 /** Today's studio delivery for her (made on first use, with one note), then the look on the end of it. */
 async function landLook(admin: any, memberId: string, items: ReturnType<typeof toLookItem>[], vector: number[] | null): Promise<void> {
+  // The look arrives with its studio photo when one is already shot (the app
+  // only shows looks with a model photo); otherwise shareStudioPhoto adds it
+  // when the project shoot finishes.
+  const photo = await studioPhotoForItems(admin, items.map((i) => i.item_id).filter(Boolean) as string[]).catch(() => null)
   const label = `${STUDIO_PREFIX} · ${isoDay()}`
   const now = new Date().toISOString()
   let { data: delivery } = await admin
@@ -168,6 +172,7 @@ async function landLook(admin: any, memberId: string, items: ReturnType<typeof t
     position: (last?.position ?? 0) + 1,
     taste_vector: vector,
     items,
+    ...(photo ? { image_url: photo, shoot_history: [{ url: photo, source: 'studio', created_at: now }] } : {}),
     notes: null,
     approved_at: now,
     visible_to_client: true,
@@ -281,4 +286,60 @@ export function catchUpStudioLooksLater(admin: any, memberId: string, why: strin
     .then((r) => console.log(`[new-member looks ${why}]`, memberId, r))
     .catch((err) => console.error(`[new-member looks ${why}]`, memberId, err))
   try { waitUntil(run) } catch { /* outside a request: the promise simply runs */ }
+}
+
+const sameSet = (a: string[], b: Set<string>) => a.length === b.size && a.every((id) => b.has(id))
+
+/**
+ * STUDIO PHOTOS REACH HER LOOKS. Chloe, 2026-12-17: the Outfit Review project
+ * photos never showed in the app. A project pick lands with members as pieces
+ * only, before Higgsfield has shot it, and the app shows a member only looks
+ * with a model photo, so most studio looks stayed hidden.
+ *
+ * The checked project photo (shoot_status 'done': it passed the fidelity
+ * check) of exactly these pieces, newest first, or null.
+ */
+export async function studioPhotoForItems(admin: any, itemIds: string[]): Promise<string | null> {
+  if (itemIds.length < 2) return null
+  const want = new Set(itemIds)
+  const { data: links } = await admin.from('outfit_item').select('outfit_id').eq('item_id', itemIds[0]).limit(200)
+  const outfitIds = Array.from(new Set(((links ?? []) as any[]).map((l) => String(l.outfit_id))))
+  if (!outfitIds.length) return null
+  const { data: shots } = await admin.from('review_project_look')
+    .select('outfit_id, shoot_url, picked_at').in('outfit_id', outfitIds).eq('shoot_status', 'done').not('shoot_url', 'is', null)
+    .order('picked_at', { ascending: false })
+  for (const sh of (shots ?? []) as any[]) {
+    const { data: its } = await admin.from('outfit_item').select('item_id').eq('outfit_id', sh.outfit_id)
+    if (sameSet(((its ?? []) as any[]).map((i) => String(i.item_id)), want)) return String(sh.shoot_url)
+  }
+  return null
+}
+
+/**
+ * A project shoot has finished and passed its check: every member look of
+ * exactly these pieces that has no photo yet gets it (kept in its shoot
+ * history too). Looks that already have a photo keep theirs.
+ */
+export async function shareStudioPhoto(admin: any, outfitId: string, url: string, opts: { dryRun?: boolean } = {}): Promise<number> {
+  const { data: its } = await admin.from('outfit_item').select('item_id').eq('outfit_id', outfitId)
+  const ids = ((its ?? []) as any[]).map((i) => String(i.item_id))
+  if (ids.length < 2) return 0
+  const want = new Set(ids)
+  const { data: looks, error: lErr } = await admin.from('pilot_look')
+    .select('look_id, items, shoot_history').is('image_url', null).contains('items', JSON.stringify([{ item_id: ids[0] }]))
+  if (lErr) throw new Error(lErr.message)
+  let given = 0
+  for (const l of (looks ?? []) as any[]) {
+    const got = ((l.items ?? []) as any[]).map((i) => i?.item_id).filter(Boolean) as string[]
+    if (!sameSet(got, want)) continue
+    if (!opts.dryRun) {
+      const history: any[] = Array.isArray(l.shoot_history) ? l.shoot_history : []
+      const { error } = await admin.from('pilot_look')
+        .update({ image_url: url, shoot_history: [...history, { url, source: 'studio', created_at: new Date().toISOString() }].slice(-12) })
+        .eq('look_id', l.look_id).is('image_url', null)
+      if (error) { console.error('[shareStudioPhoto]', l.look_id, error.message); continue }
+    }
+    given++
+  }
+  return given
 }
