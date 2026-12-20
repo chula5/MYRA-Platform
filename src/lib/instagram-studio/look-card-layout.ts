@@ -31,25 +31,32 @@ export const USUAL_CARD: Card = { left: 0.112, right: 0.865, header: { top: 0.10
 
 const median = (values: number[]) => { const s = values.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)] }
 
-/** Which pixels are the card's paper: bright and nearly colourless. Null when nothing in the middle is. */
+/**
+ * Which pixels are the card's paper: bright, nearly colourless, and of the paper's own tint.
+ * The tint is what tells cream paper from a pale studio backdrop lit by flash (MYRA's grey
+ * room is as bright as paper but cool where the paper is warm). Null when nothing in the middle is bright.
+ */
 export function paperOf(r: Raster): Uint8Array | null {
   const { data, width: w, height: h, channels: c } = r
   const luma = new Float32Array(w * h)
   const chroma = new Uint8Array(w * h)
+  const warmth = new Int16Array(w * h)
   for (let i = 0, p = 0; i < w * h; i++, p += c) {
     const R = data[p], G = data[p + 1], B = data[p + 2]
     luma[i] = 0.299 * R + 0.587 * G + 0.114 * B
     chroma[i] = Math.max(R, G, B) - Math.min(R, G, B)
+    warmth[i] = R - B
   }
   // The paper is the brightest tenth of the middle of the picture.
   const middle: number[] = []
-  for (let y = Math.floor(h * 0.08); y < Math.floor(h * 0.97); y++) for (let x = Math.floor(w * 0.15); x < Math.floor(w * 0.85); x++) middle.push(luma[y * w + x])
+  for (let y = Math.floor(h * 0.08); y < Math.floor(h * 0.97); y++) for (let x = Math.floor(w * 0.15); x < Math.floor(w * 0.85); x++) middle.push(y * w + x)
   if (!middle.length) return null
-  middle.sort((a, b) => a - b)
-  const bright = middle[Math.floor(middle.length * 0.9)]
+  const lumas = middle.map((i) => luma[i]).sort((a, b) => a - b)
+  const bright = lumas[Math.floor(lumas.length * 0.9)]
   if (bright < 150) return null
+  const tint = median(middle.filter((i) => luma[i] >= bright).map((i) => warmth[i]))
   const mask = new Uint8Array(w * h)
-  for (let i = 0; i < w * h; i++) mask[i] = luma[i] >= bright - 26 && chroma[i] <= 56 ? 1 : 0
+  for (let i = 0; i < w * h; i++) mask[i] = luma[i] >= bright - 26 && chroma[i] <= 56 && Math.abs(warmth[i] - tint) <= 10 ? 1 : 0
   return mask
 }
 

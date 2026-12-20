@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { brandsOf, creditsOf, findCard, lookHeading, pieceKind, readLookNumber, type Raster } from '../look-card-layout'
 
 /** A card as the template has it: paper on a grey room, a hanger bar across its top, four photographs. */
-function card(opts: { words?: boolean } = {}): Raster {
+function card(opts: { words?: boolean; room?: [number, number, number] } = {}): Raster {
   const width = 270, height = 338, channels = 3
   const data = new Uint8Array(width * height * channels)
   const fill = (x0: number, y0: number, x1: number, y1: number, rgb: [number, number, number]) => {
@@ -11,8 +11,9 @@ function card(opts: { words?: boolean } = {}): Raster {
   fill(0, 0, width, height, [142, 134, 128])
   fill(20, 30, 242, 320, [243, 238, 230])
   fill(44, 12, 218, 36, [20, 20, 22])
-  fill(30, 63, 129, 197, [160, 152, 148]); fill(132, 63, 232, 197, [160, 152, 148])
-  fill(60, 200, 129, 289, [160, 152, 148]); fill(132, 200, 200, 289, [160, 152, 148])
+  const room = opts.room ?? [160, 152, 148]
+  fill(30, 63, 129, 197, room); fill(132, 63, 232, 197, room)
+  fill(60, 200, 129, 289, room); fill(132, 200, 200, 289, room)
   if (opts.words) { fill(30, 44, 90, 54, [20, 20, 20]); fill(108, 298, 156, 310, [20, 20, 20]) }
   return { data, width, height, channels }
 }
@@ -44,6 +45,14 @@ describe('findCard', () => {
     const blank = findCard(card())!, lettered = findCard(card({ words: true }))!
     expect(lettered.header).toEqual(blank.header)
     expect(lettered.footer).toEqual(blank.footer)
+  })
+
+  it('tells cream paper from the grey room lit by flash, which is as bright but cool', () => {
+    const plain = findCard(card())!, greyRoom = findCard(card({ room: [224, 224, 229] }))!
+    expect(greyRoom).not.toBeNull()
+    expect(greyRoom.header).toEqual(plain.header)
+    expect(greyRoom.footer).toEqual(plain.footer)
+    expect(greyRoom.lower!.left).toBeCloseTo(plain.lower!.left, 2)
   })
 
   it('says so when there is no card to find', () => {
