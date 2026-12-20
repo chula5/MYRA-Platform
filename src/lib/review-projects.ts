@@ -695,6 +695,12 @@ async function runShoot(admin: any, look: { look_id: string; outfit_id: string }
     const shot = await generateHiggsfieldShootForOutfit(look.outfit_id, 'F6')
     if (shot.imageUrl) {
       await admin.from('review_project_look').update({ shoot_status: 'done', shoot_url: shot.imageUrl, shoot_error: null }).eq('look_id', look.look_id)
+      // The members this look already landed with get the photo too, so it shows in their app.
+      try {
+        const { shareStudioPhoto } = await import('@/lib/review-to-members')
+        const given = await shareStudioPhoto(admin, look.outfit_id, shot.imageUrl)
+        if (given) console.log('[review-projects] studio photo →', given, 'member looks')
+      } catch (err) { console.error('[review-projects] share photo', err) }
       return
     }
     // The fidelity check can refuse a render that is still worth her eye for
