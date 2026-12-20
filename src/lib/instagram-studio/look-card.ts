@@ -9,10 +9,11 @@
 import 'server-only'
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
-import { createElement as h } from 'react'
+import { createElement as h, type ReactNode } from 'react'
 import { ImageResponse } from 'next/og'
 import { siteUrl } from '@/lib/studio/email'
-import { USUAL_CARD, findCard, paperOf, type Card, type Raster } from './look-card-layout'
+import type { PhotoPiece } from '@/lib/review-photos'
+import { USUAL_CARD, brandsOf, creditsOf, findCard, paperOf, type Card, type Raster } from './look-card-layout'
 
 const INK = '#141414'
 /** The grid's one typeface (Archivo); without its files the lettering falls back to a plain sans. */
@@ -44,7 +45,7 @@ async function fonts() {
 }
 
 /** Lettering as a black-on-white picture of exactly this size. */
-async function letter(text: string, box: { width: number; height: number }, style: Record<string, unknown>): Promise<Buffer> {
+async function letter(text: ReactNode, box: { width: number; height: number }, style: Record<string, unknown>): Promise<Buffer> {
   const faces = await fonts()
   const el = h('div', {
     style: {
@@ -101,7 +102,7 @@ export async function blankCard(png: Buffer): Promise<Buffer> {
 }
 
 /** The finished card: the look number, the logo and the brands printed on the blank paper. */
-export async function finishLookCard(jpeg: Buffer, input: { heading: string | null; brands: string[] }): Promise<Buffer> {
+export async function finishLookCard(jpeg: Buffer, input: { heading: string | null; pieces: Pick<PhotoPiece, 'name' | 'slot' | 'brand'>[] }): Promise<Buffer> {
   const sharp = (await import('sharp')).default
   const meta = await sharp(jpeg).metadata()
   const W = meta.width ?? 1080, H = meta.height ?? 1350
@@ -124,17 +125,46 @@ export async function finishLookCard(jpeg: Buffer, input: { heading: string | nu
     place(await letter(heading, box, { alignItems: 'center', fontWeight: 800, fontSize: size, letterSpacing: size * 0.08, whiteSpace: 'nowrap' }), left, middle - box.height / 2)
   }
 
-  // The foot: the logo, with the brands beneath it, as one block in the middle of the strip.
+  // Each piece is named with its brand in the blank paper either side of the lower photographs,
+  // set against their foot like captions: the first half of the outfit on the left, the rest on
+  // the right. A card with no room there carries the brands in one line under the logo instead.
+  const credits = creditsOf(input.pieces)
+  const low = card.lower
+  const pad = W * 0.014
+  const gutterL = low ? (low.left - card.left) * W - pad : 0, gutterR = low ? (card.right - low.right) * W - pad : 0
+  const beside = !!low && credits.length > 0 && Math.min(gutterL, gutterR) >= inner * 0.09
+  if (beside && low) {
+    const half = Math.ceil(credits.length / 2)
+    const columns = [
+      { items: credits.slice(0, half), width: gutterL, x: left, side: 'left' as const },
+      { items: credits.slice(half), width: gutterR, x: right - gutterR, side: 'right' as const },
+    ]
+    const longest = Math.max(...credits.flatMap((c) => [...c.brand.split(' '), c.kind ?? '']).map((word) => word.length))
+    const size = Math.max(10, Math.min(inner * 0.0215, Math.min(gutterL, gutterR) / (longest * 0.74)))
+    for (const col of columns) {
+      if (!col.items.length) continue
+      const box = { width: Math.round(col.width), height: Math.round((low.bottom - low.top) * H) }
+      const align = col.side === 'left' ? 'flex-start' : 'flex-end'
+      const lines = col.items.map((c, i) => h('div', { key: i, style: { display: 'flex', flexDirection: 'column', alignItems: align, width: '100%', marginTop: i ? size * 1.15 : 0 } },
+        c.kind ? h('div', { style: { display: 'flex', fontWeight: 500, fontSize: size * 0.74, letterSpacing: size * 0.74 * 0.16, color: '#6A6A6A', marginBottom: size * 0.3 } }, c.kind) : null,
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', justifyContent: align, fontWeight: 800, fontSize: size, lineHeight: 1.28, letterSpacing: size * 0.06 } },
+          ...c.brand.split(' ').map((word, k, all) => h('span', { key: k, style: { marginRight: col.side === 'left' && k < all.length - 1 ? size * 0.34 : 0, marginLeft: col.side === 'right' && k ? size * 0.34 : 0 } }, word))),
+      ))
+      place(await letter(lines, box, { flexDirection: 'column', justifyContent: 'flex-end', alignItems: align }), col.x, low.top * H)
+    }
+  }
+
+  // The foot: the logo, with the brands beneath it when they are not beside the photographs, as one block in the middle of the strip.
   const logoFile = await loadAsset('myra-logo-black.png')
   if (!logoFile) throw new Error('The MYRA logo could not be read, so the card was not finished. Try again')
   const top = card.footer.top * H, bottom = card.footer.bottom * H
-  const brands = input.brands.map((b) => b.replace(/ /g, '\u00A0')).join('  ·  ')
+  const brands = beside ? '' : brandsOf(input.pieces).map((b) => b.replace(/ /g, '\u00A0')).join('  ·  ')
   let scale = 1
   let logoW = 0, logoH = 0, gap = 0, type = 0, lines = 0, brandsH = 0
   const trimmed = await sharp(logoFile).flatten({ background: '#fff' }).trim().toBuffer({ resolveWithObject: true })
   const shape = trimmed.info.width / trimmed.info.height
   for (let tries = 0; tries < 6; tries++) {
-    logoW = inner * 0.19 * scale
+    logoW = inner * (beside ? 0.22 : 0.19) * scale
     logoH = logoW / shape
     type = Math.max(13, inner * 0.0235 * scale)
     lines = brands ? Math.min(3, Math.ceil((brands.length * type * 0.8) / inner)) : 0

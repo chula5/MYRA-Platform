@@ -9,7 +9,7 @@ import 'server-only'
 import { WARDROBE_CONFIG, openAiApiKey } from '@/lib/wardrobe/config'
 import type { PhotoPiece } from '@/lib/review-photos'
 import type { StudioTemplate } from './types'
-import { CARD_PROMPT, brandsOf } from './look-card-layout'
+import { CARD_PROMPT } from './look-card-layout'
 import { blankCard, finishLookCard } from './look-card'
 
 /** Posts are the finished thing, so high; INSTAGRAM_IMAGE_QUALITY=medium is ~3× cheaper. */
@@ -126,5 +126,5 @@ export async function recreateTemplate(input: {
 
   const sharp = (await import('sharp')).default
   const jpeg = await sharp(out.jpeg).resize(shape.width, shape.height, { fit: 'cover', position: 'centre' }).jpeg({ quality: 92 }).toBuffer()
-  return isCard ? finishLookCard(jpeg, { heading: input.text, brands: brandsOf(input.pieces) }) : jpeg
+  return isCard ? finishLookCard(jpeg, { heading: input.text, pieces: input.pieces }) : jpeg
 }

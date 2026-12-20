@@ -22,10 +22,12 @@ export interface Card {
   /** The blank paper above the photographs, and below them. */
   header: Strip
   footer: Strip
+  /** The lower photographs, when they sit in from the upper ones: the paper either side of them is where the pieces are named. */
+  lower?: { top: number; bottom: number; left: number; right: number } | null
 }
 
 /** The card as it sits in the template Chloe sent (2026-12-20); used when a picture cannot be read. */
-export const USUAL_CARD: Card = { left: 0.112, right: 0.865, header: { top: 0.105, bottom: 0.186 }, footer: { top: 0.858, bottom: 0.948 } }
+export const USUAL_CARD: Card = { left: 0.112, right: 0.865, header: { top: 0.105, bottom: 0.186 }, footer: { top: 0.858, bottom: 0.948 }, lower: { top: 0.592, bottom: 0.853, left: 0.227, right: 0.745 } }
 
 const median = (values: number[]) => { const s = values.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)] }
 
@@ -106,7 +108,29 @@ export function findCard(r: Raster): Card | null {
   let right = rights.length ? median(rights) : cardRight - cardWidth * 0.045
   if (right - left < cardWidth * 0.5) { left = cardLeft + cardWidth * 0.045; right = cardRight - cardWidth * 0.045 }
 
-  return { left: left / w, right: right / w, header: { top: header.top / h, bottom: header.bottom / h }, footer: { top: footer.top / h, bottom: footer.bottom / h } }
+  // The lower photographs: their outer edges just above the foot, and how far up the blank
+  // paper beside them runs. A pale dress inside a photograph reads as paper, so the edges are
+  // the first and last thing on the row that is not, however short.
+  const thingsOn = (y: number) => runs(mask, w, y, Math.round(left), Math.round(right), 0).filter((p) => p.end - p.start >= cardWidth * 0.02)
+  const ls: number[] = [], rs: number[] = []
+  for (let y = Math.round(footer.top - h * 0.1); y < Math.round(footer.top - h * 0.02); y++) {
+    const things = thingsOn(y)
+    if (things.length) { ls.push(things[0].start); rs.push(things[things.length - 1].end) }
+  }
+  let lower: Card['lower'] = null
+  if (ls.length) {
+    const ll = median(ls), lr = median(rs)
+    const blank = (y: number, from: number, to: number) => { for (let x = Math.round(from); x < Math.round(to); x++) if (!mask[y * w + x]) return false; return true }
+    // Blank on both sides: the middle third of each gutter is paper.
+    const beside = (y: number) => blank(y, left + (ll - left) / 3, left + ((ll - left) * 2) / 3) && blank(y, lr + (right - lr) / 3, lr + ((right - lr) * 2) / 3)
+    let top = Math.round(footer.top - h * 0.02)
+    if (ll - left >= 3 && right - lr >= 3 && beside(top)) {
+      while (top - 1 > header.bottom && beside(top - 1)) top--
+      lower = { top: top / h, bottom: footer.top / h, left: ll / w, right: lr / w }
+    }
+  }
+
+  return { left: left / w, right: right / w, header: { top: header.top / h, bottom: header.bottom / h }, footer: { top: footer.top / h, bottom: footer.bottom / h }, lower }
 }
 
 // ─── what is printed ─────────────────────────────────────────────────────────
@@ -132,8 +156,51 @@ export function brandsOf(pieces: Pick<PhotoPiece, 'brand'>[], most = 6): string[
   return out.slice(0, most)
 }
 
+/** What a piece is, in a word, read from its name (the last garment word in it), else from its place in the outfit. */
+const KINDS: [RegExp, string][] = [
+  [/\b(dress|gown)\b/, 'DRESS'], [/\bjumpsuit\b/, 'JUMPSUIT'], [/\bplaysuit\b/, 'PLAYSUIT'],
+  [/\b(coat|trench|parka|overcoat)\b/, 'COAT'], [/\b(jacket|bomber)\b/, 'JACKET'], [/\bblazer\b/, 'BLAZER'], [/\b(gilet|waistcoat|vest)\b/, 'WAISTCOAT'],
+  [/\bcardigan\b/, 'CARDIGAN'], [/\b(jumper|sweater|pullover|knit)\b/, 'KNIT'], [/\bshirt\b/, 'SHIRT'], [/\bblouse\b/, 'BLOUSE'], [/\b(t-shirt|tee)\b/, 'T-SHIRT'],
+  [/\b(cami|camisole)\b/, 'CAMI'], [/\b(top|bodysuit|tank)\b/, 'TOP'],
+  [/\b(trousers?|pants?|chinos?|culottes)\b/, 'TROUSERS'], [/\bjeans\b/, 'JEANS'], [/\bshorts\b/, 'SHORTS'], [/\bskirt\b/, 'SKIRT'], [/\bleggings\b/, 'LEGGINGS'],
+  [/\bboots?\b/, 'BOOTS'], [/\b(heels?|pumps?|slingbacks?|stilettos?)\b/, 'HEELS'], [/\b(flats?|ballerinas?|ballet)\b/, 'FLATS'], [/\bloafers?\b/, 'LOAFERS'],
+  [/\bsandals?\b/, 'SANDALS'], [/\bmules?\b/, 'MULES'], [/\bslides?\b/, 'SLIDES'], [/\b(trainers?|sneakers?)\b/, 'TRAINERS'], [/\bshoes?\b/, 'SHOES'],
+  [/\b(bag|tote|clutch|pouch|satchel|crossbody)\b/, 'BAG'], [/\bbelt\b/, 'BELT'], [/\b(scarf|stole)\b/, 'SCARF'], [/\b(hat|cap|beanie|beret)\b/, 'HAT'],
+  [/\bearrings?\b/, 'EARRINGS'], [/\b(necklace|pendant|choker)\b/, 'NECKLACE'], [/\b(bracelet|bangle|cuff)\b/, 'BRACELET'], [/\bring\b/, 'RING'],
+  [/\bsunglasses\b/, 'SUNGLASSES'], [/\bgloves\b/, 'GLOVES'],
+]
+const SLOTS: Record<string, string> = { top: 'TOP', bottom: 'BOTTOM', shoe: 'SHOES', bag: 'BAG', outerwear: 'JACKET', jewellery: 'JEWELLERY', dress: 'DRESS' }
+
+export function pieceKind(piece: Pick<PhotoPiece, 'name' | 'slot'>): string | null {
+  const name = (piece.name ?? '').toLowerCase()
+  let best: { at: number; label: string } | null = null
+  for (const [word, label] of KINDS) {
+    const all = Array.from(name.matchAll(new RegExp(word.source, 'g')))
+    const at = all.length ? all[all.length - 1].index ?? -1 : -1
+    if (at >= 0 && (!best || at > best.at)) best = { at, label }
+  }
+  return best?.label ?? SLOTS[piece.slot] ?? null
+}
+
+/** Each piece with its brand, from the top of the outfit down (the order of KINDS): what is printed beside the photographs. */
+export function creditsOf(pieces: Pick<PhotoPiece, 'name' | 'slot' | 'brand'>[], most = 6): { kind: string | null; brand: string }[] {
+  const seen = new Set<string>()
+  const out: { kind: string | null; brand: string }[] = []
+  for (const p of pieces) {
+    const brand = p.brand?.trim().replace(/\s+/g, ' ').toUpperCase()
+    if (!brand) continue
+    const kind = pieceKind(p)
+    const key = `${kind}|${brand}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ kind, brand })
+  }
+  const place = (kind: string | null) => { const at = KINDS.findIndex(([, label]) => label === kind); return at < 0 ? KINDS.length : at }
+  return out.slice(0, most).map((c, i) => ({ c, i })).sort((a, b) => place(a.c.kind) - place(b.c.kind) || a.i - b.i).map((x) => x.c)
+}
+
 /** What the picture model is told about a look card, in place of the usual line about wording. */
 export const CARD_PROMPT = [
-  'The template is a printed card of photographs. Keep its layout: the same number of photographs, in the same places and sizes, each showing what the template\'s shows (the whole figure, the close portrait, the details), with the model and the outfit from IMAGE 2 in every one. The whole card stays inside the picture, its top and its foot uncropped.',
+  'The template is a printed card of photographs. Keep its layout: the same number of photographs, in the same places and sizes, each showing what the template\'s shows (the whole figure, the close portrait, the details), with the model and the outfit from IMAGE 2 in every one. The whole card is in the picture, as in the template: its foot and both its sides are inside the frame with the background showing past them, and the blank paper under the lower photographs is as deep as the template\'s.',
   'Print nothing on the card. The paper above the photographs and the paper below them are clean, blank and evenly lit, exactly as in the template, and there are no words, numbers, logos or watermarks anywhere in the picture. MYRA prints the look number, its logo and the brands on afterwards.',
 ]

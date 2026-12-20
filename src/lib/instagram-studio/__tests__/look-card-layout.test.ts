@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandsOf, findCard, lookHeading, readLookNumber, type Raster } from '../look-card-layout'
+import { brandsOf, creditsOf, findCard, lookHeading, pieceKind, readLookNumber, type Raster } from '../look-card-layout'
 
 /** A card as the template has it: paper on a grey room, a hanger bar across its top, four photographs. */
 function card(opts: { words?: boolean } = {}): Raster {
@@ -29,6 +29,17 @@ describe('findCard', () => {
     expect(found.right * 270).toBeCloseTo(232, 0)
   })
 
+  it('finds the lower photographs, which sit in from the upper ones', () => {
+    const { lower } = findCard(card())!
+    expect(lower).toBeTruthy()
+    expect(lower!.left * 270).toBeCloseTo(60, 0)
+    expect(lower!.right * 270).toBeCloseTo(200, 0)
+    // The thin strip of paper between the two rows of photographs counts as beside them.
+    expect(lower!.top * 338).toBeGreaterThanOrEqual(196)
+    expect(lower!.top * 338).toBeLessThanOrEqual(200)
+    expect(lower!.bottom * 338).toBeCloseTo(289, 0)
+  })
+
   it('still finds them when the template has its own heading and name printed there', () => {
     const blank = findCard(card())!, lettered = findCard(card({ words: true }))!
     expect(lettered.header).toEqual(blank.header)
@@ -49,6 +60,17 @@ describe('what is printed', () => {
     expect(readLookNumber('THE WEDDING GUEST')).toBeNull()
     expect(readLookNumber('')).toBeNull()
     expect(lookHeading(16)).toBe('LOOK 16')
+  })
+
+  it('names each piece by the last garment word in its name, else by its place in the outfit', () => {
+    expect(pieceKind({ name: 'Velvet officer jacket', slot: 'anchor' })).toBe('JACKET')
+    expect(pieceKind({ name: 'Shirt dress in poplin', slot: 'anchor' })).toBe('DRESS')
+    expect(pieceKind({ name: 'Suede ballet flats', slot: 'shoe' })).toBe('FLATS')
+    expect(pieceKind({ name: 'Le Cagole', slot: 'bag' })).toBe('BAG')
+    expect(pieceKind({ name: 'Marlow', slot: 'anchor' })).toBeNull()
+    // From the top of the outfit down, whatever order the pieces come in; a piece with no brand is left out.
+    expect(creditsOf([{ name: 'Striped wide trousers', slot: 'bottom', brand: 'Kallmeyer' }, { name: 'Cowl neck satin top', slot: 'top', brand: 'Kallmeyer' }, { name: 'Bow', slot: 'jewellery', brand: null }, { name: 'Velvet jacket', slot: 'anchor', brand: 'Zadig et Voltaire' }]))
+      .toEqual([{ kind: 'JACKET', brand: 'ZADIG ET VOLTAIRE' }, { kind: 'TOP', brand: 'KALLMEYER' }, { kind: 'TROUSERS', brand: 'KALLMEYER' }])
   })
 
   it('lists each brand once, in capitals, in the order of the pieces', () => {
