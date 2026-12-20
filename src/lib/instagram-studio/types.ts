@@ -2,6 +2,7 @@
 // the client component can import it.
 
 import type { PhotoPiece } from '@/lib/review-photos'
+import type { AppSlide } from './app-views'
 
 export interface StudioTemplate {
   template_id: string
@@ -17,6 +18,8 @@ export interface PostImage {
   template_name: string | null
   /** Words she asked for on the picture, if any. */
   text: string | null
+  /** An app slide (app-views.ts): laid out by MYRA, no template and nothing generated. */
+  app?: AppSlide | null
 }
 
 export type PostStatus = 'generating' | 'ready' | 'failed' | 'posting' | 'posted'
