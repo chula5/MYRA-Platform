@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { brandsOf, findCard, lookHeading, readLookNumber, type Raster } from '../look-card-layout'
+
+/** A card as the template has it: paper on a grey room, a hanger bar across its top, four photographs. */
+function card(opts: { words?: boolean } = {}): Raster {
+  const width = 270, height = 338, channels = 3
+  const data = new Uint8Array(width * height * channels)
+  const fill = (x0: number, y0: number, x1: number, y1: number, rgb: [number, number, number]) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data.set(rgb, (y * width + x) * channels)
+  }
+  fill(0, 0, width, height, [142, 134, 128])
+  fill(20, 30, 242, 320, [243, 238, 230])
+  fill(44, 12, 218, 36, [20, 20, 22])
+  fill(30, 63, 129, 197, [160, 152, 148]); fill(132, 63, 232, 197, [160, 152, 148])
+  fill(60, 200, 129, 289, [160, 152, 148]); fill(132, 200, 200, 289, [160, 152, 148])
+  if (opts.words) { fill(30, 44, 90, 54, [20, 20, 20]); fill(108, 298, 156, 310, [20, 20, 20]) }
+  return { data, width, height, channels }
+}
+
+describe('findCard', () => {
+  it('finds the blank paper above and below the photographs, and their edges', () => {
+    const found = findCard(card())!
+    expect(found).not.toBeNull()
+    expect(found.header.top * 338).toBeCloseTo(36, 0)
+    expect(found.header.bottom * 338).toBeCloseTo(63, 0)
+    expect(found.footer.top * 338).toBeCloseTo(289, 0)
+    expect(found.footer.bottom * 338).toBeCloseTo(320, 0)
+    expect(found.left * 270).toBeCloseTo(30, 0)
+    expect(found.right * 270).toBeCloseTo(232, 0)
+  })
+
+  it('still finds them when the template has its own heading and name printed there', () => {
+    const blank = findCard(card())!, lettered = findCard(card({ words: true }))!
+    expect(lettered.header).toEqual(blank.header)
+    expect(lettered.footer).toEqual(blank.footer)
+  })
+
+  it('says so when there is no card to find', () => {
+    const data = new Uint8Array(270 * 338 * 3).fill(120)
+    expect(findCard({ data, width: 270, height: 338, channels: 3 })).toBeNull()
+  })
+})
+
+describe('what is printed', () => {
+  it('reads a typed number as the look number and anything else as her own heading', () => {
+    expect(readLookNumber('20')).toBe(20)
+    expect(readLookNumber(' look 7 ')).toBe(7)
+    expect(readLookNumber('LOOK 15')).toBe(15)
+    expect(readLookNumber('THE WEDDING GUEST')).toBeNull()
+    expect(readLookNumber('')).toBeNull()
+    expect(lookHeading(16)).toBe('LOOK 16')
+  })
+
+  it('lists each brand once, in capitals, in the order of the pieces', () => {
+    expect(brandsOf([{ brand: 'Zimmermann' }, { brand: null }, { brand: 'By  Malene Birger' }, { brand: 'ZIMMERMANN' }])).toEqual(['ZIMMERMANN', 'BY MALENE BIRGER'])
+  })
+})

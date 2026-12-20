@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     case 'rewrite': result = await rewriteCaption(postId, text); break
     case 'publish': result = await publishPost(postId); break
     case 'deletePost': result = await deletePost(postId); break
-    case 'updateTemplate': result = await updateTemplate(templateId, { name: str(body?.name) || undefined, notes: typeof body?.notes === 'string' ? body.notes : undefined, usePieces: typeof body?.usePieces === 'boolean' ? body.usePieces : undefined }); break
+    case 'updateTemplate': result = await updateTemplate(templateId, { name: str(body?.name) || undefined, notes: typeof body?.notes === 'string' ? body.notes : undefined, usePieces: typeof body?.usePieces === 'boolean' ? body.usePieces : undefined, finish: body?.finish === 'look-card' ? 'look-card' : body?.finish === null ? null : undefined }); break
     case 'deleteTemplate': result = await deleteTemplate(templateId); break
     case 'disconnect': await disconnectHouseAccount(); result = {}; break
     default: return NextResponse.json({ error: 'Unknown action' }, { status: 400 })

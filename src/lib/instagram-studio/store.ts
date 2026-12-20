@@ -14,16 +14,17 @@ import { getLookPhoto } from '@/lib/review-photos'
 import { recreateTemplate } from './image'
 import { writeCaption } from './caption'
 import { PublishError, getConnection, publishToInstagram, recentAccountCaptions } from './publish'
+import { lookHeading, readLookNumber } from './look-card-layout'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type PostImage, type StudioPost, type StudioState, type StudioTemplate } from './types'
 
-export const SETUP_HINT = 'Run migration 0130_instagram_studio.sql in Supabase first'
+export const SETUP_HINT = 'Run migrations 0130_instagram_studio.sql and 0131_instagram_look_card.sql in Supabase first'
 const missing = (msg: string) => /instagram_(template|post|account)|schema cache|does not exist/i.test(msg)
 const said = (err: unknown, otherwise: string) => (err instanceof Error && err.message ? err.message : otherwise)
 
 const db = () => createAdminClient() as any
 const now = () => new Date().toISOString()
 
-const TEMPLATE_COLS = 'template_id, name, image_url, notes, use_pieces'
+const TEMPLATE_COLS = 'template_id, name, image_url, notes, use_pieces, finish, last_number'
 const POST_COLS = 'post_id, look_id, project_id, project_title, photo_url, pieces, images, caption, status, error, ig_permalink, posted_at, created_at, updated_at'
 /** A picture takes a minute or two; a post still "generating" long after lost its request. */
 const GENERATING_STALE_MS = 8 * 60_000
@@ -89,11 +90,12 @@ export async function addTemplate(input: { data: Buffer; contentType: string; na
   return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : {}
 }
 
-export async function updateTemplate(templateId: string, patch: { name?: string; notes?: string | null; usePieces?: boolean }): Promise<Result> {
+export async function updateTemplate(templateId: string, patch: { name?: string; notes?: string | null; usePieces?: boolean; finish?: StudioTemplate['finish'] }): Promise<Result> {
   const row: Record<string, unknown> = {}
   if (typeof patch.name === 'string' && patch.name.trim()) row.name = patch.name.trim().slice(0, 80)
   if (patch.notes !== undefined) row.notes = patch.notes?.trim() || null
   if (typeof patch.usePieces === 'boolean') row.use_pieces = patch.usePieces
+  if (patch.finish !== undefined) row.finish = patch.finish
   if (!Object.keys(row).length) return {}
   const { error } = await db().from('instagram_template').update(row).eq('template_id', templateId)
   return error ? { error: error.message } : {}
@@ -106,6 +108,21 @@ export async function deleteTemplate(templateId: string): Promise<Result> {
 }
 
 // ─── pictures ────────────────────────────────────────────────────────────────
+
+/**
+ * The words for a new picture. On a look card with none typed they are the next look number,
+ * which the template remembers; typing a number ("20", "look 20") sets it, and the count
+ * carries on from there. Anything else she types is her own heading and leaves the count alone.
+ */
+async function wordsFor(template: StudioTemplate, typed: string | null): Promise<string | null> {
+  const words = typed?.trim().slice(0, 120) || null
+  if (template.finish !== 'look-card') return words
+  const asked = readLookNumber(words)
+  if (words && asked === null) return words
+  const n = asked ?? (template.last_number ?? 0) + 1
+  await db().from('instagram_template').update({ last_number: n }).eq('template_id', template.template_id)
+  return lookHeading(n)
+}
 
 /** Make (or remake) one slide of a post the caller has already claimed as 'generating'. */
 async function fillSlide(post: StudioPost, index: number): Promise<Result> {
@@ -141,7 +158,7 @@ export async function createPost(input: { templateId: string; lookId: string; ph
   const [template, look] = await Promise.all([getTemplate(input.templateId), getLookPhoto(input.lookId, input.photoUrl)])
   if (!template) return { error: 'That template is no longer there' }
   if (!look) return { error: 'That photo is no longer one of the project\'s photos' }
-  const text = input.text?.trim().slice(0, 120) || null
+  const text = await wordsFor(template, input.text)
   const slide: PostImage = { url: '', template_id: template.template_id, template_name: template.name, text }
   const { data, error } = await db().from('instagram_post').insert({
     look_id: input.lookId, project_id: look.projectId, project_title: look.projectTitle, photo_url: input.photoUrl,
@@ -175,7 +192,7 @@ export async function addSlide(postId: string, templateId: string, text: string 
     await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
     return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
   }
-  post.images = [...post.images, { url: '', template_id: template.template_id, template_name: template.name, text: text?.trim().slice(0, 120) || null }]
+  post.images = [...post.images, { url: '', template_id: template.template_id, template_name: template.name, text: await wordsFor(template, text) }]
   await updatePost(postId, { images: post.images })
   return fillSlide(post, post.images.length - 1)
 }

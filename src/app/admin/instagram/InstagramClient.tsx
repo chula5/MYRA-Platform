@@ -45,6 +45,9 @@ async function shrink(file: File): Promise<File> {
   }
 }
 
+/** A look card numbers itself; the box says which look comes next and how to change it. */
+const wordsHint = (t: StudioTemplate | null | undefined, otherwise: string) => (t?.finish === 'look-card' ? `LOOK ${t.last_number + 1} · type a number to change it` : otherwise)
+
 type Act = (body: Record<string, unknown>, opts?: { slow?: boolean }) => Promise<boolean>
 type Chosen = { photo: ProjectPhoto; projectId: string; title: string }
 
@@ -99,6 +102,7 @@ function TemplateEditor({ template, act, close }: { template: StudioTemplate; ac
   const [name, setName] = useState(template.name)
   const [notes, setNotes] = useState(template.notes ?? '')
   const [usePieces, setUsePieces] = useState(template.use_pieces)
+  const [lookCard, setLookCard] = useState(template.finish === 'look-card')
   return (
     <div className="mt-4 grid gap-4 rounded-[12px] border border-[#E2E0DB] bg-white p-4 md:grid-cols-[160px_minmax(0,1fr)]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -113,8 +117,12 @@ function TemplateEditor({ template, act, close }: { template: StudioTemplate; ac
           <input type="checkbox" className="mt-0.5" checked={usePieces} onChange={(e) => setUsePieces(e.target.checked)} />
           <span>It shows the pieces on their own (a grid, a flat lay or a collage). MYRA then also shows the picture model each piece&rsquo;s shop photo.</span>
         </label>
+        <label className="flex items-start gap-2 text-[12px] text-[#4A4E57]">
+          <input type="checkbox" className="mt-0.5" checked={lookCard} onChange={(e) => setLookCard(e.target.checked)} />
+          <span>It is a look card (photographs on a printed card). MYRA numbers each one, LOOK 1, LOOK 2 and so on, prints the real MYRA logo at the foot and the pieces&rsquo; brands in small letters under it.</span>
+        </label>
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button type="button" className={BTN_DARK} onClick={async () => { if (await act({ action: 'updateTemplate', templateId: template.template_id, name, notes, usePieces })) close() }}>SAVE</button>
+          <button type="button" className={BTN_DARK} onClick={async () => { if (await act({ action: 'updateTemplate', templateId: template.template_id, name, notes, usePieces, finish: lookCard ? 'look-card' : null })) close() }}>SAVE</button>
           <button type="button" className={BTN_SOFT} onClick={close}>CLOSE</button>
           <span className="ml-auto"><Confirm label="DELETE TEMPLATE" ask="DELETE IT? PICTURES ALREADY MADE STAY." yes="DELETE" className={LINK} onYes={async () => { if (await act({ action: 'deleteTemplate', templateId: template.template_id })) close() }} /></span>
         </div>
@@ -145,6 +153,7 @@ function Templates({ templates, chosen, choose, act, upload, uploading }: {
               <button type="button" className={LINK} onClick={() => setEditing(editing === t.template_id ? null : t.template_id)}>EDIT</button>
             </div>
             {t.use_pieces && <p className="text-[10px] tracking-[0.1em] text-[#A8A8A4]">SHOWS THE PIECES</p>}
+            {t.finish === 'look-card' && <p className="text-[10px] tracking-[0.1em] text-[#A8A8A4]">LOOK CARD · NEXT IS LOOK {t.last_number + 1}</p>}
           </div>
         ))}
         <label className={`flex aspect-[4/5] cursor-pointer flex-col items-center justify-center gap-2 rounded-[10px] border border-dashed border-[#A8A8A4] text-center text-[11px] tracking-[0.14em] text-[#6B6B6B] hover:border-[#0A0A0A] hover:text-[#0A0A0A] ${uploading ? 'pointer-events-none opacity-50' : ''}`}>
@@ -283,7 +292,7 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
                 <option value="">Add a picture in…</option>
                 {templates.map((t) => <option key={t.template_id} value={t.template_id}>{t.name}</option>)}
               </select>
-              {addTemplate && <input className={`${INPUT} max-w-[240px]`} value={addText} onChange={(e) => setAddText(e.target.value)} placeholder="Words on it (optional)" />}
+              {addTemplate && <input className={`${INPUT} max-w-[240px]`} value={addText} onChange={(e) => setAddText(e.target.value)} placeholder={wordsHint(templates.find((t) => t.template_id === addTemplate), 'Words on it (optional)')} />}
               {addTemplate && <button type="button" className={BTN_LINE} onClick={() => { void act({ action: 'addSlide', postId: post.post_id, templateId: addTemplate, text: addText }, { slow: true }); setAddTemplate(''); setAddText('') }}>ADD</button>}
             </div>
           )}
@@ -452,7 +461,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
                 <p className="min-w-0 text-[12px] tracking-[0.06em] text-[#4A4E57]">
                   {template ? template.name.toUpperCase() : 'CHOOSE A TEMPLATE'} <span className="text-[#A8A8A4]">+</span> {photo ? `${photo.title.toUpperCase()} · ${photo.photo.pieces.length} PIECES` : 'CHOOSE AN OUTFIT PHOTO'}
                 </p>
-                <input className={`${INPUT} ml-auto max-w-[320px]`} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} placeholder="Words on the picture (optional)" aria-label="Words on the picture" />
+                <input className={`${INPUT} ml-auto max-w-[320px]`} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} placeholder={wordsHint(template, 'Words on the picture (optional)')} aria-label="Words on the picture" />
                 <button type="button" className={BTN_DARK} disabled={!template || !photo} onClick={generate}>GENERATE</button>
               </div>
             </div>

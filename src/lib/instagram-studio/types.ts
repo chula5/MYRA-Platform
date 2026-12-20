@@ -9,6 +9,10 @@ export interface StudioTemplate {
   image_url: string
   notes: string | null
   use_pieces: boolean
+  /** 'look-card': the picture model leaves the card's paper blank and MYRA prints the look number, the logo and the brands on it. */
+  finish: 'look-card' | null
+  /** The last look number this template gave out; the next post is one more. */
+  last_number: number
 }
 
 export interface PostImage {
