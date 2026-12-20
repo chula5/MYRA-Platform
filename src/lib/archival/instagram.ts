@@ -13,12 +13,13 @@ export function instagramConfigured(): boolean {
   return !!(process.env.INSTAGRAM_APP_ID && process.env.INSTAGRAM_APP_SECRET && process.env.INSTAGRAM_REDIRECT_URI)
 }
 
-export function instagramAuthUrl(state: string): string {
+/** A member's connect only reads; the house sign-in (lib/instagram-studio) also asks to post. */
+export function instagramAuthUrl(state: string, scope = 'instagram_business_basic'): string {
   const params = new URLSearchParams({
     client_id: process.env.INSTAGRAM_APP_ID ?? '',
     redirect_uri: process.env.INSTAGRAM_REDIRECT_URI ?? '',
     response_type: 'code',
-    scope: 'instagram_business_basic',
+    scope,
     state,
   })
   return `https://www.instagram.com/oauth/authorize?${params.toString()}`

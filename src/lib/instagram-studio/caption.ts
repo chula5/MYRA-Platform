@@ -1,0 +1,63 @@
+// INSTAGRAM STUDIO — the caption, written the way Chloe writes them.
+//
+// The model is shown real captions before it writes: the last ones she posted from here (her
+// own edits, so it learns from every post) and, once the account is connected, the account's
+// latest captions. With none to go by it falls back on MYRA's tone rules. A caption that
+// cannot be written is never a reason to lose the picture: the pieces are listed instead.
+
+import 'server-only'
+import Anthropic from '@anthropic-ai/sdk'
+import type { PhotoPiece } from '@/lib/review-photos'
+import { CAPTION_LIMIT } from './types'
+
+const MODEL = 'claude-sonnet-5-5'
+
+const VOICE = `You write Instagram captions for MYRA (always in capitals: MYRA), a private styling service that shows complete outfits, every piece already sourced. You write as Chloe, its founder.
+
+Voice: a sharp fashion editor. Declarative, confident, slightly oblique; trusts the reader. Specific details over adjectives. Shorter than feels natural. British spelling, prices in £.
+Never: explain too much; say elevated, timeless, effortless, sustainable, curated, chic, must-have or AI-powered; open with "I"; ask a question to drive comments; use exclamation marks.
+
+When example captions are given they outrank everything above: match their length, line breaks, how (and whether) the pieces and brands are listed, and whether they use emoji or hashtags. Take their form, never their sentences.
+With no examples: one or two short lines about the look, a blank line, then each piece on its own line as BRAND in capitals, then what it is. No hashtags, no emoji.
+
+Name only pieces from the list you are given, with the brand spelt as given. Never invent a price, a fabric or a detail that is not in the list.
+Reply with the caption only: no quotation marks, no preamble.`
+
+export function plainCaption(pieces: PhotoPiece[]): string {
+  return pieces.map((p) => [p.brand?.toUpperCase(), p.name].filter(Boolean).join(' ')).filter(Boolean).join('\n')
+}
+
+export async function writeCaption(input: {
+  pieces: PhotoPiece[]
+  projectTitle: string | null
+  templateName: string | null
+  templateNotes: string | null
+  wordsOnPicture: string | null
+  examples: string[]
+  /** "Shorter", "lead with the coat"… when she asks for another go. */
+  steer?: string | null
+  previous?: string | null
+}): Promise<string> {
+  const fallback = plainCaption(input.pieces)
+  const apiKey = process.env.ANTHROPIC_API_KEY
+  if (!apiKey) return fallback
+  const examples = input.examples.map((e) => e.trim()).filter(Boolean).slice(0, 12)
+  const brief = [
+    examples.length ? `Captions Chloe has posted, newest first:\n\n${examples.map((e, i) => `--- ${i + 1}\n${e}`).join('\n\n')}\n\n---` : 'There are no example captions yet.',
+    `The post: one outfit${input.projectTitle ? `, from the project "${input.projectTitle}"` : ''}.`,
+    `The pieces:\n${input.pieces.map((p) => `- ${[p.brand?.toUpperCase(), p.name, p.price].filter(Boolean).join(' · ')}${p.slot === 'anchor' ? ' (the piece the outfit is built around)' : ''}`).join('\n')}`,
+    input.templateName ? `The picture follows her "${input.templateName}" template.${input.templateNotes ? ` Her notes on it: ${input.templateNotes}` : ''}` : '',
+    input.wordsOnPicture ? `The picture itself carries the words "${input.wordsOnPicture}" — do not repeat them.` : '',
+    input.previous ? `The caption so far:\n${input.previous}` : '',
+    input.steer ? `She asked for this change: ${input.steer}` : (input.previous ? 'Write a different one.' : ''),
+  ].filter(Boolean).join('\n\n')
+  try {
+    const client = new Anthropic({ apiKey })
+    const response = await client.messages.create({ model: MODEL, max_tokens: 700, system: VOICE, messages: [{ role: 'user', content: brief }] })
+    const text = response.content.filter((b) => b.type === 'text').map((b: any) => b.text).join('\n').trim().replace(/^["“]|["”]$/g, '')
+    return text ? text.slice(0, CAPTION_LIMIT) : fallback
+  } catch (err) {
+    console.error('[instagram-studio] caption', err)
+    return fallback
+  }
+}

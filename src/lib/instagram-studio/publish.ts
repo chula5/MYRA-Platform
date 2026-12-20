@@ -1,0 +1,150 @@
+// INSTAGRAM STUDIO — the account MYRA posts to, and the posting itself.
+//
+// One Instagram sign-in (Instagram API with Instagram Login, the same app the Archival Looks
+// connect uses, asked for the posting permission as well) is kept for the house. Only
+// @myraassistant is accepted: a sign-in as anyone else is refused when it arrives and again
+// before every post, so a post can never land on the wrong account. The token is stored
+// encrypted, lasts 60 days and is renewed here whenever it has under three weeks left.
+//
+// Posting follows Instagram's two steps: make a container for each picture (and one for the
+// carousel when there are several), wait for it to be ready, then publish it. The token
+// travels in a header, never in an address.
+
+import 'server-only'
+import { createAdminClient } from '@/lib/supabase-server'
+import { decryptSecret, encryptSecret, emailSecretsConfigured } from '@/lib/email/secrets'
+import { instagramConfigured, refreshInstagramToken, type InstagramGrant } from '@/lib/archival/instagram'
+import { CAPTION_LIMIT, CAROUSEL_LIMIT, type StudioConnection } from './types'
+
+const GRAPH = 'https://graph.instagram.com'
+export const HOUSE_USERNAME = (process.env.INSTAGRAM_POST_USERNAME || 'myraassistant').replace(/^@/, '').toLowerCase()
+/** The permissions the house sign-in asks for: read its own posts, and publish. */
+export const HOUSE_SCOPE = 'instagram_business_basic,instagram_business_content_publish'
+const RENEW_WITHIN_MS = 21 * 24 * 60 * 60_000
+
+const db = () => createAdminClient() as any
+
+interface HouseAccount { username: string; token: string; expiresAt: string | null }
+
+async function houseAccount(): Promise<HouseAccount | null> {
+  if (!emailSecretsConfigured()) return null
+  const { data } = await db().from('instagram_account').select('ig_user_id, username, token_enc, token_expires_at').ilike('username', HOUSE_USERNAME).maybeSingle()
+  if (!data?.token_enc) return null
+  let token: string
+  try { token = decryptSecret(data.token_enc) } catch { return null }
+  let expiresAt: string | null = data.token_expires_at ?? null
+  if (expiresAt && new Date(expiresAt).getTime() - Date.now() < RENEW_WITHIN_MS) {
+    const renewed = await refreshInstagramToken(token)
+    if (renewed) {
+      token = renewed.token
+      expiresAt = renewed.expiresAt
+      await db().from('instagram_account').update({ token_enc: encryptSecret(token), token_expires_at: expiresAt }).eq('ig_user_id', data.ig_user_id)
+    }
+  }
+  return { username: String(data.username), token, expiresAt }
+}
+
+export async function getConnection(): Promise<StudioConnection> {
+  const configured = instagramConfigured() && emailSecretsConfigured()
+  const account = await houseAccount().catch(() => null)
+  const expired = !!account?.expiresAt && new Date(account.expiresAt).getTime() < Date.now()
+  const blocked = !configured ? 'The Instagram app is not set up on this server yet'
+    : !account ? `@${HOUSE_USERNAME} is not connected yet`
+    : expired ? `The sign-in for @${HOUSE_USERNAME} has run out — connect it again`
+    : null
+  return { configured, connected: !!account && !expired, username: account?.username ?? null, expected: HOUSE_USERNAME, expiresAt: account?.expiresAt ?? null, blocked }
+}
+
+/** Keep the sign-in that just came back from Instagram, if it is the house account. */
+export async function saveHouseAccount(g: InstagramGrant): Promise<{ error?: string }> {
+  const username = (g.username ?? '').toLowerCase()
+  if (username !== HOUSE_USERNAME) {
+    return { error: `That was ${username ? `@${username}` : 'another account'}. Sign in to Instagram as @${HOUSE_USERNAME} and connect again` }
+  }
+  const { error } = await db().from('instagram_account').upsert({
+    ig_user_id: g.userId, username, token_enc: encryptSecret(g.token), token_expires_at: g.expiresAt, connected_at: new Date().toISOString(),
+  }, { onConflict: 'ig_user_id' })
+  return error ? { error: error.message } : {}
+}
+
+export async function disconnectHouseAccount(): Promise<void> {
+  await db().from('instagram_account').delete().ilike('username', HOUSE_USERNAME)
+}
+
+async function graph(token: string, path: string, body?: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${GRAPH}/${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30_000),
+  })
+  const json: any = await res.json().catch(() => ({}))
+  if (!res.ok || json.error) throw new Error(json.error?.error_user_msg ?? json.error?.message ?? `Instagram returned ${res.status}`)
+  return json
+}
+
+/** The account's own latest captions, for the caption writer. Empty when not connected. */
+export async function recentAccountCaptions(max = 10): Promise<string[]> {
+  try {
+    const account = await houseAccount()
+    if (!account) return []
+    const page = await graph(account.token, `me/media?fields=caption&limit=${max}`)
+    return ((page.data ?? []) as any[]).map((m) => String(m.caption ?? '').trim()).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+/** Instagram reads each picture from its address; a container is ready once it has. */
+async function waitUntilReady(token: string, containerId: string): Promise<void> {
+  for (let i = 0; i < 20; i++) {
+    const { status_code: status } = await graph(token, `${containerId}?fields=status_code`)
+    if (status === 'FINISHED') return
+    if (status === 'ERROR' || status === 'EXPIRED') throw new Error('Instagram could not read the picture')
+    await new Promise((r) => setTimeout(r, 2000))
+  }
+  throw new Error('Instagram took too long to read the picture')
+}
+
+export class PublishError extends Error {
+  /** The publish call itself was sent: the post may be on Instagram despite the error. */
+  maybePosted: boolean
+  constructor(message: string, maybePosted: boolean) { super(message); this.maybePosted = maybePosted }
+}
+
+/** Post one picture, or several as a carousel, to the house account. */
+export async function publishToInstagram(imageUrls: string[], caption: string): Promise<{ mediaId: string; permalink: string | null }> {
+  if (!imageUrls.length) throw new PublishError('There is no picture to post', false)
+  if (imageUrls.length > CAROUSEL_LIMIT) throw new PublishError(`Instagram takes ${CAROUSEL_LIMIT} pictures at most`, false)
+  if (caption.length > CAPTION_LIMIT) throw new PublishError(`The caption is over Instagram's ${CAPTION_LIMIT} characters`, false)
+  const account = await houseAccount()
+  if (!account) throw new PublishError(`@${HOUSE_USERNAME} is not connected`, false)
+
+  let creationId: string
+  try {
+    // Whoever the token belongs to right now must still be the house account.
+    const me = await graph(account.token, 'me?fields=username')
+    if (String(me.username ?? '').toLowerCase() !== HOUSE_USERNAME) throw new Error(`The connected account is @${me.username}, not @${HOUSE_USERNAME}`)
+    if (imageUrls.length === 1) {
+      creationId = String((await graph(account.token, 'me/media', { image_url: imageUrls[0], caption })).id)
+    } else {
+      const children: string[] = []
+      for (const url of imageUrls) children.push(String((await graph(account.token, 'me/media', { image_url: url, is_carousel_item: true })).id))
+      for (const id of children) await waitUntilReady(account.token, id)
+      creationId = String((await graph(account.token, 'me/media', { media_type: 'CAROUSEL', children: children.join(','), caption })).id)
+    }
+    await waitUntilReady(account.token, creationId)
+  } catch (err) {
+    throw new PublishError(err instanceof Error ? err.message : 'Instagram refused the post', false)
+  }
+
+  let mediaId: string
+  try {
+    mediaId = String((await graph(account.token, 'me/media_publish', { creation_id: creationId })).id)
+  } catch (err) {
+    throw new PublishError(err instanceof Error ? err.message : 'Instagram refused the post', true)
+  }
+  let permalink: string | null = null
+  try { permalink = (await graph(account.token, `${mediaId}?fields=permalink`)).permalink ?? null } catch { /* the link is a nicety */ }
+  return { mediaId, permalink }
+}
