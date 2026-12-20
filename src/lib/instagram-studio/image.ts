@@ -9,6 +9,8 @@ import 'server-only'
 import { WARDROBE_CONFIG, openAiApiKey } from '@/lib/wardrobe/config'
 import type { PhotoPiece } from '@/lib/review-photos'
 import type { StudioTemplate } from './types'
+import { CARD_PROMPT } from './look-card-layout'
+import { blankCard, finishLookCard } from './look-card'
 
 /** Posts are the finished thing, so high; INSTAGRAM_IMAGE_QUALITY=medium is ~3× cheaper. */
 const QUALITY = (process.env.INSTAGRAM_IMAGE_QUALITY || 'high') as 'low' | 'medium' | 'high'
@@ -40,7 +42,7 @@ async function fetchPng(url: string, longEdge: number): Promise<{ png: Buffer; r
 
 const pieceLine = (p: PhotoPiece) => [p.brand?.toUpperCase(), p.name].filter(Boolean).join(' ') + (p.slot && p.slot !== 'anchor' ? ` (${p.slot})` : '')
 
-export function buildImagePrompt(template: Pick<StudioTemplate, 'notes' | 'use_pieces'>, pieces: PhotoPiece[], shownPieces: PhotoPiece[], text: string | null): string {
+export function buildImagePrompt(template: Pick<StudioTemplate, 'notes' | 'use_pieces'> & { finish?: StudioTemplate['finish'] }, pieces: PhotoPiece[], shownPieces: PhotoPiece[], text: string | null): string {
   const lines = [
     'Recreate an Instagram post for MYRA, a fashion styling service.',
     '',
@@ -58,7 +60,9 @@ export function buildImagePrompt(template: Pick<StudioTemplate, 'notes' | 'use_p
   } else if (pieces.length) {
     lines.push('', `The outfit is: ${pieces.map(pieceLine).join('; ')}.`)
   }
-  lines.push('', text
+  // A look card is lettered by MYRA afterwards, so the model is asked for blank paper whatever the words are.
+  if (template.finish === 'look-card') lines.push('', ...CARD_PROMPT)
+  else lines.push('', text
     ? `Words on the picture: where the template has wording, it now reads exactly "${text}", in the template's lettering, size and place. No other words.`
     : 'No words, logos or watermarks anywhere in the picture, even where the template has them: leave that space as plain background.')
   if (template.notes?.trim()) lines.push('', `Chloe's notes on this template, which come first where they differ from the above: ${template.notes.trim()}`)
@@ -85,12 +89,16 @@ export async function recreateTemplate(input: {
   text: string | null
 }): Promise<Buffer> {
   if (!openAiApiKey().trim()) throw new Error('OPENAI_API_KEY is not set on this server')
+  const isCard = input.template.finish === 'look-card'
   const [template, outfit] = await Promise.all([fetchPng(input.template.image_url, 1536), fetchPng(input.photoUrl, 1536)])
   if (!template) throw new Error('The template picture could not be read')
   if (!outfit) throw new Error('The outfit photo could not be read')
+  // The model is shown the card with its own lettering taken off, so it has none to copy.
+  if (isCard) template.png = await blankCard(template.png)
 
   // The anchor first, then the rest; a piece whose photo will not load is described instead.
-  const wanted = input.template.use_pieces ? input.pieces.slice(0, MAX_PIECE_REFS) : []
+  // A look card's close photographs need each piece exactly, so it is shown the shop photos too.
+  const wanted = input.template.use_pieces || isCard ? input.pieces.slice(0, MAX_PIECE_REFS) : []
   const loaded = await Promise.all(wanted.map(async (p) => ({ p, img: await fetchPng(p.image_url, 1024) })))
   const shown = loaded.filter((x): x is { p: PhotoPiece; img: { png: Buffer; ratio: number } } => !!x.img)
 
@@ -117,5 +125,6 @@ export async function recreateTemplate(input: {
   if (!out.ok) throw new Error(out.message)
 
   const sharp = (await import('sharp')).default
-  return sharp(out.jpeg).resize(shape.width, shape.height, { fit: 'cover', position: 'centre' }).jpeg({ quality: 92 }).toBuffer()
+  const jpeg = await sharp(out.jpeg).resize(shape.width, shape.height, { fit: 'cover', position: 'centre' }).jpeg({ quality: 92 }).toBuffer()
+  return isCard ? finishLookCard(jpeg, { heading: input.text, pieces: input.pieces }) : jpeg
 }
