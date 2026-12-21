@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 
 // Her ask composes in the background once the response has gone out; the
 // route needs the minutes for that, not the seconds a page normally gets.
-export const maxDuration = 60
+export const maxDuration = 300
 
 const SHELF_KEYS = ['emailed', 'asked', 'inspiration', 'new', 'saved'] as const
 

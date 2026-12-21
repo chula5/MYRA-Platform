@@ -206,21 +206,25 @@ export const CATCH_UP_DAYS = 60
 export const CATCH_UP_MAX = 12
 
 /**
- * How many first looks she gets: the more labels she named, the fuller the
- * shelf (Chloe, 2026-12-21: "the users who have selected more brands should
- * have more looks than 12"). The looks past twelve are only ever led by her
- * own labels or their neighbours, never the any-label filler.
+ * How many first looks she gets: every photographed outfit her labels relate
+ * to (led by a label she named, or a neighbour of one), so the shelf feels
+ * full (Chloe, 2026-12-21: "have as many outfits as the brands relate to").
+ * FIRST_LOOKS_FULL only keeps one run inside the time a request is given.
+ * With no labels named, every label is hers ("just assume all brands"), so
+ * her shelf fills the same way from any label. For a member who did name
+ * labels, any-label looks only make up the first twelve (anyLabelTo).
  */
-export function firstLooksCap(brandCount: number): number {
-  return brandCount > 30 ? 24 : brandCount > 10 ? 18 : CATCH_UP_MAX
-}
+export const FIRST_LOOKS_FULL = 60
+const firstShelf = (brandCount: number, have: number) => ({
+  first: true, have, max: FIRST_LOOKS_FULL - have, anyLabelTo: brandCount > 0 ? CATCH_UP_MAX : FIRST_LOOKS_FULL,
+})
 const NAMED_WEIGHT = 0.8
 
 /** A studio shoot on a model. Never a picture of a member's own avatar, which is hers alone. */
 const isModelPhoto = (url: unknown): url is string => typeof url === 'string' && /\/(higgsfield-shoots|editorial-shoots)\//.test(url)
 
 export async function catchUpStudioLooks(
-  admin: any, memberId: string, opts: { days?: number; max?: number; dryRun?: boolean; first?: boolean; have?: number } = {},
+  admin: any, memberId: string, opts: { days?: number; max?: number; dryRun?: boolean; first?: boolean; have?: number; anyLabelTo?: number } = {},
 ): Promise<{ landed: number; checked: number; suits: number; reason?: string }> {
   const days = opts.days ?? CATCH_UP_DAYS
   const max = opts.max ?? CATCH_UP_MAX
@@ -307,7 +311,7 @@ export async function catchUpStudioLooks(
   for (const s of suits) {
     if (landed >= max) break
     // Any-label looks only fill the first twelve; the rest of a bigger shelf is her own labels.
-    if (s.tier === 2 && (opts.have ?? 0) + landed >= CATCH_UP_MAX) continue
+    if (s.tier === 2 && (opts.have ?? 0) + landed >= (opts.anyLabelTo ?? CATCH_UP_MAX)) continue
     if (picked.some((p) => p.filter((id) => s.ids.includes(id)).length > 1)) continue
     const lookItems = s.pieces.map(toLookItem)
     const sizes = await checkSizesForMember(admin, memberId, lookItems, 'unknown')
@@ -370,11 +374,11 @@ export async function ensureFirstLooks(
     // Only this key: the server merges it, so a welcome being recorded at the same moment is not undone.
     await admin.auth.admin.updateUserById(m.auth_user_id, { user_metadata: { first_looks_at: new Date().toISOString() } })
   }
-  return { state: 'started', run: catchUpStudioLooksLater(admin, memberId, why, { first: true, max: firstLooksCap(Array.isArray(m.brands) ? m.brands.length : 0) - (count ?? 0), have: count ?? 0 }) }
+  return { state: 'started', run: catchUpStudioLooksLater(admin, memberId, why, firstShelf(Array.isArray(m.brands) ? m.brands.length : 0, count ?? 0)) }
 }
 
 /**
- * Bring one member's shelf up to her cap (firstLooksCap), waiting for it.
+ * Bring one member's shelf up to her cap (FIRST_LOOKS_FULL), waiting for it.
  * For the admin route that fills shelves after the fact; safe to run again.
  */
 export async function topUpFirstLooks(
@@ -386,14 +390,14 @@ export async function topUpFirstLooks(
       .eq('delivery.member_id', memberId).eq('visible_to_client', true).not('image_url', 'is', null),
   ])
   const before = count ?? 0
-  const cap = firstLooksCap(Array.isArray(m?.brands) ? m.brands.length : 0)
+  const cap = FIRST_LOOKS_FULL
   if (!m || m.is_synthetic || before >= cap) return { before, cap, landed: 0 }
-  const r = await catchUpStudioLooks(admin, memberId, { first: true, max: cap - before, have: before, dryRun: opts.dryRun })
+  const r = await catchUpStudioLooks(admin, memberId, { ...firstShelf(Array.isArray(m.brands) ? m.brands.length : 0, before), dryRun: opts.dryRun })
   return { before, cap, landed: r.landed, reason: r.reason }
 }
 
 /** catchUpStudioLooks in the background, so the save that triggered it returns at once. */
-export function catchUpStudioLooksLater(admin: any, memberId: string, why: string, opts: { first?: boolean; max?: number; have?: number } = {}): Promise<void> {
+export function catchUpStudioLooksLater(admin: any, memberId: string, why: string, opts: { first?: boolean; max?: number; have?: number; anyLabelTo?: number } = {}): Promise<void> {
   const run = catchUpStudioLooks(admin, memberId, opts)
     .then((r) => console.log(`[new-member looks ${why}]`, memberId, r))
     .catch((err) => console.error(`[new-member looks ${why}]`, memberId, err))
