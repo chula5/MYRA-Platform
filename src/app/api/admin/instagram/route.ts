@@ -5,9 +5,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isAdminRequest } from '@/lib/admin-request'
 import {
-  addSlide, createPost, deletePost, deleteTemplate, loadState, moveSlide, publishPost, removeSlide, retakeSlide, rewriteCaption, saveCaption, updateTemplate,
+  addAppSlide, addSlide, createPost, deletePost, deleteTemplate, loadState, moveSlide, publishPost, removeSlide, retakeSlide, rewriteCaption, saveCaption, setAppSlide, updateTemplate,
 } from '@/lib/instagram-studio/store'
 import { disconnectHouseAccount } from '@/lib/instagram-studio/publish'
+import { cleanAppSlide } from '@/lib/instagram-studio/app-views'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -29,8 +30,10 @@ export async function POST(req: NextRequest) {
 
   let result: { error?: string }
   switch (str(body?.action)) {
-    case 'create': result = await createPost({ templateId, lookId: str(body?.lookId), photoUrl: str(body?.photoUrl), text }); break
+    case 'create': result = await createPost({ templateId, lookId: str(body?.lookId), photoUrl: str(body?.photoUrl), text, endWithApp: body?.endWithApp === true }); break
     case 'addSlide': result = await addSlide(postId, templateId, text); break
+    case 'addApp': result = await addAppSlide(postId, cleanAppSlide(body?.app)); break
+    case 'setApp': result = await setAppSlide(postId, index, cleanAppSlide(body?.app)); break
     case 'retake': result = await retakeSlide(postId, index); break
     case 'removeSlide': result = await removeSlide(postId, index); break
     case 'moveSlide': result = await moveSlide(postId, index, body?.by === -1 ? -1 : 1); break

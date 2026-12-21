@@ -5,6 +5,7 @@
 
 import { createAdminClient, createServerClient } from '@/lib/supabase-server'
 import { recordSignOn } from '@/lib/sign-on'
+import { resolveClientMember } from '@/lib/client-member'
 
 /**
  * She has been shown her welcome — connect your accounts, MYRA where you shop.
@@ -36,6 +37,29 @@ export async function markWelcomed(opts?: { app?: boolean }): Promise<{ ok: bool
   if (meta.app_welcomed_at !== user.user_metadata?.app_welcomed_at) await recordSignOn({ step: 'app_first_open', authUserId: user.id, email: user.email })
   return { ok: true }
 }
+
+/**
+ * Enter MYRA: she has just chosen her style worlds, so her first looks are
+ * fetched now. The catch-up at sign-up and at first welcome both ran before she
+ * had named a brand (the open door makes her member with none), and found
+ * nothing. Waits for them, up to a few seconds, so her Looks page opens full;
+ * a slower run carries on behind her and the page picks it up.
+ * From HER VIEW it runs for the member Chloe is previewing.
+ */
+export async function landFirstLooks(asMemberId?: string): Promise<{ ok: boolean }> {
+  try {
+    const me = await resolveClientMember(asMemberId)
+    if (!me) return { ok: false }
+    const { ensureFirstLooks, FIRST_LOOKS_MIN } = await import('@/lib/review-to-members')
+    const { run } = await ensureFirstLooks(createAdminClient(), me.memberId, 'enter', { min: FIRST_LOOKS_MIN })
+    if (run) await Promise.race([run, new Promise((done) => setTimeout(done, FIRST_LOOKS_WAIT_MS))])
+    return { ok: true }
+  } catch (err) {
+    console.error('[first looks]', err)
+    return { ok: false }
+  }
+}
+const FIRST_LOOKS_WAIT_MS = 10_000
 
 export async function markTourDone(): Promise<{ ok: boolean }> {
   const supabase = await createServerClient()

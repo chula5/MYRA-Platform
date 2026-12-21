@@ -4,6 +4,8 @@ import WelcomeFlow from './WelcomeFlow'
 import { markWelcomed } from './actions'
 
 export const dynamic = 'force-dynamic'
+// Enter MYRA lands her first looks from here, finishing behind her if they are slow.
+export const maxDuration = 300
 
 
 // Straight after she makes her login: Make MYRA yours (one screen), then the tour.
