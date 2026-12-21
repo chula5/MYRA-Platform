@@ -47,7 +47,26 @@ function piece(p: any, slot: string): PhotoPiece | null {
   return { item_id: String(p.item_id ?? ''), image_url: String(p.image_url), name: plain(String(p.product_name ?? '')), brand: p.brand_name ?? null, price: String(p.price ?? ''), slot }
 }
 
-export async function listProjectPhotos(): Promise<{ groups: ProjectPhotoGroup[]; total: number; error?: string }> {
+/** One look's photo, checked against the looks themselves: its project and the pieces in it.
+ *  Null when the look is gone or the picture is not one of its Higgsfield takes. */
+export async function getLookPhoto(lookId: string, url: string): Promise<{ projectId: string; projectTitle: string; pieces: PhotoPiece[] } | null> {
+  if (!isShoot(url)) return null
+  const admin = createAdminClient() as any
+  const { data: look } = await admin.from('review_project_look')
+    .select('look_id, project_id, anchor, items, shoot_url, outfit_id').eq('look_id', lookId).maybeSingle()
+  if (!look) return null
+  const [{ data: project }, { data: outfit }] = await Promise.all([
+    admin.from('review_project').select('title').eq('project_id', look.project_id).maybeSingle(),
+    look.outfit_id ? admin.from('outfit').select('image_url, additional_images').eq('outfit_id', look.outfit_id).maybeSingle() : Promise.resolve({ data: null }),
+  ])
+  const takes = [look.shoot_url, outfit?.image_url, ...(Array.isArray(outfit?.additional_images) ? outfit.additional_images : [])]
+  if (!takes.includes(url)) return null
+  const pieces = [piece(look.anchor, 'anchor'), ...(Array.isArray(look.items) ? look.items : []).map((it: any) => piece(it, String(it?.slot ?? '')))]
+    .filter((p): p is PhotoPiece => !!p)
+  return { projectId: String(look.project_id), projectTitle: plain(String(project?.title ?? 'Untitled')), pieces }
+}
+
+export async function listProjectPhotos():Promise<{ groups: ProjectPhotoGroup[]; total: number; error?: string }> {
   const admin = createAdminClient() as any
   const { data: looks, error } = await admin.from('review_project_look')
     .select('look_id, project_id, anchor, items, shoot_url, shoot_status, shoot_error, outfit_id, picked_at')

@@ -141,6 +141,12 @@ export default async function AdminLayout({
             SOCIAL
           </a>
           <a
+            href="/admin/instagram"
+            className="text-[11px] tracking-[0.09em] text-white/70 hover:text-white transition-colors duration-300"
+          >
+            INSTAGRAM
+          </a>
+          <a
             href="/admin/early-access"
             className="text-[11px] tracking-[0.09em] text-white/70 hover:text-white transition-colors duration-300"
           >
