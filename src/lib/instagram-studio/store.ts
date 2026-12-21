@@ -13,6 +13,7 @@ import { uploadImageBytesToCloudinary } from '@/lib/cloudinary-persist'
 import { getLookPhoto } from '@/lib/review-photos'
 import { recreateTemplate } from './image'
 import { composeAppSlide } from './app-slide'
+import { composeCover } from './cover-draw'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
 import { writeCaption } from './caption'
 import { PublishError, getConnection, publishToInstagram, recentAccountCaptions } from './publish'
@@ -118,6 +119,8 @@ async function fillSlide(post: StudioPost, index: number): Promise<Result> {
     let jpeg: Buffer
     if (slide?.app) {
       jpeg = await composeAppSlide(slide.app)
+    } else if (slide?.cover) {
+      jpeg = await composeCover(slide.cover)
     } else {
       const template = slide?.template_id ? await getTemplate(slide.template_id) : null
       if (!slide || !template) throw new Error('That template has been deleted. Remove this picture and add it again with another')

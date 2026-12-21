@@ -8,6 +8,10 @@
   "installCommand": "npm install",
   "crons": [
     {
+      "path": "/api/cron/instagram-themes",
+      "schedule": "30 6 * * *"
+    },
+    {
       "path": "/api/cron/black-friday-email?only=added",
       "schedule": "*/10 9-10 12 11 *"
     },

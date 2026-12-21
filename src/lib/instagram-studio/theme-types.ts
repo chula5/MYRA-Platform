@@ -1,0 +1,41 @@
+// INSTAGRAM STUDIO — the shapes the THEMES tab and the server share (themes.ts). No server
+// code here, so the page can import it.
+
+export interface StudioTheme {
+  theme_id: string
+  /** The words for the cover, in capitals. */
+  title: string
+  kicker: string | null
+  /** What Outfit Review is asked to compose. */
+  brief: string
+  kind: 'looks' | 'three_ways'
+  /** One line on why now. */
+  angle: string | null
+  source: 'feed' | 'calendar' | 'own'
+  source_name: string | null
+  link: string | null
+  status: 'new' | 'made' | 'dismissed'
+  project_id: string | null
+  created_at: string
+  /** A made theme's Outfit Review project: null when the project has been deleted. */
+  progress?: { status: string; looks: number; picked: number; photos: number } | null
+}
+
+export interface ThemeSource {
+  /** Null for a built-in source she has never switched. */
+  source_id: string | null
+  name: string
+  feed_url: string
+  kind: 'magazine' | 'newsletter'
+  off: boolean
+  builtIn: boolean
+}
+
+export interface ThemesState {
+  themes: StudioTheme[]
+  sources: ThemeSource[]
+  /** When the feeds last gave a new theme. */
+  pulled_at: string | null
+  /** Set when the tables are not there yet. */
+  setup?: string
+}
