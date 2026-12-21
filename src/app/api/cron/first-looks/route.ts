@@ -2,7 +2,7 @@
 //
 // Chloe, 2026-12-21: members who joined before first looks worked were filled
 // by hand, and she asked that they be told their looks are ready, and that a
-// member who named more brands gets a fuller shelf (firstLooksCap). Looks
+// member who named more brands gets a fuller shelf (FIRST_LOOKS_FULL). Looks
 // landed from a script cannot reach a phone: only this server holds the push
 // key. So this route does both, for the members named.
 //
