@@ -9,6 +9,7 @@ import { createReviewProject, listReviewProjects, type ProjectKind } from '@/lib
 import { intakeScreenshot } from '@/lib/review-screenshot'
 import { intakeInspiration, type ProjectInspiration } from '@/lib/review-inspiration'
 import { MAX_SCREENSHOT_BYTES } from '@/lib/screenshot-save'
+import { projectWorld, worldBrief } from '@/lib/review-worlds'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -26,6 +27,20 @@ export async function POST(req: NextRequest) {
   const kind = (String(fd.get('kind') ?? 'looks') === 'three_ways' ? 'three_ways' : 'looks') as ProjectKind
   const anchors = Number(fd.get('anchors')) || 20
   const file = fd.get('file')
+
+  // A WORLD tapped in the strip (the onboarding brand groups, lib/review-worlds):
+  // the same project as a typed brief, composed from that world's labels.
+  const worldKey = String(fd.get('world') ?? '').trim()
+  if (worldKey) {
+    const world = projectWorld(worldKey)
+    if (!world) return NextResponse.json({ error: 'MYRA does not know that world' }, { status: 400 })
+    const made = await createReviewProject({
+      brief: worldBrief(world), kind, targetAnchors: anchors,
+      title: kind === 'three_ways' ? `${world.name} · three ways` : world.name,
+    })
+    if (made.error) return NextResponse.json({ error: made.error }, { status: 400 })
+    return NextResponse.json({ project: made.project, intake: null })
+  }
 
   // The picture is ONE PIECE to build around (the default), or a WHOLE LOOK to compose in the style of.
   const asLook = String(fd.get('picture') ?? '') === 'look'
