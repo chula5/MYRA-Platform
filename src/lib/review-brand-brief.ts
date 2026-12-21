@@ -36,6 +36,9 @@ export interface BrandBriefItem {
   item_type?: string | null
   image_url?: string | null
   stock_status?: string | null
+  created_at?: string | null
+  price_gbp?: number | string | null
+  was_price_gbp?: number | string | null
   brand?: { name?: string | null; aliases?: string[] | null } | null
 }
 
@@ -117,18 +120,50 @@ function shuffled<T>(xs: T[], random: () => number): T[] {
   return out
 }
 
-/** One label's pieces in the order they are offered: a different kind of garment each turn, no piece twice by name. */
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+/** A marked-down or archive piece is last season's: it counts as this many weeks older than its arrival says. */
+const PAST_SEASON_WEEKS = 26
+const PAST_SEASON_NAME = /\b(archive|archives|archival|past season|last season|final sale|outlet|sample sale)\b/i
+
+/**
+ * How old a piece is to MYRA, in whole weeks since it arrived (0 = this
+ * week). A piece with no arrival date is as old as they come.
+ */
+export function weeksOld(it: BrandBriefItem, now: number = Date.now()): number {
+  const at = it.created_at ? Date.parse(it.created_at) : NaN
+  const weeks = Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / WEEK_MS)) : 520
+  const was = Number(it.was_price_gbp); const is = Number(it.price_gbp)
+  const markedDown = Number.isFinite(was) && Number.isFinite(is) && was > 0 && is > 0 && is < was * 0.95
+  return weeks + (markedDown || PAST_SEASON_NAME.test(String(it.product_name ?? '')) ? PAST_SEASON_WEEKS : 0)
+}
+
+/**
+ * NEWEST FIRST (Chloe, 2026-12-20: "some really old dresses are coming up, it
+ * should prioritise new first"). Anchors were dealt at random, so a gown that
+ * arrived in June and is now marked down led a project while the label's
+ * December arrivals waited. Pieces that arrived in the same week keep a
+ * shuffled order, so two projects on one label are not the same twenty.
+ */
+export function newestFirst<T extends BrandBriefItem>(items: T[], random: () => number = Math.random, now: number = Date.now()): T[] {
+  return shuffled(items, random)
+    .map((it) => ({ it, age: weeksOld(it, now) }))
+    .sort((a, b) => a.age - b.age)
+    .map((x) => x.it)
+}
+
+/** One label's pieces in the order they are offered: newest first, a different kind of garment each turn, no piece twice by name. */
 function queueFor<T extends BrandBriefItem>(items: T[], random: () => number): T[] {
   const byKind = new Map<string, T[]>()
   const seenNames = new Set<string>()
-  for (const it of shuffled(items, random)) {
+  for (const it of newestFirst(items, random)) {
     const name = String(it.product_name ?? '').toLowerCase().trim()
     if (name && seenNames.has(name)) continue
     seenNames.add(name)
     const kind = String(reviewAnchorKind(it.item_type))
     byKind.set(kind, [...(byKind.get(kind) ?? []), it])
   }
-  const lanes = shuffled(Array.from(byKind.values()), random)
+  // The kind whose newest piece is newest leads.
+  const lanes = Array.from(byKind.values()).sort((a, b) => weeksOld(a[0]) - weeksOld(b[0]))
   const out: T[] = []
   for (let i = 0; lanes.some((l) => i < l.length); i++) for (const l of lanes) if (i < l.length) out.push(l[i])
   return out
@@ -229,6 +264,7 @@ export function planBrandBrief<T extends BrandBriefItem>(
     notes.push(`${bb.named.length ? 'Labels like them' : 'Labels'} from ${list(worldNames)}: ${n} anchor${n === 1 ? '' : 's'} — ${usedWorldBrands.slice(0, 12).join(', ')}${usedWorldBrands.length > 12 ? '…' : ''}`)
   }
 
+  if (taken.length > 0) notes.push('Newest arrivals first; marked-down and archive pieces last')
   if (taken.length === 0) {
     const whose = bb.named.length ? 'those labels' : list(worldNames) || 'that world'
     return { anchorIds: [], notes, error: `No ${what}pieces from ${whose} are in stock to build looks around right now` }

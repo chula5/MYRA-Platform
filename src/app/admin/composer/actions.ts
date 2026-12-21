@@ -640,8 +640,13 @@ export async function approveCandidate(
     const newIds = [...((project as { outfit_ids: string[] } | null)?.outfit_ids ?? []), outfitId]
     await supabase.from('admin_project').update({ outfit_ids: newIds }).eq('project_id', projectId)
 
-    revalidatePath('/admin/composer')
-    revalidatePath(`/admin/projects/${projectId}`)
+    // The draft exists by now: a page cache that cannot be refreshed (a call
+    // from background work, outside a request) must not report it as failed —
+    // the caller would make it again.
+    try {
+      revalidatePath('/admin/composer')
+      revalidatePath(`/admin/projects/${projectId}`)
+    } catch (err) { console.error('[approveCandidate] revalidate', err) }
 
     // Auto-generate a Refined Higgsfield shoot in the background. Fire-and-forget
     // so Approve to Draft returns instantly; the image attaches to the outfit's

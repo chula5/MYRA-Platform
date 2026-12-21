@@ -31,7 +31,14 @@ import { slotForItemType, type Slot } from '@/lib/composer'
 import { siteUrl } from '@/lib/studio/email'
 import { askForLook, bySignature, strongestBySignature, spreadByColour, WAY_CLOSE, WAY_STYLE, type ProjectInspiration } from '@/lib/review-inspiration'
 import { matchInspiration, composeInspirationLooks, colourFamilyOf } from '@/lib/review-inspiration-match'
-import { readBrandBrief, planBrandBrief } from '@/lib/review-brand-brief'
+import { readBrandBrief, planBrandBrief, newestFirst } from '@/lib/review-brand-brief'
+import { familyKey } from '@/lib/brand-families'
+import { autoPickGroup, groupKey, type PickGroup, type PickLogEntry } from '@/lib/review-autopick'
+import type { LookCheckResult } from '@/lib/review-checks'
+import { recordStyleDecision } from '@/lib/style-brain-store'
+import { recordMaterialPairings } from '@/lib/house-style-store'
+import { reviewFeature } from '@/lib/review-compose'
+import { toHouseItem } from '@/lib/house-item'
 
 export type ProjectKind = 'looks' | 'three_ways' | 'inspiration'
 export type ProjectStatus = 'queued' | 'running' | 'done' | 'failed' | 'paused'
@@ -72,6 +79,10 @@ export interface ReviewProject {
   attempts: number
   error: string | null
   notes: string[]
+  /** MYRA checks each anchor's looks, picks the best and shoots it (lib/review-autopick). */
+  auto_pick: boolean
+  /** What the auto-pick did for each anchor (or anchor|way). */
+  pick_log: Record<string, PickLogEntry>
   admin_project_id: string | null
   created_at: string
   started_at: string | null
@@ -100,6 +111,14 @@ export interface ReviewProjectLook {
   shoot_error: string | null
   created_at: string
   picked_at: string | null
+  /** The styling checks run on this look, when the auto-pick has judged it. */
+  checks: LookCheckResult[] | null
+  /** 'myra' when the auto-pick chose it; null when Chloe did. */
+  picked_by: string | null
+  /** When Chloe kept a look MYRA picked — the moment it counts as her yes. */
+  confirmed_at: string | null
+  /** Which composing pass the look came from (2+ = composed again after nothing passed). */
+  attempt: number
 }
 
 /** A project in the list, with where its looks stand. */
@@ -113,7 +132,8 @@ export interface ReviewProjectSummary extends ReviewProject {
 
 const MIGRATION_HINT = 'Run migration 0119 (npm run migrate) first'
 const migrationError = (msg: string | undefined | null) =>
-  msg && /inspiration|kind_check/i.test(msg) ? 'Run migration 0122 (npm run migrate) first'
+  msg && /auto_pick|pick_log|picked_by|confirmed_at|checks/i.test(msg) ? 'Run migration 0132 (npm run migrate) first'
+    : msg && /inspiration|kind_check/i.test(msg) ? 'Run migration 0122 (npm run migrate) first'
     : msg && /review_project|schema cache|does not exist/i.test(msg) ? MIGRATION_HINT : msg ?? 'Database error'
 
 /** A look project: this many anchors in all, the first of them closest to the picture; this many looks kept of each. */
@@ -129,6 +149,8 @@ const SHOOT_STALE_MS = 8 * 60_000
 /** A shoot needs this much of the budget left to be started. */
 const SHOOT_RESERVE_MS = 150_000
 const KICK_THROTTLE_MS = 10_000
+/** A brief's anchors are the newest of this many times as many matches as it needs. */
+const NEWEST_OF = 3
 let lastKickAt = 0
 
 const nowIso = () => new Date().toISOString()
@@ -142,6 +164,8 @@ function rowToProject(r: any): ReviewProject {
     inspiration: r.inspiration ?? null,
     plan: Array.isArray(r.plan) ? r.plan : null,
     notes: Array.isArray(r.notes) ? r.notes : [],
+    auto_pick: r.auto_pick === true,
+    pick_log: r.pick_log && typeof r.pick_log === 'object' ? r.pick_log : {},
   }
 }
 
@@ -153,6 +177,10 @@ function rowToLook(r: any): ReviewProjectLook {
     echoes: Array.isArray(r.echoes) ? r.echoes : [],
     score: r.score == null ? null : Number(r.score),
     confidence: r.confidence == null ? null : Number(r.confidence),
+    checks: Array.isArray(r.checks) ? r.checks : null,
+    picked_by: r.picked_by ?? null,
+    confirmed_at: r.confirmed_at ?? null,
+    attempt: Number(r.attempt ?? 1) || 1,
   }
 }
 
@@ -216,6 +244,8 @@ export async function createReviewProject(input: {
   title?: string | null
   /** Create it paused and unkicked, for a caller that composes it itself (runReviewProjectNow). */
   hold?: boolean
+  /** MYRA checks every anchor's looks, picks the best and sends it to Higgsfield. */
+  autoPick?: boolean
 }): Promise<{ project?: ReviewProject; error?: string }> {
   const brief = (input.brief ?? '').trim() || null
   const inspiration = input.inspiration ?? null
@@ -233,6 +263,8 @@ export async function createReviewProject(input: {
     status: input.hold ? 'paused' : 'queued',
     // Only named when there is one, so the other kinds work before migration 0122.
     ...(inspiration ? { inspiration } : {}),
+    // Likewise only named when asked for, so projects work before migration 0132.
+    ...(input.autoPick ? { auto_pick: true } : {}),
   }).select('*').single()
   if (error) return { error: migrationError(error.message) }
   if (!input.hold) kickReviewProjectsDrain()
@@ -274,11 +306,13 @@ async function ensureAdminProject(admin: any, project: ReviewProject): Promise<s
  * Review card, so Style Brain learns it) filed under the project's Outfit
  * Project, and its Higgsfield shoot is queued for the drain.
  */
-export async function pickReviewLook(lookId: string): Promise<{ look?: ReviewProjectLook; error?: string }> {
+export async function pickReviewLook(lookId: string, by: 'chloe' | 'myra' = 'chloe'): Promise<{ look?: ReviewProjectLook; error?: string }> {
   const admin = createAdminClient() as any
   const { data: l, error } = await admin.from('review_project_look').select('*').eq('look_id', lookId).maybeSingle()
   if (error || !l) return { error: error?.message ?? 'Look not found' }
   const look = rowToLook(l)
+  // Her pick of a look MYRA already picked is her keeping it.
+  if (by === 'chloe' && look.decision === 'picked' && look.picked_by === 'myra' && !look.confirmed_at) return keepReviewPick(lookId)
   if (look.decision === 'picked' && look.outfit_id) return { look }
   const { data: p } = await admin.from('review_project').select('*').eq('project_id', look.project_id).maybeSingle()
   if (!p) return { error: 'Project not found' }
@@ -288,11 +322,13 @@ export async function pickReviewLook(lookId: string): Promise<{ look?: ReviewPro
     look.anchor_item_id,
     look.items.map((i) => i.item_id),
     look.items.map((i) => i.slot as Slot),
-    { autoShoot: false, source: 'review', score: look.score ?? undefined, projectId: adminProjectId },
+    // MYRA's pick is not Chloe's yes: no decision is recorded, nothing is
+    // learned and no member receives it until she keeps it (keepReviewPick).
+    { autoShoot: false, source: 'review', score: look.score ?? undefined, projectId: adminProjectId, recordDecision: by === 'chloe' },
   )
   if (res.error || !res.outfitId) return { error: res.error ?? 'Could not make the outfit' }
   const { data: updated, error: uErr } = await admin.from('review_project_look')
-    .update({ decision: 'picked', outfit_id: res.outfitId, shoot_status: 'queued', shoot_error: null, picked_at: nowIso() })
+    .update({ decision: 'picked', outfit_id: res.outfitId, shoot_status: 'queued', shoot_error: null, picked_at: nowIso(), ...(by === 'myra' ? { picked_by: 'myra' } : {}) })
     .eq('look_id', lookId).select('*').single()
   if (uErr) return { error: uErr.message }
   kickReviewProjectsDrain()
@@ -304,11 +340,67 @@ export async function skipReviewLook(lookId: string): Promise<{ look?: ReviewPro
   const { data: l } = await admin.from('review_project_look').select('*').eq('look_id', lookId).maybeSingle()
   if (!l) return { error: 'Look not found' }
   const look = rowToLook(l)
-  if (look.decision === 'picked') return { error: 'Already picked — open the draft to archive it' }
-  const { data, error } = await admin.from('review_project_look').update({ decision: 'skipped' }).eq('look_id', lookId).select('*').single()
+  // NOT THIS ONE on a look MYRA picked: the draft she never asked for is
+  // retired, the shoot (if it has not run) is called off, and the skip is hers.
+  const myraPick = look.decision === 'picked' && look.picked_by === 'myra' && !look.confirmed_at
+  if (look.decision === 'picked' && !myraPick) return { error: 'Already picked — open the draft to archive it' }
+  if (myraPick && look.outfit_id) await admin.from('outfit').update({ status: 'archived' }).eq('outfit_id', look.outfit_id)
+  const { data, error } = await admin.from('review_project_look')
+    .update({ decision: 'skipped', ...(myraPick && (look.shoot_status === 'queued') ? { shoot_status: null } : {}) })
+    .eq('look_id', lookId).select('*').single()
   if (error) return { error: error.message }
   void recordSkipDecision(look.anchor_item_id, look.items.map((i) => i.item_id), 'review', look.score ?? undefined).catch(() => {})
   return { look: rowToLook(data) }
+}
+
+/**
+ * KEEP on a look MYRA picked: now it is Chloe's yes. The Style Brain learns
+ * the combination, the material pairings grow, and the look lands with the
+ * members it suits — everything a pick of her own does, done when she says so.
+ */
+export async function keepReviewPick(lookId: string): Promise<{ look?: ReviewProjectLook; error?: string }> {
+  const admin = createAdminClient() as any
+  const { data: l } = await admin.from('review_project_look').select('*').eq('look_id', lookId).maybeSingle()
+  if (!l) return { error: 'Look not found' }
+  const look = rowToLook(l)
+  if (look.decision !== 'picked' || !look.outfit_id) return { error: 'Only a picked look can be kept' }
+  if (look.picked_by !== 'myra' || look.confirmed_at) return { look }
+  const ids = [look.anchor_item_id, ...look.items.map((i) => i.item_id)]
+  const rows = (await Promise.all(ids.map((id) => getItem(id)))).filter(Boolean) as any[]
+  if (rows.length >= 2) {
+    try {
+      await recordStyleDecision({
+        items: rows.map((r) => reviewFeature(r)), decision: 'approve', source: 'review',
+        anchorItemId: look.anchor_item_id, itemIds: rows.map((r) => r.item_id), baseScore: look.score ?? null,
+      })
+      void recordMaterialPairings(rows.map((r) => toHouseItem(r, slotForItemType(r.item_type))), 'approve')
+    } catch (err) { console.error('[review-projects] keep → style brain', err) }
+  }
+  const landing = import('@/lib/review-to-members')
+    .then(({ landReviewOutfitForMembers }) => landReviewOutfitForMembers(admin, look.outfit_id!))
+    .catch((err) => console.error('[review-projects] keep → members', err))
+  try { waitUntil(landing) } catch { /* local dev: the promise simply runs */ }
+  const { data, error } = await admin.from('review_project_look').update({ confirmed_at: nowIso() }).eq('look_id', lookId).select('*').single()
+  if (error) return { error: migrationError(error.message) }
+  return { look: rowToLook(data) }
+}
+
+/**
+ * MYRA, PICK FOR ME on a project that is already composed: every anchor
+ * without a pick is checked, the best look picked and shot.
+ */
+export async function requestAutoPick(projectId: string): Promise<{ error?: string }> {
+  const admin = createAdminClient() as any
+  const { data: p, error: pErr } = await admin.from('review_project').select('status, pick_log').eq('project_id', projectId).maybeSingle()
+  if (pErr || !p) return { error: pErr ? migrationError(pErr.message) : 'Project not found' }
+  // Anchors where nothing passed get another go; picks already made stand.
+  const kept = Object.fromEntries(Object.entries((p.pick_log ?? {}) as Record<string, PickLogEntry>).filter(([, e]) => e?.status === 'picked'))
+  const patch: Record<string, unknown> = { auto_pick: true, pick_log: kept, error: null }
+  if (p.status === 'done' || p.status === 'paused' || p.status === 'failed') patch.status = 'queued'
+  const { error } = await admin.from('review_project').update(patch).eq('project_id', projectId)
+  if (error) return { error: migrationError(error.message) }
+  kickReviewProjectsDrain()
+  return {}
 }
 
 /** Undo a skip. */
@@ -460,7 +552,7 @@ export function waysFor(itemType: string): Way[] {
 
 // ── Composing ──────────────────────────────────────────────────────────────
 
-type LookInsert = Omit<ReviewProjectLook, 'look_id' | 'created_at' | 'picked_at' | 'outfit_id' | 'shoot_status' | 'shoot_url' | 'shoot_error' | 'decision'>
+type LookInsert = Omit<ReviewProjectLook, 'look_id' | 'created_at' | 'picked_at' | 'outfit_id' | 'shoot_status' | 'shoot_url' | 'shoot_error' | 'decision' | 'checks' | 'picked_by' | 'confirmed_at' | 'attempt'> & { attempt?: number }
 
 function toInsert(project: ReviewProject, index: number, anchor: ProjectAnchor, c: ReviewCandidate, way: string | null): LookInsert {
   return {
@@ -517,19 +609,23 @@ async function planProject(project: ReviewProject): Promise<{ plan: PlanStep[]; 
   const perAsk = Math.max(1, Math.ceil(project.target_anchors / asks.length))
   const plan: PlanStep[] = []
   const seen = new Set<string>()
+  const rowOf = new Map(library.map((i) => [i.item_id, i]))
   for (const ask of asks) {
-    const res = await composeFromAsk(ask, null, { surface: 'review', alternatives: perAsk - 1 })
+    // Three times as many matches as are needed, so the newest of them can lead.
+    const res = await composeFromAsk(ask, null, { surface: 'review', alternatives: perAsk * NEWEST_OF - 1 })
     if (res.error || !res.anchor) { notes.push(`“${ask}”: ${res.error ?? 'nothing found'}`); continue }
-    const ids = [res.anchor.item_id, ...(res.anchorAlternatives ?? []).map((a) => a.item_id)]
+    const matches = [res.anchor.item_id, ...(res.anchorAlternatives ?? []).map((a) => a.item_id)]
+    const ids = newestFirst(matches.map((id) => ({ item_id: id, ...(rowOf.get(id) as any) }))).map((m) => m.item_id)
     let added = 0
     for (const id of ids) {
-      if (seen.has(id)) continue
+      if (seen.has(id) || added >= perAsk) continue
       seen.add(id); added++
       plan.push({ anchorId: id, ask, occasion })
     }
     notes.push(`“${ask}” → ${added} anchor${added === 1 ? '' : 's'}`)
   }
   if (plan.length === 0) return { plan, notes, error: 'Nothing in the library matches that brief' }
+  notes.push('Newest arrivals first; marked-down and archive pieces last')
   return { plan: plan.slice(0, project.target_anchors), notes }
 }
 
@@ -612,42 +708,71 @@ async function planInspiration(project: ReviewProject): Promise<{ plan: PlanStep
   return { plan, notes }
 }
 
+/** What a redo asks of the composer: leave these pieces out, hold every look to the styling checks. */
+interface Redo { exclude: Set<string>; strictGate: (all: any[]) => boolean; way: string | null; attempt: number }
+/** A soft "avoid" strong enough to keep a piece out of the sentence composer's looks, which has no hard exclude. */
+const AVOID_HARD = 20
+/** How far a labels project leans to its own labels for shoes and bags (pairCompat units). */
+const OWN_LABEL_PULL = 0.1
+
+/**
+ * Whether a piece is from one of the project's own labels — the ones a labels
+ * brief names, and the world they sit in. A project for "minimalists like
+ * Tove, Kallmeyer, Toteme, Khaite" took 111 of its 225 pairs of shoes from one
+ * evening-shoe house; The Row, Toteme, Khaite and Lemaire make shoes and bags
+ * too, and those should lead. Null when the project is not a labels project.
+ */
+async function ownLabelTest(project: ReviewProject): Promise<((item: any) => boolean) | null> {
+  if (project.anchor_item_id || project.kind === 'inspiration' || !project.brief) return null
+  const library = await getReadyAndLiveItems({ allowStale: true })
+  const bb = readBrandBrief(project.brief, library as any)
+  if (!bb) return null
+  const keys = new Set<string>(bb.named.map((n) => n.key))
+  for (const w of bb.worlds) for (const b of [...w.brands, ...(w.more ?? [])]) keys.add(familyKey(b))
+  return (item: any) => [item?.brand?.name, ...(item?.brand?.aliases ?? [])].filter(Boolean).some((n) => keys.has(familyKey(String(n))))
+}
+
 /** The looks for one planned anchor, the way the Review card would show them. */
-async function composeStep(project: ReviewProject, step: PlanStep, index: number, avoid: string[]): Promise<LookInsert[]> {
+async function composeStep(project: ReviewProject, step: PlanStep, index: number, avoid: string[], own: ((item: any) => boolean) | null = null, redo: Redo | null = null): Promise<LookInsert[]> {
+  const stamp = (l: LookInsert): LookInsert => (redo ? { ...l, attempt: redo.attempt } : l)
+  // The sentence and picture composers lean away from a piece rather than leave it out.
+  const leanAway = redo ? [...avoid, ...Array.from(redo.exclude).flatMap((id) => Array(AVOID_HARD).fill(id) as string[])] : avoid
+  const prefer = own ? (it: any) => ((slotForItemType(it.item_type) === 'shoe' || slotForItemType(it.item_type) === 'bag') && own(it) ? OWN_LABEL_PULL : 0) : undefined
   if (project.kind === 'inspiration' && project.inspiration?.matches?.length && !step.ask) {
     // Every piece from its own matches, at the anchor's price point.
-    const res = await composeInspirationLooks(project.inspiration, step.anchorId, step.way ?? null, avoid, INSPIRATION_LOOKS_PER_ANCHOR)
+    const res = await composeInspirationLooks(project.inspiration, step.anchorId, step.way ?? null, leanAway, INSPIRATION_LOOKS_PER_ANCHOR)
     if (!res) return []
-    return res.candidates.map((c) => toInsert(project, index, asAnchor(res.anchor), c, step.way ?? null))
+    return res.candidates.map((c) => stamp(toInsert(project, index, asAnchor(res.anchor), c, step.way ?? null)))
   }
   if (project.kind === 'inspiration') {
     // Only what the ask builds: the plain recipe around this anchor would not be in the picture's style.
     if (!step.ask) return []
-    const res = await composeFromAsk(step.ask, step.anchorId, { surface: 'review', anchorFromAsk: true, avoid })
+    const res = await composeFromAsk(step.ask, step.anchorId, { surface: 'review', anchorFromAsk: true, avoid: leanAway })
     if (res.error || !res.anchor) return []
-    return (res.candidates ?? []).slice(0, INSPIRATION_LOOKS_PER_ANCHOR).map((c) => toInsert(project, index, asAnchor(res.anchor), c as ReviewCandidate, step.way ?? null))
+    return (res.candidates ?? []).slice(0, INSPIRATION_LOOKS_PER_ANCHOR).map((c) => stamp(toInsert(project, index, asAnchor(res.anchor), c as ReviewCandidate, step.way ?? null)))
   }
   if (project.kind === 'three_ways') {
     const anchorRow: any = await getItem(step.anchorId)
     if (!anchorRow) return []
     const out: LookInsert[] = []
     for (const way of waysFor(String(anchorRow.item_type))) {
-      const res = await composeForReview(step.anchorId, { libraryFilter: way.keep, count: 2, occasion: step.occasion ?? null })
+      if (redo?.way && way.label !== redo.way) continue
+      const res = await composeForReview(step.anchorId, { libraryFilter: way.keep, count: 2, occasion: step.occasion ?? null, prefer, exclude: redo?.exclude, strictGate: redo?.strictGate })
       if (res.error || !res.anchor) continue
-      for (const c of (res.candidates ?? []).slice(0, 2)) out.push(toInsert(project, index, asAnchor(res.anchor), c, way.label))
+      for (const c of (res.candidates ?? []).slice(0, 2)) out.push(stamp(toInsert(project, index, asAnchor(res.anchor), c, way.label)))
     }
     return out
   }
   if (step.ask) {
-    const res = await composeFromAsk(step.ask, step.anchorId, { surface: 'review', anchorFromAsk: true, avoid })
+    const res = await composeFromAsk(step.ask, step.anchorId, { surface: 'review', anchorFromAsk: true, avoid: leanAway })
     if (!res.error && res.anchor && (res.candidates ?? []).length) {
-      return (res.candidates ?? []).map((c) => toInsert(project, index, asAnchor(res.anchor), c as ReviewCandidate, null))
+      return (res.candidates ?? []).map((c) => stamp(toInsert(project, index, asAnchor(res.anchor), c as ReviewCandidate, null)))
     }
     // The ask said more than the anchor can carry ("a shirt" when the anchor is one): the recipe alone.
   }
-  const res = await composeForReview(step.anchorId, { occasion: step.occasion ?? null })
+  const res = await composeForReview(step.anchorId, { occasion: step.occasion ?? null, prefer, exclude: redo?.exclude, strictGate: redo?.strictGate })
   if (res.error || !res.anchor) return []
-  return (res.candidates ?? []).map((c) => toInsert(project, index, asAnchor(res.anchor), c, null))
+  return (res.candidates ?? []).map((c) => stamp(toInsert(project, index, asAnchor(res.anchor), c, null)))
 }
 
 /** Pieces already in the project's looks, so the next anchors lean elsewhere (as the Review run does). */
@@ -676,19 +801,66 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
     plan = planned.plan
     await beat({ plan, notes, anchors_total: plan.length, anchors_tried: 0 })
   }
+  const steps = plan
   const avoid = await avoidListFor(admin, project.project_id)
+  const own = await ownLabelTest(project).catch(() => null)
   let tried = project.anchors_tried
   let count = project.looks_count
-  for (let i = tried; i < plan.length; i++) {
-    // Her say first: paused or deleted while composing stops the run.
+  const stillRunning = async () => {
     const { data: cur } = await admin.from('review_project').select('status').eq('project_id', project.project_id).maybeSingle()
-    if (!cur || cur.status !== 'running') return 'stopped'
+    return !!cur && cur.status === 'running'
+  }
+
+  // MYRA PICKS (lib/review-autopick): each anchor's looks are checked as soon
+  // as they are composed, the best is picked and its shoot queued, and an
+  // anchor where nothing passes is composed again. One group per anchor — per
+  // way of an anchor for THREE WAYS.
+  const pickLog: Record<string, PickLogEntry> = { ...project.pick_log }
+  const pickAnchor = async (index: number): Promise<'ok' | 'later'> => {
+    const step = steps[index]
+    if (!step) return 'ok'
+    let groups: PickGroup[] = [{ anchorIndex: index, way: null }]
+    if (project.kind === 'three_ways') {
+      const { data } = await admin.from('review_project_look').select('way_label').eq('project_id', project.project_id).eq('anchor_index', index)
+      const ways = Array.from(new Set(((data ?? []) as any[]).map((l) => l.way_label).filter(Boolean))) as string[]
+      groups = ways.map((way) => ({ anchorIndex: index, way }))
+    }
+    for (const group of groups) {
+      if (pickLog[groupKey(group)]) continue
+      const outcome = await autoPickGroup(admin, project, group, {
+        deadline,
+        ownLabel: own ?? undefined,
+        log: (line) => console.log('[review-projects] pick', project.project_id.slice(0, 8), line),
+        pick: async (lookId) => ({ error: (await pickReviewLook(lookId, 'myra')).error }),
+        recompose: async (exclude, strictGate, attempt) => {
+          const fresh = await composeStep(project, step, index, avoid, own, { exclude, strictGate, way: group.way, attempt })
+          if (fresh.length === 0) return 0
+          let gone = admin.from('review_project_look').delete().eq('project_id', project.project_id).eq('anchor_index', index).eq('decision', 'pending')
+          if (group.way) gone = gone.eq('way_label', group.way)
+          const { data: removed } = await gone.select('look_id')
+          const { error } = await admin.from('review_project_look').insert(fresh)
+          if (error) { console.error('[review-projects] insert redo', error); return 0 }
+          count += fresh.length - ((removed ?? []) as any[]).length
+          for (const l of fresh) for (const it of l.items) avoid.push(it.item_id)
+          return fresh.length
+        },
+      })
+      if (outcome === 'later') return 'later'
+      pickLog[groupKey(group)] = outcome
+      await beat({ pick_log: pickLog, looks_count: count })
+    }
+    return 'ok'
+  }
+
+  for (let i = tried; i < steps.length; i++) {
+    // Her say first: paused or deleted while composing stops the run.
+    if (!(await stillRunning())) return 'stopped'
     if (Date.now() > deadline - 5_000) {
       await beat({ status: 'queued' })
       return 'later'
     }
     let looks: LookInsert[] = []
-    try { looks = await composeStep(project, plan[i], i, avoid) } catch (err) { console.error('[review-projects] compose', project.project_id, i, err) }
+    try { looks = await composeStep(project, steps[i], i, avoid, own) } catch (err) { console.error('[review-projects] compose', project.project_id, i, err) }
     if (looks.length) {
       const { error } = await admin.from('review_project_look').insert(looks)
       if (error) console.error('[review-projects] insert looks', error)
@@ -696,6 +868,21 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
     }
     tried = i + 1
     await beat({ anchors_tried: tried, looks_count: count })
+    if (project.auto_pick) {
+      let picked: 'ok' | 'later' = 'ok'
+      try { picked = await pickAnchor(i) } catch (err) { console.error('[review-projects] pick', project.project_id, i, err) }
+      if (picked === 'later') { await beat({ status: 'queued' }); return 'later' }
+    }
+  }
+  // Anchors composed before the picking was asked for (MYRA, PICK FOR ME on a
+  // finished project), or left over from a run that ran out of time.
+  if (project.auto_pick) {
+    for (let i = 0; i < steps.length; i++) {
+      if (!(await stillRunning())) return 'stopped'
+      let picked: 'ok' | 'later' = 'ok'
+      try { picked = await pickAnchor(i) } catch (err) { console.error('[review-projects] pick', project.project_id, i, err) }
+      if (picked === 'later') { await beat({ status: 'queued' }); return 'later' }
+    }
   }
   await beat({ status: 'done', finished_at: nowIso(), anchors_tried: tried, looks_count: count, error: count === 0 ? 'No brand-coherent looks for these anchors' : null })
   return 'done'
@@ -752,6 +939,36 @@ async function recoverStale(admin: any): Promise<number> {
 }
 
 /**
+ * Whether this machine can make a Higgsfield picture. The shoot runs through
+ * the Higgsfield CLI, which is installed and logged in on Chloe's Mac only: on
+ * Vercel a shoot can only fail (2026-12-20, the quarter-hour cron claimed two
+ * queued shoots and failed both with "Cannot find module …/.bin/higgsfield" —
+ * and would have emptied a queue of forty the same way). There the shoots stay
+ * queued for a drain that can make them, as the Mirror's model shots do.
+ */
+export const canShootHere = (): boolean => !process.env.VERCEL
+
+let lastNudgeAt = 0
+/**
+ * On a machine that can shoot: start the queue when pictures are waiting and
+ * nothing is making one. Cheap enough for the routes the project pages poll,
+ * so MYRA's picks made on the live site start shooting the moment a project
+ * page is open on the Mac.
+ */
+export async function nudgeShootQueue(): Promise<void> {
+  if (!canShootHere() || Date.now() - lastNudgeAt < 15_000) return
+  lastNudgeAt = Date.now()
+  try {
+    const admin = createAdminClient() as any
+    const [{ count: queued }, { count: running }] = await Promise.all([
+      admin.from('review_project_look').select('look_id', { count: 'exact', head: true }).eq('shoot_status', 'queued').not('outfit_id', 'is', null),
+      admin.from('review_project_look').select('look_id', { count: 'exact', head: true }).eq('shoot_status', 'running'),
+    ])
+    if ((queued ?? 0) > 0 && (running ?? 0) === 0) kickReviewProjectsDrain()
+  } catch (err) { console.error('[review-projects] nudge', err) }
+}
+
+/**
  * Work the queues for up to `budgetMs`: projects one at a time, shoots one at
  * a time beside them (a shoot is the CLI waiting, not CPU).
  */
@@ -788,13 +1005,15 @@ export async function drainReviewProjects(budgetMs: number): Promise<{ projects:
       await runShoot(admin, row)
     }
   }
-  await Promise.all([composeLoop(), shootLoop()])
+  // Shoots only where a picture can be made; elsewhere they wait.
+  const shootsHere = canShootHere()
+  await Promise.all([composeLoop(), shootsHere ? shootLoop() : Promise.resolve()])
 
   const [{ count: q }, { count: s }] = await Promise.all([
     admin.from('review_project').select('project_id', { count: 'exact', head: true }).eq('status', 'queued'),
     admin.from('review_project_look').select('look_id', { count: 'exact', head: true }).eq('shoot_status', 'queued'),
   ])
-  return { projects, shoots, requeued, moreQueued: (q ?? 0) + (s ?? 0) > 0 }
+  return { projects, shoots, requeued, moreQueued: (q ?? 0) + (shootsHere ? (s ?? 0) : 0) > 0 }
 }
 
 /**

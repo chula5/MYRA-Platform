@@ -108,7 +108,7 @@ export function confidenceFromCheck(verdict: LookVerdict, colourHarmony: number,
 }
 
 /** Lay the pieces' photos side by side on white, in a single image. */
-async function lookSheet(pieces: CheckPiece[]): Promise<{ sheet: Buffer; shown: CheckPiece[] } | null> {
+export async function lookSheet(pieces: CheckPiece[]): Promise<{ sheet: Buffer; shown: CheckPiece[] } | null> {
   const sharpMod: any = await import('sharp')
   const sharp = sharpMod.default ?? sharpMod
   const TILE_W = 420, TILE_H = 560, GAP = 16
@@ -155,6 +155,34 @@ export async function checkLook(
   const built = await lookSheet(pieces)
   if (!built) return null
   const { sheet, shown } = built
+  const raw = await askEye<{ verdict: LookVerdict; colour_harmony: number; pieces_go_together: number; issues: string[] }>(
+    sheet, prompt(clientDescription, shown), SCHEMA, opts)
+  if (!raw) return null
+  const verdict: LookVerdict = raw.verdict === 'works' || raw.verdict === 'borderline' ? raw.verdict : 'clashes'
+  const colourHarmony = clamp15(raw.colour_harmony)
+  const piecesGoTogether = clamp15(raw.pieces_go_together)
+  return {
+    verdict,
+    colourHarmony,
+    piecesGoTogether,
+    issues: (raw.issues ?? []).map(String).slice(0, 5),
+    confidence: confidenceFromCheck(verdict, colourHarmony, piecesGoTogether),
+  }
+}
+
+/**
+ * One question put to MYRA's eye: a sheet of product photos, the words, and
+ * the shape of the answer. Shared by the look check above and the Outfit
+ * Review pick (lib/review-eye). Null when it could not be asked or answered.
+ */
+export async function askEye<T>(
+  sheet: Buffer,
+  text: string,
+  schema: unknown,
+  opts: { model?: string; onUsage?: (usage: Anthropic.Beta.BetaUsage) => void } = {},
+): Promise<T | null> {
+  const apiKey = process.env.ANTHROPIC_API_KEY
+  if (!apiKey) return null
   try {
     const client = new Anthropic({ apiKey })
     const res = await client.beta.messages.create({
@@ -168,33 +196,23 @@ export async function checkLook(
       // A declined request re-runs server-side on Anthropic's recommended fallback.
       betas: ['server-side-fallback-2026-07-01'],
       ...({ fallbacks: 'default' } as Record<string, unknown>),
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA as any } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: schema as any } },
       messages: [{
         role: 'user',
         content: [
           { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: sheet.toString('base64') } },
-          { type: 'text', text: prompt(clientDescription, shown) },
+          { type: 'text', text },
         ],
       }],
     } as any) as Anthropic.Beta.BetaMessage
     opts.onUsage?.(res.usage)
     if (res.stop_reason === 'refusal') return null
-    const text = res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text
-    if (!text) return null
-    const raw = JSON.parse(text) as { verdict: LookVerdict; colour_harmony: number; pieces_go_together: number; issues: string[] }
-    const verdict: LookVerdict = raw.verdict === 'works' || raw.verdict === 'borderline' ? raw.verdict : 'clashes'
-    const colourHarmony = clamp15(raw.colour_harmony)
-    const piecesGoTogether = clamp15(raw.pieces_go_together)
-    return {
-      verdict,
-      colourHarmony,
-      piecesGoTogether,
-      issues: (raw.issues ?? []).map(String).slice(0, 5),
-      confidence: confidenceFromCheck(verdict, colourHarmony, piecesGoTogether),
-    }
+    const answer = res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text
+    if (!answer) return null
+    return JSON.parse(answer) as T
   } catch (err) {
-    if (err instanceof Anthropic.APIError) console.error('[checkLook]', err.status, err.message)
-    else console.error('[checkLook]', err)
+    if (err instanceof Anthropic.APIError) console.error('[askEye]', err.status, err.message)
+    else console.error('[askEye]', err)
     return null
   }
 }

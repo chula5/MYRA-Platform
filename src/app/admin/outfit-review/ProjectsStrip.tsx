@@ -42,6 +42,8 @@ export default function ProjectsStrip() {
   const [brief, setBrief] = useState('')
   const [kind, setKind] = useState<ProjectKind>('looks')
   const [anchors, setAnchors] = useState(20)
+  // MYRA checks each anchor's looks, picks the best and sends it to Higgsfield.
+  const [autoPick, setAutoPick] = useState(true)
   const [file, setFile] = useState<File | null>(null)
   // What the picture is: one piece to build around, or a whole look to compose in the style of.
   const [picture, setPicture] = useState<'piece' | 'look'>('piece')
@@ -92,6 +94,7 @@ export default function ProjectsStrip() {
     fd.set('brief', brief.trim())
     fd.set('kind', kind)
     fd.set('anchors', String(anchors))
+    fd.set('auto', autoPick ? '1' : '0')
     if (file) { fd.set('file', file); fd.set('picture', picture) }
     try {
       const r = await fetch('/api/admin/review-projects', { method: 'POST', body: fd })
@@ -118,6 +121,7 @@ export default function ProjectsStrip() {
     fd.set('world', key)
     fd.set('kind', kind)
     fd.set('anchors', String(anchors))
+    fd.set('auto', autoPick ? '1' : '0')
     try {
       const r = await fetch('/api/admin/review-projects', { method: 'POST', body: fd })
       const j = await r.json()
@@ -185,6 +189,12 @@ export default function ProjectsStrip() {
               ))}
             </>
           )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[8px] tracking-[0.18em] text-[#A8A8A4]">MYRA PICKS</span>
+          <button type="button" onClick={() => setAutoPick(true)} className={`${CHIP} ${autoPick ? CHIP_ON : CHIP_OFF}`}>CHECK EACH ANCHOR, SHOOT THE BEST LOOK</button>
+          <button type="button" onClick={() => setAutoPick(false)} className={`${CHIP} ${!autoPick ? CHIP_ON : CHIP_OFF}`}>I’LL PICK MYSELF</button>
+          <span className="text-[9px] tracking-[0.08em] text-[#A8A8A4]">{autoPick ? 'ONE LOOK PER ANCHOR GOES STRAIGHT TO HIGGSFIELD; NOTHING IS LEARNED UNTIL YOU KEEP IT.' : 'NOTHING IS SHOT UNTIL YOU PICK.'}</span>
         </div>
         {/* A world of brands, one tap: the same groups a member picks from. */}
         {!file && (
