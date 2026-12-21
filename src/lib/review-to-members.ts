@@ -57,10 +57,12 @@ export function whyNotForHer(
   anchor: ItemWithBrand,
   rest: { item: ItemWithBrand; slot: Slot }[],
   age?: { range: string | null; registerOf: (brandId: string | null | undefined) => number | null },
-  opts: { acceptsSecondHand?: boolean } = {},
+  opts: { acceptsSecondHand?: boolean; allBrands?: boolean } = {},
 ): string | null {
-  if (!graph.weights.size) return 'no taste graph yet'
-  if (!graph.weights.has(String(anchor.brand_id ?? ''))) return `${anchor.brand?.name ?? 'the anchor label'} is not in her graph`
+  // allBrands: she named no labels, so every label is hers (her first looks only).
+  const everyLabel = !!opts.allBrands && !graph.weights.size
+  if (!everyLabel && !graph.weights.size) return 'no taste graph yet'
+  if (!everyLabel && !graph.weights.has(String(anchor.brand_id ?? ''))) return `${anchor.brand?.name ?? 'the anchor label'} is not in her graph`
   for (const it of [anchor, ...rest.map((r) => r.item)]) {
     const label = `${it.brand?.name ?? ''} ${it.product_name}`.trim()
     // A look built around someone's own wardrobe piece is theirs alone: no one else can buy it.
@@ -200,7 +202,7 @@ export const CATCH_UP_MAX = 12
 const NAMED_WEIGHT = 0.8
 
 export async function catchUpStudioLooks(
-  admin: any, memberId: string, opts: { days?: number; max?: number; dryRun?: boolean } = {},
+  admin: any, memberId: string, opts: { days?: number; max?: number; dryRun?: boolean; allBrands?: boolean } = {},
 ): Promise<{ landed: number; checked: number; suits: number; reason?: string }> {
   const days = opts.days ?? CATCH_UP_DAYS
   const max = opts.max ?? CATCH_UP_MAX
@@ -214,10 +216,12 @@ export async function catchUpStudioLooks(
     loadMemberAgeRanges(admin, [memberId]), loadAgeRegisters(admin),
   ])
   if (!taste) return { landed: 0, checked: 0, suits: 0, reason: 'no taste profile' }
-  if (!graph.weights.size) return { landed: 0, checked: 0, suits: 0, reason: 'no taste graph yet' }
+  // No labels named: nothing, unless she was asked and passed (allBrands), when every label is hers.
+  const everyLabel = !!opts.allBrands && !graph.weights.size
+  if (!graph.weights.size && !everyLabel) return { landed: 0, checked: 0, suits: 0, reason: 'no taste graph yet' }
   const age = { range: ages.get(memberId) ?? null, registerOf: (id: string | null | undefined) => (id ? registers.get(String(id)) ?? null : null) }
-  const named = (it: { brand_id?: string | null }) => (graph.weights.get(String(it.brand_id ?? '')) ?? 0) >= NAMED_WEIGHT
-  const inGraph = (it: { brand_id?: string | null }) => graph.weights.has(String(it.brand_id ?? ''))
+  const named = (it: { brand_id?: string | null }) => everyLabel || (graph.weights.get(String(it.brand_id ?? '')) ?? 0) >= NAMED_WEIGHT
+  const inGraph = (it: { brand_id?: string | null }) => everyLabel || graph.weights.has(String(it.brand_id ?? ''))
 
   const { data: realOthers } = await admin.from('pilot_member').select('member_id')
     .eq('is_synthetic', false).neq('member_id', memberId).neq('member_id', REAL_MEMBER_IDS.chloe)
@@ -252,7 +256,7 @@ export async function catchUpStudioLooks(
     if (pieces.filter(inGraph).length * 2 < pieces.length) continue
     const anchor = pieces[lead]
     const rest = pieces.filter((_, i) => i !== lead).map((item) => ({ item, slot: slotForItemType(item.item_type) as Slot }))
-    if (whyNotForHer(taste, graph, anchor, rest, age, { acceptsSecondHand: !!m.accepts_second_hand })) continue
+    if (whyNotForHer(taste, graph, anchor, rest, age, { acceptsSecondHand: !!m.accepts_second_hand, allBrands: everyLabel })) continue
     suits.push({ ids, pieces: [anchor, ...rest.map((r) => r.item)], score: pieces.filter(named).length })
   }
   suits.sort((a, b) => b.score - a.score) // stable: newest first within a score
@@ -275,9 +279,49 @@ export async function catchUpStudioLooks(
   return { landed, checked: sets.size, suits: suits.length }
 }
 
+/**
+ * EVERY NEW MEMBER ARRIVES TO LOOKS (Chloe, 2026-12-17: Beatrice joined from
+ * TRY MYRA and her Looks were empty).
+ *
+ * The catch-up needs her brands, and the open door makes her record with none:
+ * the runs at "new member" and "first welcome" both fire before the brand step,
+ * so they found no taste graph and landed nothing, and nothing ran again. This
+ * is called when she taps Enter MYRA on the welcome (her style chosen) and
+ * where she looks for her looks (her Looks room, MEMBER_HOME): when her shelf is
+ * still empty it runs the catch-up in the background. The welcome asks for her
+ * brands first; if she left without naming any, allBrandsIfNone treats every
+ * label as hers (Chloe, 2026-12-17) so she still arrives to looks. A stamp on
+ * her login keeps it to one run, and lets a run that found nothing try again a
+ * few minutes later.
+ */
+const FIRST_LOOKS_RETRY_MS = 5 * 60_000
+
+export async function ensureFirstLooks(
+  admin: any, memberId: string, why: string, opts: { allBrandsIfNone?: boolean } = {},
+): Promise<'has looks' | 'no brands' | 'running' | 'started'> {
+  const [{ data: m }, { count }] = await Promise.all([
+    admin.from('pilot_member').select('brands, auth_user_id, is_synthetic').eq('member_id', memberId).maybeSingle(),
+    admin.from('pilot_look').select('look_id, delivery:delivery_id!inner(member_id)', { count: 'exact', head: true })
+      .eq('delivery.member_id', memberId),
+  ])
+  if (!m || m.is_synthetic || memberId === REAL_MEMBER_IDS.chloe) return 'has looks'
+  if ((count ?? 0) > 0) return 'has looks'
+  const noBrands = !Array.isArray(m.brands) || !m.brands.length
+  if (noBrands && !opts.allBrandsIfNone) return 'no brands'
+  if (m.auth_user_id) {
+    const { data } = await admin.auth.admin.getUserById(m.auth_user_id)
+    const meta = (data?.user?.user_metadata ?? {}) as Record<string, unknown>
+    const last = typeof meta.first_looks_at === 'string' ? Date.parse(meta.first_looks_at) : NaN
+    if (Number.isFinite(last) && Date.now() - last < FIRST_LOOKS_RETRY_MS) return 'running'
+    await admin.auth.admin.updateUserById(m.auth_user_id, { user_metadata: { ...meta, first_looks_at: new Date().toISOString() } })
+  }
+  catchUpStudioLooksLater(admin, memberId, noBrands ? `${why}, all brands` : why, { allBrands: noBrands })
+  return 'started'
+}
+
 /** catchUpStudioLooks in the background, so the save that triggered it returns at once. */
-export function catchUpStudioLooksLater(admin: any, memberId: string, why: string): void {
-  const run = catchUpStudioLooks(admin, memberId)
+export function catchUpStudioLooksLater(admin: any, memberId: string, why: string, opts: { allBrands?: boolean } = {}): void {
+  const run = catchUpStudioLooks(admin, memberId, opts)
     .then((r) => console.log(`[new-member looks ${why}]`, memberId, r))
     .catch((err) => console.error(`[new-member looks ${why}]`, memberId, err))
   try { waitUntil(run) } catch { /* outside a request: the promise simply runs */ }

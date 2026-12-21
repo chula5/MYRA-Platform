@@ -64,6 +64,8 @@ export interface ClientView {
   occasions?: string[]
   /** Pictures she dropped into INSPO TO OUTFIT, newest first. */
   inspirations?: ClientInspiration[]
+  /** Her first looks are being styled right now: say so, and look again shortly. */
+  firstLooks?: boolean
   error?: string
 }
 
@@ -87,10 +89,29 @@ export async function memberForCurrentUser(): Promise<{ memberId: string; name: 
   return me && !me.test ? { memberId: me.memberId, name: me.name } : null
 }
 
+/** Whose looks to show: her, or Chloe testing as her from HER VIEW. Reads
+ *  only; anything that records what she did stays on memberForCurrentUser.
+ *  (memberForCurrentUser here left HER VIEW's Looks reading "still setting
+ *  things up" for every member.) */
+async function memberToShow(): Promise<{ memberId: string; name: string; test: boolean } | null> {
+  const me = await resolveClientMember()
+  return me ? { memberId: me.memberId, name: me.name, test: me.test } : null
+}
+
 export async function loadMyLooks(): Promise<ClientView> {
-  const me = await memberForCurrentUser()
+  const me = await memberToShow()
   if (!me) return { memberId: null, name: '', looks: [], unread: 0 }
-  return loadLooksFor(me.memberId)
+  const view = await loadLooksFor(me.memberId)
+  // An empty shelf with brands chosen: her first looks start now (once; see
+  // ensureFirstLooks). The page tells her they are on their way and refreshes.
+  if (!view.error && !view.looks.length) {
+    try {
+      const { ensureFirstLooks } = await import('@/lib/review-to-members')
+      const state = await ensureFirstLooks(createAdminClient(), me.memberId, me.test ? 'her view' : 'empty looks', { allBrandsIfNone: true })
+      view.firstLooks = state === 'started' || state === 'running'
+    } catch (err) { console.error('[first looks]', me.memberId, err) }
+  }
+  return view
 }
 
 async function loadLooksFor(memberId: string): Promise<ClientView> {

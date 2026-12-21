@@ -34,7 +34,7 @@ import { shrinkAll, shrinkPhoto, UPLOAD_LIMIT_BYTES } from '../avatar/AvatarClie
 import { loadMyWardrobe, startMyBatch, uploadMyPhoto } from '../wardrobe/actions'
 import { startTour } from '@/components/me/MeTour'
 import { inNativeApp, APP_WELCOMED_KEY } from '@/components/me/AppFirstOpen'
-import { markWelcomed } from './actions'
+import { markWelcomed, firstLooksNow } from './actions'
 import { loadMyBudget, saveMyBudget } from './budget-actions'
 
 type Range = { lo: number; hi: number }
@@ -211,7 +211,11 @@ export default function WelcomeFlow({ firstName, previewMemberId }: { firstName:
     window.location.assign(`/api/email/google/start?return=${encodeURIComponent('/me/welcome')}${member}`)
   }
 
-  const enter = () => { startTour(); router.push(MEMBER_HOME) }
+  // Her first looks start as she enters, so the Looks she lands on fill in.
+  const enter = async () => {
+    await firstLooksNow(previewMemberId).catch(() => undefined)
+    startTour(); router.push(MEMBER_HOME)
+  }
 
   const avatarReady = agreed && faces.length >= 2 && fulls.length >= 1
   const cards = [

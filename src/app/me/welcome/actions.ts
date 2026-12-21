@@ -5,6 +5,7 @@
 
 import { createAdminClient, createServerClient } from '@/lib/supabase-server'
 import { recordSignOn } from '@/lib/sign-on'
+import { resolveClientMember } from '@/lib/client-member'
 
 /**
  * She has been shown her welcome — connect your accounts, MYRA where you shop.
@@ -44,5 +45,19 @@ export async function markTourDone(): Promise<{ ok: boolean }> {
   const admin = createAdminClient()
   await admin.auth.admin.updateUserById(user.id, { user_metadata: { ...(user.user_metadata ?? {}), toured_at: new Date().toISOString() } })
   await recordSignOn({ step: 'tour_done', authUserId: user.id, email: user.email })
+  return { ok: true }
+}
+
+/**
+ * Enter MYRA: her style is chosen, so her first looks start now and are on the
+ * Looks shelf she lands on. ?as= previews are Chloe's, and saving there is real.
+ */
+export async function firstLooksNow(asMemberId?: string): Promise<{ ok: boolean }> {
+  const me = await resolveClientMember(asMemberId)
+  if (!me) return { ok: false }
+  try {
+    const { ensureFirstLooks } = await import('@/lib/review-to-members')
+    await ensureFirstLooks(createAdminClient(), me.memberId, 'entered MYRA', { allBrandsIfNone: true })
+  } catch (err) { console.error('[first looks]', me.memberId, err) }
   return { ok: true }
 }

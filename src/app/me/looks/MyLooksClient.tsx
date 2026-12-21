@@ -136,6 +136,14 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
   // button, so a sent request never feels like it vanished into a spinner.
   const [pendingAsks, setPendingAsks] = useState<{ delivery_id: string; when: string; occasion_label: string; body?: string }[]>([])
   const router = useRouter()
+  // Her first looks are being styled (ensureFirstLooks): look again every 10s
+  // until they are here, for up to three minutes.
+  useEffect(() => {
+    if (!view.firstLooks || view.looks.length) return
+    let n = 0
+    const t = setInterval(() => { if (++n > 18) clearInterval(t); else router.refresh() }, 10_000)
+    return () => clearInterval(t)
+  }, [view.firstLooks, view.looks.length, router])
   useEffect(() => {
     if (readOnly) return
     let live = true
@@ -928,7 +936,9 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
             )}
 
             {view.looks.length === 0 && (
-              <p className="text-center app-sub py-12">Your first looks are on their way.</p>
+              <p className="text-center app-sub py-12">
+                {view.firstLooks ? 'MYRA is styling your first looks. They will be here in a minute.' : 'Your first looks are on their way.'}
+              </p>
             )}
           </>
         )}
