@@ -6,11 +6,15 @@
 // button), drawn by MYRA from the view she picks; see AppSlideEditor.
 // A picture takes a minute or two, so while anything is in the making the page reads the
 // state again every few seconds; a caption she is typing is never overwritten by a re-read.
+// THEMES (ThemesTab) is where ideas for posts come in; any draft can be given a COVER, chosen
+// from five drawn over a cover photograph (CoverPicker).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 import type { PhotoPiece, ProjectPhoto, ProjectPhotoGroup } from '@/lib/review-photos'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type StudioConnection, type StudioPost, type StudioState, type StudioTemplate } from '@/lib/instagram-studio/types'
+import ThemesTab from './ThemesTab'
+import CoverPicker from './CoverPicker'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
 
 const API = '/api/admin/instagram'
@@ -48,7 +52,7 @@ async function shrink(file: File): Promise<File> {
   }
 }
 
-type Act = (body: Record<string, unknown>, opts?: { slow?: boolean }) => Promise<boolean>
+type Act = (body: Record<string, unknown>, opts?: { slow?: boolean; path?: string }) => Promise<boolean>
 type Chosen = { photo: ProjectPhoto; projectId: string; title: string }
 
 function PieceRow({ pieces }: { pieces: PhotoPiece[] }) {
@@ -300,7 +304,7 @@ function AppSlideEditor({ initial, saveLabel, onSave, close }: { initial: AppSli
 
 // ─── a post ──────────────────────────────────────────────────────────────────
 
-function PostCard({ post, templates, connection, act }: { post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act }) {
+function PostCard({ post, templates, connection, act, projectPhotos }: { post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[] }) {
   const posted = post.status === 'posted'
   const busy = post.status === 'generating' || post.status === 'posting'
   const locked = posted || busy
@@ -323,6 +327,8 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
   // The app slide being added ('new') or changed (its place in the carousel); null when closed.
   const [appEditor, setAppEditor] = useState<number | 'new' | null>(null)
   const endsOnApp = !!post.images[post.images.length - 1]?.app?.button
+  const [coverOpen, setCoverOpen] = useState(false)
+  const hasCover = !!post.images[0]?.cover
   const ownOutfit = !!post.look_id
 
   const unfinished = post.images.some((s) => !s.url)
@@ -360,7 +366,8 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
                 <p className="mt-2 truncate text-[11px] tracking-[0.08em] text-[#6B6B6B]">{i + 1} · {(s.template_name ?? 'TEMPLATE').toUpperCase()}{s.text ? ` · “${s.text}”` : ''}</p>
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                   {!locked && s.app && <button type="button" className={LINK} onClick={() => setAppEditor(appEditor === i ? null : i)}>CHANGE</button>}
-                  {!locked && (!s.app || !s.url) && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
+                  {!locked && s.cover && <button type="button" className={LINK} onClick={() => setCoverOpen(!coverOpen)}>CHANGE</button>}
+                  {!locked && (s.template_id || ((s.app || s.cover) && !s.url)) && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
                   {s.url && <a className={LINK} href={downloadUrl(s.url)}>DOWNLOAD</a>}
                   {!locked && post.images.length > 1 && i > 0 && <button type="button" className={LINK} aria-label="Move earlier" onClick={() => void act({ action: 'moveSlide', postId: post.post_id, index: i, by: -1 })}>←</button>}
                   {!locked && post.images.length > 1 && i < post.images.length - 1 && <button type="button" className={LINK} aria-label="Move later" onClick={() => void act({ action: 'moveSlide', postId: post.post_id, index: i, by: 1 })}>→</button>}
@@ -381,6 +388,10 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
               {!addTemplate && <button type="button" className={BTN_LINE} onClick={() => setAppEditor(appEditor === 'new' ? null : 'new')}>{endsOnApp ? 'ADD AN APP SLIDE' : 'END WITH THE APP SLIDE'}</button>}
             </div>
           )}
+          {!locked && (hasCover || post.images.length < CAROUSEL_LIMIT) && !coverOpen && (
+            <div className="mt-3"><button type="button" className={hasCover ? BTN_LINE : BTN_DARK} onClick={() => setCoverOpen(true)}>{hasCover ? 'CHANGE THE COVER' : 'ADD A COVER · 5 OPTIONS'}</button></div>
+          )}
+          {!locked && coverOpen && <CoverPicker post={post} projectPhotos={projectPhotos} act={act} close={() => setCoverOpen(false)} />}
           {!locked && appEditor === 'new' && (
             <AppSlideEditor initial={{ ...DEFAULT_APP_SLIDE, button: !endsOnApp }} saveLabel={endsOnApp ? 'ADD THE SLIDE' : 'ADD AS THE LAST SLIDE'} close={() => setAppEditor(null)}
               onSave={(app) => { void act({ action: 'addApp', postId: post.post_id, app }, { slow: true }); setAppEditor(null) }} />
@@ -443,7 +454,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   initial: StudioState; groups: ProjectPhotoGroup[]; photosError: string | null; notice: { error: string | null; connected: boolean }
 }) {
   const [state, setState] = useState(initial)
-  const [tab, setTab] = useState<'make' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
+  const [tab, setTab] = useState<'themes' | 'make' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
   const [photo, setPhoto] = useState<Chosen | null>(null)
   const [text, setText] = useState('')
@@ -463,7 +474,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
     setError(null)
     if (opts?.slow) { setSlow((n) => n + 1); setTimeout(() => void reread(), 1500) }
     try {
-      const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const r = await fetch(opts?.path ?? API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       const json = await r.json().catch(() => ({}))
       take(json)
       if (!r.ok || json?.error) { setError(json?.error || `Something went wrong (${r.status})`); return false }
@@ -509,6 +520,8 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   }, [take])
 
   const template = state.templates.find((t) => t.template_id === templateId) ?? null
+  // Every photo of a post's project, newest first: what its cover can be taken from.
+  const photosOf = useMemo(() => new Map(groups.map((g) => [g.projectId, g.photos.filter((p) => !p.refused).map((p) => p.url)])), [groups])
   const drafts = state.posts.filter((p) => p.status !== 'posted').length
 
   function generate() {
@@ -530,13 +543,16 @@ export default function InstagramClient({ initial, groups, photosError, notice }
       <ConnectionStrip connection={state.connection} notice={notice} act={act} />
 
       <div className="mb-8 flex gap-8 border-b border-[#E2E0DB]">
+        <button type="button" className={TAB(tab === 'themes')} onClick={() => setTab('themes')}>THEMES</button>
         <button type="button" className={TAB(tab === 'make')} onClick={() => setTab('make')}>MAKE A POST</button>
         <button type="button" className={TAB(tab === 'posts')} onClick={() => setTab('posts')}>POSTS <span className="opacity-60">{state.posts.length}</span>{drafts > 0 && <span className="opacity-60"> · {drafts} DRAFT{drafts === 1 ? '' : 'S'}</span>}</button>
       </div>
 
       {error && <p className="mb-6 text-[12px] text-[#B83A3A]" role="alert">{error}</p>}
 
-      {tab === 'make' ? (
+      {tab === 'themes' ? (
+        <ThemesTab initial={null} onPosted={() => { void reread(); setTab('posts') }} />
+      ) : tab === 'make' ? (
         <>
           <Templates templates={state.templates} chosen={templateId} choose={setTemplateId} act={act} upload={upload} uploading={uploading} />
           <Photos groups={groups} chosen={photo} choose={setPhoto} error={photosError} />
@@ -569,10 +585,10 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         </>
       ) : state.posts.length ? (
         <div className="space-y-6">
-          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} />)}
+          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} />)}
         </div>
       ) : (
-        <p className="py-20 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">{working ? 'MAKING YOUR FIRST POST…' : 'NO POSTS YET. MAKE ONE FROM A TEMPLATE AND AN OUTFIT PHOTO.'}</p>
+        <p className="py-20 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">{working ? 'MAKING YOUR FIRST POST…' : 'NO POSTS YET. MAKE ONE FROM A THEME, OR FROM A TEMPLATE AND AN OUTFIT PHOTO.'}</p>
       )}
     </div>
   )

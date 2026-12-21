@@ -3,6 +3,7 @@
 
 import type { PhotoPiece } from '@/lib/review-photos'
 import type { AppSlide } from './app-views'
+import type { PostCover } from './covers'
 
 export interface StudioTemplate {
   template_id: string
@@ -20,6 +21,8 @@ export interface PostImage {
   text: string | null
   /** An app slide (app-views.ts): laid out by MYRA, no template and nothing generated. */
   app?: AppSlide | null
+  /** The post's cover (covers.ts): a photograph with the title set over it by MYRA. */
+  cover?: PostCover | null
 }
 
 export type PostStatus = 'generating' | 'ready' | 'failed' | 'posting' | 'posted'
