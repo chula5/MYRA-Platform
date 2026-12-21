@@ -38,7 +38,8 @@ export const BRAND_GROUPS: BrandGroup[] = [
     key: 'quiet_luxury',
     name: 'The minimalists',
     blurb: 'Clean lines, beautiful fabric, no logos',
-    brands: ['The Row', 'Khaite', 'Totême', 'Phoebe Philo', 'Lemaire', 'Jil Sander', 'Róhe', 'Fforme', 'St. Agni', 'Max Mara', 'Gabriela Hearst', 'Brunello Cucinelli', 'Victoria Beckham'],
+    // TOVE moved here from Scandi 2026-12-09 (Chloe: "I would put Tove with Kallmeyer, Toteme and Khaite").
+    brands: ['The Row', 'Khaite', 'Totême', 'TOVE', 'Phoebe Philo', 'Lemaire', 'Jil Sander', 'Róhe', 'Fforme', 'St. Agni', 'Max Mara', 'Gabriela Hearst', 'Brunello Cucinelli', 'Victoria Beckham'],
     more: ['Tibi', 'Altuzarra', 'Nili Lotan', 'Horton New York', 'Maria McManus', 'Linnea Lund', 'Conor O’Brien Studio', 'ARMA', 'N.A Studio', 'Iris von Arnim', 'Soft Goat', '6397', 'Kallmeyer', 'Malknstudio', 'NiiHAi', 'Heirlome', 'Colleen Allen', 'CO Core', 'Bevza', 'Almada Label', 'Cmmn Swdn', 'The Label Edition', 'Aflalo', 'Kulakovsky', 'Tae Park'],
   },
   {
@@ -81,7 +82,7 @@ export const BRAND_GROUPS: BrandGroup[] = [
     key: 'scandi',
     name: 'Scandi',
     blurb: 'Pared back, easy, a bit of edge',
-    brands: ['Acne Studios', 'By Malene Birger', 'Skall Studio', 'Baum und Pferdgarten', 'Munthe', 'Rabens Saloner', 'Stella Nova', 'House of Dagmar', 'Mos Mosh', 'TOVE', 'Rhúne', 'Djerf Avenue'],
+    brands: ['Acne Studios', 'By Malene Birger', 'Skall Studio', 'Baum und Pferdgarten', 'Munthe', 'Rabens Saloner', 'Stella Nova', 'House of Dagmar', 'Mos Mosh', 'Rhúne', 'Djerf Avenue'],
     more: ['OpéraSPORT', 'Our Legacy', 'Tivioli', 'Caro Editions', 'MKDT Studio', 'Stand Studio', 'Holzweiler', 'Utzon'],
   },
   {
