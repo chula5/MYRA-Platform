@@ -38,6 +38,29 @@ export async function markWelcomed(opts?: { app?: boolean }): Promise<{ ok: bool
   return { ok: true }
 }
 
+/**
+ * Enter MYRA: she has just chosen her style worlds, so her first looks are
+ * fetched now. The catch-up at sign-up and at first welcome both ran before she
+ * had named a brand (the open door makes her member with none), and found
+ * nothing. Waits for them, up to a few seconds, so her Looks page opens full;
+ * a slower run carries on behind her and the page picks it up.
+ * From HER VIEW it runs for the member Chloe is previewing.
+ */
+export async function landFirstLooks(asMemberId?: string): Promise<{ ok: boolean }> {
+  try {
+    const me = await resolveClientMember(asMemberId)
+    if (!me) return { ok: false }
+    const { ensureFirstLooks, FIRST_LOOKS_MIN } = await import('@/lib/review-to-members')
+    const { run } = await ensureFirstLooks(createAdminClient(), me.memberId, 'enter', { min: FIRST_LOOKS_MIN })
+    if (run) await Promise.race([run, new Promise((done) => setTimeout(done, FIRST_LOOKS_WAIT_MS))])
+    return { ok: true }
+  } catch (err) {
+    console.error('[first looks]', err)
+    return { ok: false }
+  }
+}
+const FIRST_LOOKS_WAIT_MS = 10_000
+
 export async function markTourDone(): Promise<{ ok: boolean }> {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -45,19 +68,5 @@ export async function markTourDone(): Promise<{ ok: boolean }> {
   const admin = createAdminClient()
   await admin.auth.admin.updateUserById(user.id, { user_metadata: { ...(user.user_metadata ?? {}), toured_at: new Date().toISOString() } })
   await recordSignOn({ step: 'tour_done', authUserId: user.id, email: user.email })
-  return { ok: true }
-}
-
-/**
- * Enter MYRA: her style is chosen, so her first looks start now and are on the
- * Looks shelf she lands on. ?as= previews are Chloe's, and saving there is real.
- */
-export async function firstLooksNow(asMemberId?: string): Promise<{ ok: boolean }> {
-  const me = await resolveClientMember(asMemberId)
-  if (!me) return { ok: false }
-  try {
-    const { ensureFirstLooks } = await import('@/lib/review-to-members')
-    await ensureFirstLooks(createAdminClient(), me.memberId, 'entered MYRA', { allBrandsIfNone: true })
-  } catch (err) { console.error('[first looks]', me.memberId, err) }
   return { ok: true }
 }

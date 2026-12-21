@@ -93,22 +93,20 @@ export async function memberForCurrentUser(): Promise<{ memberId: string; name: 
  *  only; anything that records what she did stays on memberForCurrentUser.
  *  (memberForCurrentUser here left HER VIEW's Looks reading "still setting
  *  things up" for every member.) */
-async function memberToShow(): Promise<{ memberId: string; name: string; test: boolean } | null> {
-  const me = await resolveClientMember()
-  return me ? { memberId: me.memberId, name: me.name, test: me.test } : null
-}
+const memberToShow = () => resolveClientMember()
 
 export async function loadMyLooks(): Promise<ClientView> {
   const me = await memberToShow()
   if (!me) return { memberId: null, name: '', looks: [], unread: 0 }
   const view = await loadLooksFor(me.memberId)
-  // An empty shelf with brands chosen: her first looks start now (once; see
-  // ensureFirstLooks). The page tells her they are on their way and refreshes.
-  if (!view.error && !view.looks.length) {
+  // Nothing she can see (the page shows only photographed looks): her first
+  // looks start now, once (ensureFirstLooks), and the page refreshes until they
+  // land. Previewing a member with no login of her own never fills her shelf.
+  if (!view.error && view.memberId && !view.looks.some((l) => l.image_url) && !(me.test && !me.authUserId)) {
     try {
       const { ensureFirstLooks } = await import('@/lib/review-to-members')
-      const state = await ensureFirstLooks(createAdminClient(), me.memberId, me.test ? 'her view' : 'empty looks', { allBrandsIfNone: true })
-      view.firstLooks = state === 'started' || state === 'running'
+      const { state } = await ensureFirstLooks(createAdminClient(), me.memberId, me.test ? 'her view' : 'empty looks')
+      view.firstLooks = state !== 'has looks'
     } catch (err) { console.error('[first looks]', me.memberId, err) }
   }
   return view

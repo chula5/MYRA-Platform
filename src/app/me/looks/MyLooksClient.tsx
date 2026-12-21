@@ -136,14 +136,14 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
   // button, so a sent request never feels like it vanished into a spinner.
   const [pendingAsks, setPendingAsks] = useState<{ delivery_id: string; when: string; occasion_label: string; body?: string }[]>([])
   const router = useRouter()
-  // Her first looks are being styled (ensureFirstLooks): look again every 10s
+  // Her first looks are being styled (ensureFirstLooks): look again every 4s
   // until they are here, for up to three minutes.
   useEffect(() => {
-    if (!view.firstLooks || view.looks.length) return
+    if (!view.firstLooks) return
     let n = 0
-    const t = setInterval(() => { if (++n > 18) clearInterval(t); else router.refresh() }, 10_000)
+    const t = setInterval(() => { if (++n > 45) clearInterval(t); else router.refresh() }, 4_000)
     return () => clearInterval(t)
-  }, [view.firstLooks, view.looks.length, router])
+  }, [view.firstLooks, router])
   useEffect(() => {
     if (readOnly) return
     let live = true
@@ -485,7 +485,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
   const emailedCount = useMemo(() => browsable.filter((l) => l.source === "emailed").length, [browsable])
 
   if (!view.memberId) {
-    return <p className="text-[17px] text-[#4A4E57]">Your stylist is still setting things up.</p>
+    return <p className="text-[17px] text-[#4A4E57]">{view.error ? 'Your looks did not load. Close MYRA and open it again.' : 'Your stylist is still setting things up.'}</p>
   }
 
   function showRelated(next: NonNullable<typeof related>) {
@@ -935,7 +935,7 @@ export default function MyLooksClient({ view, readOnly = false, initialQuery = '
               </section>
             )}
 
-            {view.looks.length === 0 && (
+            {!view.looks.some((l) => l.image_url) && (
               <p className="text-center app-sub py-12">
                 {view.firstLooks ? 'MYRA is styling your first looks. They will be here in a minute.' : 'Your first looks are on their way.'}
               </p>

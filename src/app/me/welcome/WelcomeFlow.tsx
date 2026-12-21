@@ -34,7 +34,7 @@ import { shrinkAll, shrinkPhoto, UPLOAD_LIMIT_BYTES } from '../avatar/AvatarClie
 import { loadMyWardrobe, startMyBatch, uploadMyPhoto } from '../wardrobe/actions'
 import { startTour } from '@/components/me/MeTour'
 import { inNativeApp, APP_WELCOMED_KEY } from '@/components/me/AppFirstOpen'
-import { markWelcomed, firstLooksNow } from './actions'
+import { markWelcomed, landFirstLooks } from './actions'
 import { loadMyBudget, saveMyBudget } from './budget-actions'
 
 type Range = { lo: number; hi: number }
@@ -211,10 +211,14 @@ export default function WelcomeFlow({ firstName, previewMemberId }: { firstName:
     window.location.assign(`/api/email/google/start?return=${encodeURIComponent('/me/welcome')}${member}`)
   }
 
-  // Her first looks start as she enters, so the Looks she lands on fill in.
+  // Her first looks are fetched from the worlds she has just chosen, then the door opens.
+  const [entering, setEntering] = useState(false)
   const enter = async () => {
-    await firstLooksNow(previewMemberId).catch(() => undefined)
-    startTour(); router.push(MEMBER_HOME)
+    if (entering) return
+    setEntering(true)
+    await landFirstLooks(previewMemberId).catch(() => undefined)
+    startTour()
+    router.push(MEMBER_HOME)
   }
 
   const avatarReady = agreed && faces.length >= 2 && fulls.length >= 1
@@ -331,7 +335,7 @@ export default function WelcomeFlow({ firstName, previewMemberId }: { firstName:
           })}
         </div>
 
-        <button type="button" onClick={enter} disabled={!canEnter} className={`min-h-[52px] shrink-0 rounded-full text-[16px] font-semibold shadow-[0_8px_22px_-10px_rgba(0,0,0,0.35)] ${canEnter ? 'bg-[#0B0C0E] text-white' : 'bg-white text-[#0B0C0E] opacity-55'}`}>Enter MYRA</button>
+        <button type="button" onClick={enter} disabled={!canEnter || entering} className={`min-h-[52px] shrink-0 rounded-full text-[16px] font-semibold shadow-[0_8px_22px_-10px_rgba(0,0,0,0.35)] ${canEnter ? 'bg-[#0B0C0E] text-white' : 'bg-white text-[#0B0C0E] opacity-55'}`}>{entering ? 'Getting your looks ready…' : 'Enter MYRA'}</button>
         <p className="text-center text-[15px] text-[#5B5F66]">{canEnter ? 'Finish the rest any time in You.' : 'Choose at least one style world to enter.'}</p>
       </div>
     </div>
