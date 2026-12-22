@@ -136,7 +136,7 @@ Never: explain too much; say elevated, timeless, effortless, sustainable, curate
 This post is a carousel on one theme: a cover, then several outfits. Write two or three short lines on the theme, a blank line, then one line per look: "Look 1:" and the brands in it in capitals, separated by commas, in the order given.
 Name only brands from the lists you are given, spelt as given. Never invent a price, a fabric or a detail. Reply with the caption only.`
 
-async function themeCaption(title: string, brief: string | null, looks: PhotoPiece[][]): Promise<string> {
+export async function themeCaption(title: string, brief: string | null, looks: PhotoPiece[][]): Promise<string> {
   const brands = (pieces: PhotoPiece[]) => Array.from(new Set(pieces.map((p) => p.brand?.toUpperCase()).filter(Boolean))).join(', ')
   const fallback = [title, '', ...looks.map((p, i) => `Look ${i + 1}: ${brands(p)}`)].join('\n')
   const apiKey = process.env.ANTHROPIC_API_KEY
