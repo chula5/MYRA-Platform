@@ -1,6 +1,6 @@
 'use client'
 
-// INSTAGRAM STUDIO. Four tabs: THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
+// INSTAGRAM STUDIO. Five tabs (BRANDS, posts that introduce brands, is ./BrandsTab): THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
 // template, pick an outfit photo, GENERATE), VIDEOS (a theme or an icon → a film of it;
 // ./reels/VideosTab) and POSTS (each draft with its pictures or its video, pieces and caption,
 // and the POST button). Any picture post can end on the APP SLIDE (a phone showing the app, a
@@ -17,6 +17,7 @@ import { CAPTION_LIMIT, CAROUSEL_LIMIT, type StudioConnection, type StudioPost, 
 import VideosTab from './reels/VideosTab'
 import ThemesTab from './ThemesTab'
 import CoverPicker from './CoverPicker'
+import BrandsTab from './BrandsTab'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
 import { LIVE_LAYOUTS, PHONE_SCREENS, cleanLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type PostLayout } from '@/lib/instagram-studio/layouts'
 
@@ -360,10 +361,13 @@ function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave:
         {def.captions && [0, 1].map((i) => (
           <label key={i} className="block"><span className={LABEL}>{i ? 'CAPTION, LOWER ROW' : 'CAPTION, UPPER ROW'}</span><input className={`${INPUT} mt-1`} value={l.captions[i] ?? ''} maxLength={80} onChange={(e) => setL((x) => ({ ...x, captions: [0, 1].map((n) => (n === i ? e.target.value : x.captions[n] ?? '')) }))} placeholder="First line / second line" /></label>
         ))}
-        {layoutHasWords(def) && <><label className="block"><span className={LABEL}>{def.titleLabel}</span><input className={`${INPUT} mt-1`} value={l.title} maxLength={44} onChange={(e) => setL((x) => ({ ...x, title: e.target.value }))} /></label>
-        <label className="block"><span className={LABEL}>{def.kickerLabel}</span><input className={`${INPUT} mt-1`} value={l.kicker ?? ''} maxLength={40} onChange={(e) => setL((x) => ({ ...x, kicker: e.target.value }))} placeholder="None" /></label></>}
+        {layoutHasWords(def) && <>{def.titleLabel && <label className="block"><span className={LABEL}>{def.titleLabel}</span><input className={`${INPUT} mt-1`} value={l.title} maxLength={44} onChange={(e) => setL((x) => ({ ...x, title: e.target.value }))} /></label>}
+        {def.kickerLabel && <label className="block"><span className={LABEL}>{def.kickerLabel}</span><input className={`${INPUT} mt-1`} value={l.kicker ?? ''} maxLength={40} onChange={(e) => setL((x) => ({ ...x, kicker: e.target.value }))} placeholder="None" /></label>}</>}
+        {def.id === 'brand-four' && l.captions.some(Boolean) && [0, 1, 2, 3].map((i) => (
+          <label key={i} className="block"><span className={LABEL}>NAME ON PICTURE {i + 1}</span><input className={`${INPUT} mt-1`} value={l.captions[i] ?? ''} maxLength={40} onChange={(e) => setL((x) => ({ ...x, captions: [0, 1, 2, 3].map((n) => (n === i ? e.target.value : x.captions[n] ?? '')) }))} /></label>
+        ))}
         {def.names && <>
-          <label className="block"><span className={LABEL}>BRAND, BOTTOM RIGHT</span><input className={`${INPUT} mt-1`} value={brand} maxLength={36} onChange={(e) => name(e.target.value, piece)} /></label>
+          <label className="block"><span className={LABEL}>BRAND</span><input className={`${INPUT} mt-1`} value={brand} maxLength={36} onChange={(e) => name(e.target.value, piece)} /></label>
           <label className="block"><span className={LABEL}>PIECE</span><input className={`${INPUT} mt-1`} value={piece} maxLength={40} onChange={(e) => name(brand, e.target.value)} /></label>
         </>}
         <div className="flex gap-2 pt-1">
@@ -538,7 +542,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   initial: StudioState; groups: ProjectPhotoGroup[]; photosError: string | null; notice: { error: string | null; connected: boolean }
 }) {
   const [state, setState] = useState(initial)
-  const [tab, setTab] = useState<'themes' | 'make' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
+  const [tab, setTab] = useState<'themes' | 'make' | 'brands' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
   const [picked, setPicked] = useState<Chosen[]>([])
   const photo = picked[0] ?? null
@@ -661,6 +665,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
       <div className="mb-8 flex gap-8 border-b border-[#E2E0DB]">
         <button type="button" className={TAB(tab === 'themes')} onClick={() => setTab('themes')}>THEMES</button>
         <button type="button" className={TAB(tab === 'make')} onClick={() => setTab('make')}>MAKE A POST</button>
+        <button type="button" className={TAB(tab === 'brands')} onClick={() => setTab('brands')}>BRANDS</button>
         <button type="button" className={TAB(tab === 'videos')} onClick={() => setTab('videos')}>VIDEOS</button>
         <button type="button" className={TAB(tab === 'posts')} onClick={() => setTab('posts')}>POSTS <span className="opacity-60">{state.posts.length}</span>{drafts > 0 && <span className="opacity-60"> · {drafts} DRAFT{drafts === 1 ? '' : 'S'}</span>}</button>
       </div>
@@ -727,14 +732,16 @@ export default function InstagramClient({ initial, groups, photosError, notice }
                   <span>End with the app slide</span>
                 </label>
                 {ready ? layoutHasWords(ready) && <>
-                  <input className={`${INPUT} max-w-[200px]`} value={words.title} maxLength={44} onChange={(e) => setWords((w) => ({ ...w, title: e.target.value }))} placeholder={ready.titleLabel} aria-label={ready.titleLabel} title={ready.titleLabel} />
-                  <input className={`${INPUT} max-w-[200px]`} value={words.kicker} maxLength={40} onChange={(e) => setWords((w) => ({ ...w, kicker: e.target.value }))} placeholder={ready.kickerLabel} aria-label={ready.kickerLabel} title={ready.kickerLabel} />
+                  {ready.titleLabel && <input className={`${INPUT} max-w-[200px]`} value={words.title} maxLength={44} onChange={(e) => setWords((w) => ({ ...w, title: e.target.value }))} placeholder={ready.titleLabel} aria-label={ready.titleLabel} title={ready.titleLabel} />}
+                  {ready.kickerLabel && <input className={`${INPUT} max-w-[200px]`} value={words.kicker} maxLength={40} onChange={(e) => setWords((w) => ({ ...w, kicker: e.target.value }))} placeholder={ready.kickerLabel} aria-label={ready.kickerLabel} title={ready.kickerLabel} />}
                 </> : <input className={`${INPUT} max-w-[320px]`} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} placeholder="Words on the picture (optional)" aria-label="Words on the picture" />}
                 <button type="button" className={BTN_DARK} disabled={ready ? picked.length < needs : !template || !photo} onClick={generate}>{ready ? 'MAKE THE POST' : 'GENERATE'}</button>
               </div>
             </div>
           )}
         </>
+      ) : tab === 'brands' ? (
+        <BrandsTab make={(body) => { void act({ action: 'createBrands', ...body }, { slow: true }); setTab('posts') }} />
       ) : tab === 'videos' ? (
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (

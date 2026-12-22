@@ -14,6 +14,8 @@
 export type LayoutId =
   | 'photo' | 'halves' | 'card' | 'four' | 'four-captions' | 'six' | 'edit-five' | 'hero-four'
   | 'fold-out' | 'polaroid' | 'glass' | 'phone' | 'shop-look' | 'binder' | 'across' | 'prints'
+  | 'logo-big' | 'logo-soft' | 'logo-four'
+  | 'brand-cover' | 'brand-name' | 'brand-side' | 'brand-collage' | 'brand-over' | 'brand-four'
 
 export interface LayoutDef {
   id: LayoutId
@@ -40,6 +42,10 @@ export interface LayoutDef {
   each?: boolean
   /** Its words name the piece: "BRAND / PIECE" in captions[0], from the photograph's own look. */
   names?: boolean
+  /** Its title counts the slides: LOOK 1, LOOK 2. */
+  numbered?: boolean
+  /** A slide about a brand, made from the brand's own pictures (BRAND POSTS), not from our photos. */
+  brand?: boolean
   /** Offered on the page. The others wait until each has been drawn and looked at. */
   live?: boolean
 }
@@ -69,9 +75,23 @@ export const LAYOUTS: LayoutDef[] = [
   // Sent 2026-12-22: a lookbook page with the name set across the figure, and four prints on a board.
   { id: 'across', label: 'Name across', about: 'One full look, the logo and a line set across her, the piece named at the foot', photos: 1, min: 1, pieces: 0, kicker: '', title: 'THE EDIT', kickerLabel: 'SMALL LINE, BOTTOM LEFT', titleLabel: 'BESIDE THE LOGO', each: true, names: true, live: true },
   { id: 'prints', label: 'Four prints', about: 'Four white-edged prints on a board: a detail, the hem, the whole look, close up', photos: 4, min: 1, pieces: 0, kicker: '', title: 'THE DETAILS', kickerLabel: 'SMALL LINE', titleLabel: 'LINE AT THE FOOT', live: true },
+  // Sent 2026-12-22: a figure on near-white with the house's name huge across her, and the same washed with light.
+  { id: 'logo-big', label: 'Big logo', about: 'One full look on near-white, the logo huge across her, a few small words beside her head', photos: 1, min: 1, pieces: 0, kicker: '', title: 'LOOK 1', kickerLabel: 'SECOND LINE', titleLabel: 'FIRST LINE', each: true, names: true, numbered: true, live: true },
+  { id: 'logo-soft', label: 'Big logo, soft light', about: 'One full look washed with light, the logo across her and nothing else', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: '', titleLabel: '', each: true, live: true },
+  { id: 'logo-four', label: 'Look sheet', about: 'Four numbered looks on near-white, the logo across two of them', photos: 4, min: 4, pieces: 0, kicker: '', title: '', kickerLabel: 'LINE UNDER EACH NUMBER', titleLabel: '', live: true },
+  // Brand slides, sent the same day: for "5 niche brands", "on our radar".
+  { id: 'brand-cover', label: 'Cover', about: 'The first slide: the title big on rose', photos: 0, min: 0, pieces: 0, kicker: 'YOU NEED TO KNOW', title: '5 NICHE BRANDS', kickerLabel: 'SMALL LINE', titleLabel: 'BIG TITLE', brand: true },
+  { id: 'brand-name', label: 'Name in the middle', about: 'One of their pictures, darkened, the name in the middle', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
+  { id: 'brand-side', label: 'Name at the side', about: 'One of their pictures as it is, the name small at the left', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
+  { id: 'brand-collage', label: 'Collage on paper', about: 'Two of their pictures on creased paper, their pieces cut out over them', photos: 2, min: 1, pieces: 3, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
+  { id: 'brand-over', label: 'Pieces on a picture', about: 'One of their pictures edge to edge, their pieces cut out on top', photos: 1, min: 1, pieces: 3, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
+  { id: 'brand-four', label: 'Four pictures', about: 'Four pictures two by two: one brand, or a name on each', photos: 4, min: 2, pieces: 0, kicker: '', title: '', kickerLabel: '', titleLabel: 'BRAND', brand: true },
 ]
 /** The ones on the page. */
 export const LIVE_LAYOUTS = LAYOUTS.filter((l) => l.live)
+/** The slides a brand post is made of. */
+export const BRAND_LAYOUTS = LAYOUTS.filter((l) => l.brand)
+export const isBrandLayout = (id: unknown) => BRAND_LAYOUTS.some((l) => l.id === id)
 
 export const layoutDef = (id: unknown): LayoutDef | null => LAYOUTS.find((l) => l.id === id) ?? null
 export const layoutExample = (id: LayoutId) => `/instagram/layouts/examples/${id}.jpg`
@@ -135,9 +155,9 @@ export function cleanLayout(raw: unknown): PostLayout {
     layout: def.id,
     photos,
     pieces,
-    kicker: r.kicker === undefined ? def.kicker || (def.id === 'across' ? seasonNow() : null) : words(r.kicker, LAYOUT_KICKER_MAX) || null,
+    kicker: r.kicker === undefined ? def.kicker || (def.id === 'across' || def.id.startsWith('logo-') && def.kickerLabel ? seasonNow() : null) : words(r.kicker, LAYOUT_KICKER_MAX) || null,
     title: r.title === undefined ? def.title : words(r.title, LAYOUT_TITLE_MAX),
-    captions: (Array.isArray(r.captions) ? r.captions : def.captions ?? []).map((c) => words(c, LAYOUT_CAPTION_MAX)).slice(0, 2),
+    captions: (Array.isArray(r.captions) ? r.captions : def.captions ?? []).map((c) => words(c, LAYOUT_CAPTION_MAX)).slice(0, def.id === 'brand-four' ? 4 : 2),
     screen,
   }
 }
@@ -146,7 +166,7 @@ export function cleanLayout(raw: unknown): PostLayout {
 export const startLayout = (id: LayoutId): PostLayout => cleanLayout({ layout: id })
 
 /** Whether it prints the small line and the title at all (these two print only pieces or captions). */
-export const layoutHasWords = (def: LayoutDef) => def.id !== 'shop-look' && def.id !== 'four-captions'
+export const layoutHasWords = (def: LayoutDef) => !!(def.kickerLabel || def.titleLabel)
 
 /** The fewest photographs she must choose. A layout of pieces takes them from one look's photograph. */
 export const layoutFewest = (def: LayoutDef, screen: PhoneScreen) => (def.screen ? (screen === 'photo' ? 1 : 0) : def.pieces ? 1 : def.min)
@@ -180,12 +200,16 @@ export function layoutNeeds(def: LayoutDef): string {
   return def.min === def.photos ? `${def.photos} PHOTOS` : `${def.min} TO ${def.photos} PHOTOS`
 }
 
+/** Where a post's pictures may come from: MYRA's own store, or a brand's own (Shopify) shop. */
+export const isPictureAddress = (u: string) => /^https:\/\/(res\.cloudinary\.com|cdn\.shopify\.com)\//i.test(u)
+
 /** Why this cannot be drawn yet, in her words; null when it can. */
 export function layoutWants(l: PostLayout): string | null {
   const def = layoutDef(l.layout)
   if (!def) return 'Choose a template'
   if (def.id === 'phone') return l.screen === 'photo' && !l.photos.length ? 'Choose the photograph for the screen' : null
   if (def.photos && !l.photos.length) return def.photos === 1 ? 'Choose a photograph' : 'Choose its photographs'
+  if (def.brand) return def.id === 'brand-cover' || l.title || l.captions.some(Boolean) ? null : 'Write the brand\u2019s name'
   if (def.pieces && !l.pieces.length) return def.pieces === 1 ? 'Choose the piece' : 'Choose a photograph with its pieces'
   return null
 }
@@ -219,5 +243,5 @@ export function shortName(name: string, brand: string | null): string {
 
 /** The templates worth offering for this many photographs, the fullest first. */
 export function layoutsFor(count: number): LayoutDef[] {
-  return LAYOUTS.filter((l) => l.photos > 0 && l.min <= count).sort((a, b) => b.min - a.min)
+  return LAYOUTS.filter((l) => !l.brand && l.photos > 0 && l.min <= count).sort((a, b) => b.min - a.min)
 }
