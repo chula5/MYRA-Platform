@@ -392,6 +392,8 @@ export async function setLayoutPhoto(postId: string, index: number, at: number, 
   const was = post.images[index]?.layout
   const def = was ? layoutDef(was.layout) : null
   if (!was || !def || !was.photos[at]) return back('That photograph is no longer on the slide')
+  // A brand slide shows the brand's own pictures, not an outfit of hers.
+  if (isBrandLayout(was.layout)) return back('A brand slide keeps the brand\u2019s own pictures')
   const old = was.photos[at]
   if (old === to.url) return back('That is the photograph already there')
   const photos = was.photos.map((u, i) => (i === at ? to.url : u))

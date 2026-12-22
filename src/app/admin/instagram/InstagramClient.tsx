@@ -20,7 +20,7 @@ import CoverPicker from './CoverPicker'
 import BrandsTab from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
-import { LIVE_LAYOUTS, PHONE_SCREENS, cleanLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type PostLayout } from '@/lib/instagram-studio/layouts'
+import { LIVE_LAYOUTS, PHONE_SCREENS, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type PostLayout } from '@/lib/instagram-studio/layouts'
 
 const API = '/api/admin/instagram'
 /** A ready template is chosen by "layout:<id>"; one of her own by its template_id. */
@@ -453,7 +453,7 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups }: {
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                   {!locked && s.app && <button type="button" className={LINK} onClick={() => setAppEditor(appEditor === i ? null : i)}>CHANGE</button>}
                   {!locked && s.layout && s.layout.layout !== 'shop-look' && <button type="button" className={LINK} onClick={() => setLayoutAt(layoutAt === i ? null : i)}>{s.layout.layout === 'phone' ? 'CHANGE' : 'CHANGE THE WORDS'}</button>}
-                  {!locked && s.layout && s.layout.photos.length > 0 && <button type="button" className={LINK} onClick={() => setPhotosAt(photosAt === i ? null : i)}>{s.layout.photos.length > 1 ? 'CHANGE AN OUTFIT' : 'CHANGE THE OUTFIT'}</button>}
+                  {!locked && s.layout && s.layout.photos.length > 0 && !isBrandLayout(s.layout.layout) && <button type="button" className={LINK} onClick={() => setPhotosAt(photosAt === i ? null : i)}>{s.layout.photos.length > 1 ? 'CHANGE AN OUTFIT' : 'CHANGE THE OUTFIT'}</button>}
                   {!locked && s.cover && <button type="button" className={LINK} onClick={() => setCoverOpen(!coverOpen)}>CHANGE</button>}
                   {!locked && !s.video_url && (s.template_id || ((s.app || s.cover || s.layout) && !s.url)) && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
                   {s.video_url ? <a className={LINK} href={downloadUrl(s.video_url)}>DOWNLOAD VIDEO</a> : s.url && <a className={LINK} href={downloadUrl(s.url)}>DOWNLOAD</a>}
