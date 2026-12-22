@@ -1,0 +1,814 @@
+// INSTAGRAM STUDIO — drawing a READY TEMPLATE (see layouts.ts). 1080 × 1350.
+//
+// Every measure below was read off the pictures Chloe sent (2026-12-21), so a drawn post sits
+// where hers did: the same margins, the same sizes of Archivo, the logo the same width in the
+// same corner. Three kinds of layout:
+//
+//   on a ground        photographs set as tiles on the feed's off-white, words beside them
+//   on a photograph    the photograph fills the picture, the words go over it in white
+//   on a backdrop      one of her own photographs with its old pictures cut out (the Polaroid
+//                      on its paper, the fold-out strips, the phone in a hand, the binder
+//                      page): ours are slid in behind, bent to the same angle, so the paper's
+//                      edges, shadows and fingers stay exactly as they were photographed
+//
+// Photographs are never redrawn, only cropped; a little grain and the feed's grade are laid
+// over them the way the covers do it. Nothing here is generated.
+
+import 'server-only'
+import { letterLine, lineWidth, loadOwnFile, loadSharp, placeLine, type DrawBox, type DrawLayer, type LetterLine, type SharpLib } from './cover-draw'
+import { layoutDef, printPrice, shortName, type LayoutPiece, type PostLayout } from './layouts'
+
+const W = 1080, H = 1350
+const BOLD = 800, MEDIUM = 500
+const INK = '#111111', WHITE = '#FFFFFF'
+/** The feed's rose (myra-grid-identity), for the Polaroid's line. */
+const ROSE = '#B46E69'
+/** The off-white the grids sit on. */
+const GROUND = '#FBFBFA'
+/** The grid's label: 47px, tracked 8 hundredths, 1.3 apart (her cover spec). */
+const LABEL = 47, LABEL_TRACK = 0.08
+const SIDE = 90
+
+type Sharp = SharpLib
+type Layer = DrawLayer
+type Box = DrawBox
+type Pt = [number, number]
+type Rect = { x: number; y: number; w: number; h: number }
+
+// ─── files and photographs ───────────────────────────────────────────────────
+
+async function own(rel: string, what: string): Promise<Buffer> {
+  const file = await loadOwnFile(rel)
+  if (!file) throw new Error(`${what} could not be read, so the picture was not drawn. Try again`)
+  return file
+}
+
+/** A take can be 4600px tall and 20MB; nothing here is drawn from more than 2000 across. */
+const sized = (url: string) => url.replace(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?=v\d+\/)/, '$1w_2000,c_limit,f_jpg,q_92/')
+
+const photoCache = new Map<string, Promise<Buffer>>()
+/** Only ever fetched from an https address; remembered a while, as a preview is drawn many times. */
+function fetchPicture(url: string): Promise<Buffer> {
+  const cached = photoCache.get(url)
+  if (cached) return cached
+  const got = (async () => {
+    if (!/^https:\/\//i.test(url)) throw new Error('One of the pictures has no address')
+    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) })
+    if (!res.ok) throw new Error('One of the pictures could not be read')
+    return Buffer.from(await res.arrayBuffer())
+  })()
+  photoCache.set(url, got)
+  if (photoCache.size > 60) photoCache.delete(photoCache.keys().next().value as string)
+  got.catch(() => photoCache.delete(url))
+  return got
+}
+
+/**
+ * A photograph cut to fill w × h. Across, it keeps the middle (where she stands); down, when
+ * it must lose some, it loses more from the foot than the head. `zoom` comes in on a part of
+ * it: how much of the width is kept, and where the middle of that is.
+ */
+async function tile(sharp: Sharp, bytes: Buffer, w: number, h: number, opts: { zoom?: { keep: number; cx: number; cy: number }; blur?: number; plain?: boolean } = {}): Promise<Buffer> {
+  const turned = await sharp(bytes).rotate().toBuffer({ resolveWithObject: true })
+  const mw = turned.info.width, mh = turned.info.height
+  const slot = w / h
+  let cw = mw, ch = mh, left = 0, top = 0
+  if (mw / mh > slot) { cw = mh * slot; left = (mw - cw) / 2 } else { ch = mw / slot; top = (mh - ch) * 0.28 }
+  if (opts.zoom) {
+    const zw = cw * opts.zoom.keep, zh = zw / slot
+    left = Math.min(Math.max(0, left + cw * opts.zoom.cx - zw / 2), mw - zw)
+    top = Math.min(Math.max(0, top + ch * opts.zoom.cy - zh / 2), mh - zh)
+    cw = zw; ch = zh
+  }
+  let img = sharp(turned.data).extract({ left: Math.round(left), top: Math.round(top), width: Math.max(1, Math.floor(cw)), height: Math.max(1, Math.floor(ch)) }).resize(w, h, { fit: 'fill' })
+  if (opts.blur) img = img.blur(opts.blur)
+  // The feed's grade, as on the covers: colour held back a little, blacks lifted.
+  if (!opts.plain) img = img.modulate({ saturation: 0.9 }).linear(0.95, 9)
+  return img.removeAlpha().png().toBuffer()
+}
+
+const svg = (inner: string, w = W, h = H) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${inner}</svg>`)
+
+async function rounded(sharp: Sharp, png: Buffer, w: number, h: number, r: number): Promise<Buffer> {
+  return sharp(png).ensureAlpha().composite([{ input: svg(`<rect width="${w}" height="${h}" rx="${r}" ry="${r}" fill="#fff"/>`, w, h), blend: 'dest-in' }]).png().toBuffer()
+}
+
+/** Film grain over a picture, as the feed has it. */
+async function grained(sharp: Sharp, picture: Buffer, sigma = 11): Promise<Buffer> {
+  const grain = await sharp({ create: { width: W, height: H, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma } } }).greyscale().png().toBuffer()
+  return sharp(picture).composite([{ input: grain, blend: 'soft-light' }]).removeAlpha().png().toBuffer()
+}
+
+const canvas = (sharp: Sharp, colour: string) => sharp({ create: { width: W, height: H, channels: 3, background: colour } })
+
+async function logo(sharp: Sharp, ink: 'black' | 'white', width: number): Promise<{ png: Buffer; width: number; height: number }> {
+  const file = await own(ink === 'white' ? 'myra-logo-white.png' : 'myra-logo-black.png', 'The logo')
+  const made = await sharp(file).trim().resize({ width }).png().toBuffer({ resolveWithObject: true })
+  return { png: made.data, width: made.info.width, height: made.info.height }
+}
+
+/**
+ * The logo laid on a photograph: white as her posts have it, black where the photograph is
+ * too pale under it for white to be seen (a white studio wall).
+ */
+async function logoOn(sharp: Sharp, picture: Buffer, width: number, left: number, top: number): Promise<Layer> {
+  const white = await logo(sharp, 'white', width)
+  const lum = await brightness(sharp, picture, [{ left, top, width: white.width, height: white.height }])
+  return { input: lum > 150 ? (await logo(sharp, 'black', width)).png : white.png, left, top }
+}
+
+// ─── lettering ───────────────────────────────────────────────────────────────
+
+interface Word { text: string; weight: number; track: number; size: number; x: number; capTop: number; align: 'left' | 'centre' | 'right'; ink: string; max?: number; keepFoot?: boolean }
+
+/** White lettering in another colour, by its own shape. */
+async function inked(sharp: Sharp, png: Buffer, hex: string): Promise<Buffer> {
+  if (hex === WHITE) return png
+  const alpha = await sharp(png).ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true })
+  return sharp({ create: { width: alpha.info.width, height: alpha.info.height, channels: 3, background: hex } })
+    .joinChannel(alpha.data, { raw: { width: alpha.info.width, height: alpha.info.height, channels: 1 } }).png().toBuffer()
+}
+
+/** One line of capitals, brought down in size if it is wider than `max`. */
+async function word(sharp: Sharp, w: Word): Promise<{ layer: Layer; box: Box } | null> {
+  const text = w.text.trim().toUpperCase()
+  if (!text) return null
+  let l: LetterLine = await letterLine(sharp, text, w.weight, w.track, w.size)
+  let capTop = w.capTop
+  const wide = lineWidth(l.strip, l.size)
+  if (w.max && wide > w.max) {
+    const size = Math.max(12, Math.floor((w.size * w.max) / wide))
+    // The line keeps its foot where it was, so what is under it does not move.
+    if (w.keepFoot !== false) capTop += l.cap.height * (w.size - size)
+    l = { ...l, size }
+  }
+  const placed = await placeLine(sharp, l, w.x, capTop, w.align)
+  return { layer: { ...placed.layer, input: await inked(sharp, placed.layer.input, w.ink) }, box: placed.box }
+}
+
+async function words(sharp: Sharp, list: Word[]): Promise<{ layers: Layer[]; boxes: Box[] }> {
+  const made = (await Promise.all(list.map((w) => word(sharp, w)))).filter((p): p is { layer: Layer; box: Box } => !!p)
+  return { layers: made.map((p) => p.layer), boxes: made.map((p) => p.box) }
+}
+
+/** How bright a picture is under these boxes, 0 (black) to 255. */
+async function brightness(sharp: Sharp, picture: Buffer, boxes: Box[]): Promise<number> {
+  let sum = 0, area = 0
+  for (const b of boxes) {
+    const left = Math.max(0, Math.min(W - 2, b.left)), top = Math.max(0, Math.min(H - 2, b.top))
+    const width = Math.max(1, Math.min(W - left, b.width)), height = Math.max(1, Math.min(H - top, b.height))
+    const { channels } = await sharp(picture).extract({ left, top, width, height }).greyscale().stats()
+    sum += channels[0].mean * width * height
+    area += width * height
+  }
+  return area ? sum / area : 0
+}
+
+/**
+ * The two lines her photograph posts carry bottom left, in white: the small line in Medium,
+ * the title in ExtraBold, both at the grid's label size. Where the photograph is pale under
+ * them, the foot of the picture is brought down just enough for white to hold.
+ */
+async function photoWords(sharp: Sharp, picture: Buffer, kicker: string | null, title: string, withLogo: boolean): Promise<Layer[]> {
+  const set = await words(sharp, [
+    { text: kicker ?? '', weight: MEDIUM, track: LABEL_TRACK, size: LABEL, x: SIDE, capTop: 1197, align: 'left', ink: WHITE, max: W - SIDE * 2 },
+    { text: title, weight: BOLD, track: LABEL_TRACK, size: LABEL, x: SIDE, capTop: 1258, align: 'left', ink: WHITE, max: W - SIDE * 2 },
+  ])
+  const layers: Layer[] = []
+  if (set.boxes.length) {
+    const lum = await brightness(sharp, picture, set.boxes)
+    const shade = Math.max(0, Math.min(0.6, ((lum - 105) / 120) * 0.6))
+    if (shade > 0.03) layers.push({ input: svg(`<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${shade.toFixed(3)}"/></linearGradient></defs><rect y="${Math.round(H * 0.66)}" width="100%" height="${Math.round(H * 0.34)}" fill="url(#g)"/>`), left: 0, top: 0 })
+  }
+  if (withLogo) layers.push(await logoOn(sharp, picture, 150, SIDE, 73))
+  return [...layers, ...set.layers]
+}
+
+const jpeg = (sharp: Sharp, picture: Buffer, layers: Layer[] = []) => sharp(picture).composite(layers).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer()
+
+// ─── bending a picture into a photographed window ────────────────────────────
+
+/** The eight numbers that carry one four-cornered shape on to another. */
+function homography(from: Pt[], to: Pt[]): number[] {
+  const A: number[][] = [], b: number[] = []
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = from[i], [u, v] = to[i]
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u)
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v)
+  }
+  for (let i = 0; i < 8; i++) {
+    let p = i
+    for (let r = i + 1; r < 8; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r
+    ;[A[i], A[p]] = [A[p], A[i]]; [b[i], b[p]] = [b[p], b[i]]
+    for (let r = i + 1; r < 8; r++) { const f = A[r][i] / A[i][i]; for (let c = i; c < 8; c++) A[r][c] -= f * A[i][c]; b[r] -= f * b[i] }
+  }
+  const h = new Array(8).fill(0)
+  for (let i = 7; i >= 0; i--) { let s = b[i]; for (let c = i + 1; c < 8; c++) s -= A[i][c] * h[c]; h[i] = s / A[i][i] }
+  return h
+}
+
+/** A window's corners pushed out a little, so the picture runs under the backdrop's edge. */
+function grown(quad: Pt[], by: number): Pt[] {
+  const cx = quad.reduce((s, p) => s + p[0], 0) / 4, cy = quad.reduce((s, p) => s + p[1], 0) / 4
+  return quad.map(([x, y]) => { const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1; return [x + (dx / d) * by, y + (dy / d) * by] as Pt })
+}
+
+/**
+ * Pictures laid into four-cornered windows (corners clockwise from top left), on a sheet the
+ * size of the post that is see-through everywhere else. The backdrop goes over it.
+ */
+async function bent(sharp: Sharp, items: { png: Buffer; quad: Pt[] }[]): Promise<Buffer> {
+  const out = Buffer.alloc(W * H * 4)
+  for (const item of items) {
+    const { data, info } = await sharp(item.png).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    const w = info.width, h = info.height
+    const quad = grown(item.quad, 3)
+    const m = homography(quad, [[0, 0], [w, 0], [w, h], [0, h]])
+    const xs = quad.map((p) => p[0]), ys = quad.map((p) => p[1])
+    const x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(W - 1, Math.ceil(Math.max(...xs)))
+    const y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(H - 1, Math.ceil(Math.max(...ys)))
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const d = m[6] * x + m[7] * y + 1
+      const u = (m[0] * x + m[1] * y + m[2]) / d - 0.5, v = (m[3] * x + m[4] * y + m[5]) / d - 0.5
+      if (u < -1 || v < -1 || u > w || v > h) continue
+      const cu = Math.min(w - 1.001, Math.max(0, u)), cv = Math.min(h - 1.001, Math.max(0, v))
+      const ix = Math.floor(cu), iy = Math.floor(cv), fx = cu - ix, fy = cv - iy
+      const a = (iy * w + ix) * 3, b2 = a + 3, c = a + w * 3, e = c + 3
+      const o = (y * W + x) * 4
+      for (let k = 0; k < 3; k++) out[o + k] = Math.round((data[a + k] * (1 - fx) + data[b2 + k] * fx) * (1 - fy) + (data[c + k] * (1 - fx) + data[e + k] * fx) * fy)
+      out[o + 3] = 255
+    }
+  }
+  return sharp(out, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer()
+}
+
+/** How wide and tall a window is, to cut its picture the right shape before bending it. */
+function sizeOf(quad: Pt[]): { w: number; h: number } {
+  const d = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1])
+  return { w: Math.round((d(quad[0], quad[1]) + d(quad[3], quad[2])) / 2), h: Math.round((d(quad[0], quad[3]) + d(quad[1], quad[2])) / 2) }
+}
+
+/** Ours behind hers: the pictures bent into the windows, grained, then her backdrop over them. */
+async function onBackdrop(sharp: Sharp, backdrop: string, items: { png: Buffer; quad: Pt[] }[]): Promise<Buffer> {
+  const [plate, sheet] = await Promise.all([own(`instagram/layouts/${backdrop}.webp`, 'The template\u2019s backdrop'), bent(sharp, items)])
+  const under = await grained(sharp, await canvas(sharp, '#DDDDDB').composite([{ input: sheet, left: 0, top: 0 }]).png().toBuffer(), 13)
+  return sharp(under).composite([{ input: plate, left: 0, top: 0 }]).removeAlpha().png().toBuffer()
+}
+
+// Where the windows are in her photographs, corners clockwise from top left.
+const POLAROID: Pt[][] = [
+  [[126, 313], [466, 269], [522, 692], [183, 737]],
+  [[477, 267], [812, 225], [869, 645], [534, 690]],
+]
+const FOLD_ROW: Pt[][] = [
+  [[105.5, 166], [377.5, 183], [377.5, 556], [105.5, 574.5]],
+  [[403, 183], [674, 166], [674, 574.5], [403, 556]],
+  [[706.5, 166], [977.5, 183], [977.5, 556.5], [706.5, 574.5]],
+]
+const FOLD_OUT: Pt[][] = [...FOLD_ROW, ...FOLD_ROW.map((q) => q.map(([x, y]) => [x, y + 500] as Pt))]
+const PHONE: Pt[] = [[282, 484.6], [518.2, 400.2], [742.3, 885.4], [521.2, 989]]
+
+// ─── pieces: a shop picture lifted off its ground ────────────────────────────
+
+/**
+ * A piece's shop picture with its plain ground taken away, cut close to the piece. `lifted`
+ * is false when the ground is not plain (a street, a model, cream on cream): the picture is
+ * then given back whole, to be shown as a small print instead.
+ */
+async function lifted(sharp: Sharp, bytes: Buffer, max: number): Promise<{ png: Buffer; width: number; height: number; lifted: boolean }> {
+  const src = await sharp(bytes).rotate().resize({ width: max, height: max, fit: 'inside', withoutEnlargement: false }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const w = src.info.width, h = src.info.height, px = src.data
+  const whole = async () => ({ png: await sharp(px, { raw: { width: w, height: h, channels: 4 } }).flatten({ background: '#ffffff' }).png().toBuffer(), width: w, height: h, lifted: false })
+  // Already a cut-out: its own see-through edge is the cut.
+  let clear = 0
+  const border: number[] = []
+  for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x)
+  for (let y = 1; y < h - 1; y++) border.push(y * w, y * w + w - 1)
+  for (const p of border) if (px[p * 4 + 3] < 40) clear++
+  const keep = new Uint8Array(w * h).fill(1)
+  if (clear > border.length * 0.6) {
+    for (let p = 0; p < w * h; p++) keep[p] = px[p * 4 + 3] > 40 ? 1 : 0
+  } else {
+    // The ground: what most of the edge is. It must be pale and all one colour to be lifted.
+    const med = [0, 1, 2].map((c) => { const v = border.map((p) => px[p * 4 + c]).sort((a, b) => a - b); return v[v.length >> 1] })
+    const near = (p: number, tol: number) => Math.abs(px[p * 4] - med[0]) <= tol && Math.abs(px[p * 4 + 1] - med[1]) <= tol && Math.abs(px[p * 4 + 2] - med[2]) <= tol
+    const plain = border.filter((p) => near(p, 14)).length / border.length
+    if (plain < 0.8 || Math.min(...med) < 150) return whole()
+    const stack: number[] = []
+    for (const p of border) if (keep[p] && near(p, 16)) { keep[p] = 0; stack.push(p) }
+    while (stack.length) {
+      const p = stack.pop()!, x = p % w
+      for (const q of [p - 1, p + 1, p - w, p + w]) {
+        if (q < 0 || q >= w * h || Math.abs((q % w) - x) > 1 || !keep[q] || !near(q, 16)) continue
+        keep[q] = 0; stack.push(q)
+      }
+    }
+  }
+  let x0 = w, x1 = -1, y0 = h, y1 = -1, kept = 0
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (keep[y * w + x]) { kept++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  // Nearly nothing or nearly everything left: the piece is the colour of its ground, or fills the frame.
+  if (kept < w * h * 0.05 || kept > w * h * 0.93) return whole()
+  const out = Buffer.alloc(w * h * 4)
+  for (let p = 0; p < w * h; p++) { out[p * 4] = px[p * 4]; out[p * 4 + 1] = px[p * 4 + 1]; out[p * 4 + 2] = px[p * 4 + 2]; out[p * 4 + 3] = keep[p] ? 255 : 0 }
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1
+  const cut = await sharp(out, { raw: { width: w, height: h, channels: 4 } }).extract({ left: x0, top: y0, width: cw, height: ch }).png().toBuffer()
+  // The cut's edge softened by a hair, so it does not look scissored.
+  const png = await withShape(sharp, await sharp(cut).removeAlpha().raw().toBuffer(), await shapeOf(sharp, cut, 0.7, 1), cw, ch)
+  return { png, width: cw, height: ch, lifted: true }
+}
+
+/**
+ * A cut-out's shape (its alpha) as one byte a pixel, softened and thinned. Read and written
+ * by hand: sharp takes alpha off at the very end of a pipeline, after any channel is joined,
+ * and gives a one-channel picture back as three, so neither can be trusted mid-pipeline.
+ */
+async function shapeOf(sharp: Sharp, png: Buffer, blur: number, gain: number): Promise<Buffer> {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const n = info.width * info.height
+  const grey = Buffer.alloc(n * 3)
+  for (let p = 0; p < n; p++) grey[p * 3] = grey[p * 3 + 1] = grey[p * 3 + 2] = data[p * 4 + 3]
+  const soft = await sharp(grey, { raw: { width: info.width, height: info.height, channels: 3 } }).blur(blur).raw().toBuffer({ resolveWithObject: true })
+  const out = Buffer.alloc(n)
+  for (let p = 0; p < n; p++) out[p] = Math.round(soft.data[p * soft.info.channels] * gain)
+  return out
+}
+
+/** Three bytes a pixel of colour and one of shape, as a see-through PNG. */
+function withShape(sharp: Sharp, rgb: Buffer, shape: Buffer, w: number, h: number): Promise<Buffer> {
+  const out = Buffer.alloc(w * h * 4)
+  for (let p = 0; p < w * h; p++) { out[p * 4] = rgb[p * 3]; out[p * 4 + 1] = rgb[p * 3 + 1]; out[p * 4 + 2] = rgb[p * 3 + 2]; out[p * 4 + 3] = shape[p] }
+  return sharp(out, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer()
+}
+
+/** A lifted piece, or its whole picture as a small white-edged print, fitted inside w × h. */
+async function pieceIn(sharp: Sharp, piece: LayoutPiece, w: number, h: number): Promise<{ png: Buffer; width: number; height: number; lifted: boolean }> {
+  const cut = await lifted(sharp, await fetchPicture(piece.image), 700)
+  const scale = Math.min(w / cut.width, h / cut.height)
+  const width = Math.max(1, Math.round(cut.width * scale)), height = Math.max(1, Math.round(cut.height * scale))
+  const png = await sharp(cut.png).resize(width, height, { fit: 'fill' }).png().toBuffer()
+  return { png, width, height, lifted: cut.lifted }
+}
+
+/** A line broken to a measure: as many words as fit on each, `most` lines at the outside. */
+async function wrapped(sharp: Sharp, text: string, weight: number, track: number, size: number, max: number, most: number): Promise<string[]> {
+  const all = text.toUpperCase().split(' ').filter(Boolean)
+  const lines: string[] = []
+  for (const w of all) {
+    const last = lines[lines.length - 1]
+    if (last !== undefined) {
+      const tried = await letterLine(sharp, `${last} ${w}`, weight, track, size)
+      if (lineWidth(tried.strip, size) <= max) { lines[lines.length - 1] = `${last} ${w}`; continue }
+      if (lines.length === most) break
+    }
+    lines.push(w)
+  }
+  return lines
+}
+
+// ─── where she is in a photograph ────────────────────────────────────────────
+
+interface Figure { w: number; h: number; x0: number; x1: number; y0: number; y1: number; middle: (from: number, to: number) => number }
+/**
+ * Where the figure stands, in the photograph's own pixels: from the first sharp edge in a row
+ * to the last. A wall's own light (a vignette, a soft corner) changes too slowly to count. `middle` is the centre of her between two heights (0 head, 1 feet).
+ * A photograph with no plain wall counts as all figure.
+ */
+async function figure(sharp: Sharp, bytes: Buffer): Promise<Figure> {
+  const turned = await sharp(bytes).rotate().toBuffer({ resolveWithObject: true })
+  const w = turned.info.width, h = turned.info.height
+  const sw = 240, sh = Math.round((sw * h) / w)
+  const px = await sharp(turned.data).resize(sw, sh, { fit: 'fill' }).blur(0.8).removeAlpha().toColourspace('srgb').raw().toBuffer()
+  const rows: { a: number; b: number }[] = []
+  for (let y = 0; y < sh; y++) {
+    let a = -1, b = -1, n = 0
+    for (let x = 4; x < sw - 4; x++) {
+      let d = 0
+      for (let c = 0; c < 3; c++) d = Math.max(d, Math.abs(px[(y * sw + x + 2) * 3 + c] - px[(y * sw + x - 2) * 3 + c]))
+      if (d > 26) { if (a < 0) a = x; b = x; n++ }
+    }
+    rows.push(n >= 3 && b - a >= 3 ? { a, b } : { a: -1, b: -1 })
+  }
+  const y0 = rows.findIndex((r) => r.a >= 0)
+  let y1 = sh - 1
+  while (y1 > 0 && rows[y1].a < 0) y1--
+  if (y0 < 0 || y1 - y0 < sh * 0.4) return { w, h, x0: 0, x1: w, y0: 0, y1: h, middle: () => w / 2 }
+  const on = rows.slice(y0, y1 + 1).filter((r) => r.a >= 0)
+  const k = w / sw
+  return {
+    w, h, x0: Math.min(...on.map((r) => r.a)) * k, x1: Math.max(...on.map((r) => r.b)) * k, y0: y0 * k, y1: (y1 + 1) * k,
+    middle: (from, to) => {
+      const some = rows.slice(Math.round(y0 + (y1 - y0) * from), Math.round(y0 + (y1 - y0) * to) + 1).filter((r) => r.a >= 0).map((r) => (r.a + r.b) / 2).sort((p, q) => p - q)
+      return some.length ? some[some.length >> 1] * k : w / 2
+    },
+  }
+}
+
+const graded = (img: ReturnType<Sharp>) => img.modulate({ saturation: 0.9 }).linear(0.95, 9)
+
+/** The part of her between two heights (0 head, 1 feet), cut to w × h and centred on her. */
+async function partOf(sharp: Sharp, bytes: Buffer, w: number, h: number, from: number, to: number): Promise<Buffer> {
+  const f = await figure(sharp, bytes)
+  const tall = f.y1 - f.y0
+  let ch = tall * (to - from), cw = (ch * w) / h
+  const shrink = Math.min(1, f.w / cw, f.h / ch)
+  cw *= shrink; ch *= shrink
+  const cx = f.middle(Math.max(0, from), Math.min(1, to)), cy = f.y0 + (tall * (from + to)) / 2
+  const left = Math.min(Math.max(0, cx - cw / 2), f.w - cw), top = Math.min(Math.max(0, cy - ch / 2), f.h - ch)
+  const turned = await sharp(bytes).rotate().toBuffer()
+  return graded(sharp(turned).extract({ left: Math.floor(left), top: Math.floor(top), width: Math.floor(cw), height: Math.floor(ch) }).resize(w, h, { fit: 'fill' })).removeAlpha().png().toBuffer()
+}
+
+/**
+ * The whole photograph on the post with her standing between two heights, never cropped into
+ * her: where the photograph runs out, its own wall and floor are carried on to the edges.
+ */
+async function standing(sharp: Sharp, bytes: Buffer, head: number, feet: number, W = 1080, H = 1350): Promise<Buffer> {
+  const f = await figure(sharp, bytes)
+  const scale = Math.min((feet - head) / (f.y1 - f.y0), (W * 0.94) / (f.x1 - f.x0))
+  const w = Math.round(f.w * scale), h = Math.round(f.h * scale)
+  const turned = await sharp(bytes).rotate().toBuffer()
+  let img = await sharp(turned).resize(w, h, { fit: 'fill' }).removeAlpha().png().toBuffer()
+  // Her feet on the line; across, the middle of her on the middle of the post.
+  const x = Math.round(W / 2 - ((f.x0 + f.x1) / 2) * scale), y = Math.round(feet - f.y1 * scale)
+  const need = { left: Math.max(0, x), right: Math.max(0, W - x - w), top: Math.max(0, y), bottom: Math.max(0, H - y - h) }
+  const room = { left: f.x0 * scale, right: (f.w - f.x1) * scale, top: f.y0 * scale, bottom: (f.h - f.y1) * scale }
+  // No clear wall at all on a side that needs more of it: the photograph fills the post instead.
+  const sides = ['left', 'right', 'top', 'bottom'] as const
+  if (sides.some((side) => need[side] > 12 && (room[side] < 8 || need[side] > room[side] * 16))) return tile(sharp, bytes, W, H)
+  for (const side of sides) {
+    const more = need[side]
+    if (!more) continue
+    // A narrow strip at the very edge (a deeper one would bring a vignette's light back up and
+    // leave a dark band where the photograph ended), turned back on itself and drawn out to the length
+    // wanted, so the wall carries on from where it stopped and she is never in it.
+    const m = await sharp(img).metadata()
+    const iw = m.width!, ih = m.height!, across = side === 'left' || side === 'right'
+    const deep = Math.max(4, Math.min(more, 24, Math.floor(room[side] * 0.85)))
+    const from = { left: side === 'right' ? iw - deep : 0, top: side === 'bottom' ? ih - deep : 0, width: across ? deep : iw, height: across ? ih : deep }
+    const strip = await sharp(img).extract(from).png().toBuffer()
+    const long = more / deep
+    let made = (across ? sharp(strip).flop() : sharp(strip).flip()).resize(across ? more : iw, across ? ih : more, { fit: 'fill', kernel: 'cubic' })
+    if (long > 1.5) made = sharp(await made.png().toBuffer()).blur(Math.min(10, 1 + long))
+    const at = { left: side === 'right' ? iw : 0, top: side === 'bottom' ? ih : 0 }
+    img = await sharp(await sharp(img).extend({ top: 0, bottom: 0, left: 0, right: 0, [side]: more, extendWith: 'copy' }).png().toBuffer())
+      .composite([{ input: await made.png().toBuffer(), ...at }]).removeAlpha().png().toBuffer()
+  }
+  return graded(sharp(img).extract({ left: Math.max(0, -x), top: Math.max(0, -y), width: W, height: H })).png().toBuffer()
+}
+
+// ─── the layouts ─────────────────────────────────────────────────────────────
+
+interface Ctx { sharp: Sharp; l: PostLayout; photo: (i: number) => Promise<Buffer> }
+
+/** Tiles on the off-white ground, then grain over the lot (her grids are grained edge to edge). */
+async function onGround(c: Ctx, places: Rect[], from = 0): Promise<Buffer> {
+  const tiles = await Promise.all(places.map(async (r, i) => ({ input: await tile(c.sharp, await c.photo(from + i), r.w, r.h), left: r.x, top: r.y })))
+  return grained(c.sharp, await canvas(c.sharp, GROUND).composite(tiles).png().toBuffer(), 9)
+}
+
+const grid = (cols: number, rows: number, x: number, y: number, w: number, h: number, gx: number, gy: number): Rect[] =>
+  Array.from({ length: cols * rows }, (_, i) => ({ x: x + (i % cols) * (w + gx), y: y + Math.floor(i / cols) * (h + gy), w, h }))
+
+async function drawPhoto(c: Ctx): Promise<Buffer> {
+  const picture = await grained(c.sharp, await tile(c.sharp, await c.photo(0), W, H))
+  return jpeg(c.sharp, picture, await photoWords(c.sharp, picture, c.l.kicker, c.l.title, true))
+}
+
+async function drawHalves(c: Ctx): Promise<Buffer> {
+  const [a, b] = await Promise.all([tile(c.sharp, await c.photo(0), W / 2, H), tile(c.sharp, await c.photo(1), W / 2, H)])
+  const picture = await grained(c.sharp, await canvas(c.sharp, '#000000').composite([{ input: a, left: 0, top: 0 }, { input: b, left: W / 2, top: 0 }]).png().toBuffer())
+  return jpeg(c.sharp, picture, await photoWords(c.sharp, picture, c.l.kicker, c.l.title, true))
+}
+
+async function drawCard(c: Ctx): Promise<Buffer> {
+  const bytes = await c.photo(0)
+  const card: Rect = { x: 190, y: 210, w: 700, h: 930 }
+  // Behind the card: the same photograph, come right in on the cloth and thrown out of focus.
+  const [close, front] = await Promise.all([
+    tile(c.sharp, bytes, W, H, { zoom: { keep: 0.34, cx: 0.5, cy: 0.42 }, blur: 7 }),
+    tile(c.sharp, bytes, card.w, card.h),
+  ])
+  const picture = await grained(c.sharp, await sharp2(c.sharp, close).composite([{ input: front, left: card.x, top: card.y }]).png().toBuffer())
+  const set = await words(c.sharp, [
+    { text: c.l.kicker ?? '', weight: MEDIUM, track: 0.14, size: 29, x: card.x + 37, capTop: 1046, align: 'left', ink: WHITE, max: card.w - 74 },
+    { text: c.l.title, weight: BOLD, track: 0.1, size: 33, x: card.x + 37, capTop: 1085, align: 'left', ink: WHITE, max: card.w - 74 },
+  ])
+  const layers: Layer[] = []
+  if (set.boxes.length) {
+    const lum = await brightness(c.sharp, picture, set.boxes)
+    const shade = Math.max(0, Math.min(0.55, ((lum - 105) / 120) * 0.55))
+    if (shade > 0.03) layers.push({ input: svg(`<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${shade.toFixed(3)}"/></linearGradient></defs><rect width="${card.w}" height="300" fill="url(#g)"/>`, card.w, 300), left: card.x, top: card.y + card.h - 300 })
+  }
+  layers.push(await logoOn(c.sharp, picture, 130, card.x + 36, card.y + 40))
+  return jpeg(c.sharp, picture, [...layers, ...set.layers])
+}
+const sharp2 = (sharp: Sharp, png: Buffer) => sharp(png)
+
+async function drawFour(c: Ctx): Promise<Buffer> {
+  const picture = await onGround(c, grid(2, 2, 30, 30, 504, 560, 12, 12))
+  const set = await words(c.sharp, [
+    { text: c.l.kicker ?? '', weight: MEDIUM, track: 0.14, size: 34, x: 30, capTop: 1209, align: 'left', ink: INK, max: 820 },
+    { text: c.l.title, weight: BOLD, track: LABEL_TRACK, size: LABEL, x: 30, capTop: 1258, align: 'left', ink: INK, max: 820 },
+  ])
+  const mark = await logo(c.sharp, 'black', 150)
+  return jpeg(c.sharp, picture, [...set.layers, { input: mark.png, left: 1050 - mark.width, top: 1244 }])
+}
+
+async function drawFourCaptions(c: Ctx): Promise<Buffer> {
+  const captionOf = (i: number) => (c.l.captions[Math.floor(i / 2)] ?? '').split('/').map((s) => s.trim()).filter(Boolean).slice(0, 2)
+  // Her page: the caption in white on the photograph, low, over a dark floor.
+  const on = grid(2, 2, 18, 14, 514, 653, 16, 16)
+  let picture = await onGround(c, on)
+  const lums = await Promise.all(on.map((r) => brightness(c.sharp, picture, [{ left: r.x + 80, top: r.y + Math.round(r.h * 0.82), width: r.w - 160, height: 70 }])))
+  if (Math.max(...lums) <= 150) {
+    const list: Word[] = []
+    const shades: Layer[] = []
+    on.forEach((r, i) => {
+      const lines = captionOf(i)
+      lines.forEach((text, n) => list.push({ text, weight: MEDIUM, track: 0.1, size: 22, x: r.x + r.w / 2, capTop: r.y + Math.round(r.h * 0.868) + (n - (lines.length - 1)) * 32 + (lines.length - 1) * 16, align: 'centre', ink: WHITE, max: r.w - 60 }))
+      const shade = Math.max(0, Math.min(0.36, ((lums[i] - 95) / 120) * 0.36))
+      if (lines.length && shade > 0.03) shades.push({ input: svg(`<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="0.75" stop-color="#000" stop-opacity="${shade.toFixed(3)}"/><stop offset="1" stop-color="#000" stop-opacity="${shade.toFixed(3)}"/></linearGradient></defs><rect width="${r.w}" height="330" fill="url(#g)"/>`, r.w, 330), left: r.x, top: r.y + r.h - 330 })
+    })
+    if (shades.length) picture = await c.sharp(picture).composite(shades).png().toBuffer()
+    return jpeg(c.sharp, picture, (await words(c.sharp, list)).layers)
+  }
+  // On a white studio white words cannot be read, and black ones land on her shoes: there the
+  // photographs are a little shorter and each caption is set beneath its own, in black.
+  const under = grid(2, 2, 18, 14, 514, 578, 16, 84)
+  picture = await onGround(c, under)
+  const list: Word[] = []
+  under.forEach((r, i) => captionOf(i).forEach((text, n) => list.push({ text, weight: n === 0 ? BOLD : MEDIUM, track: 0.1, size: 21, x: r.x + r.w / 2, capTop: r.y + r.h + 20 + n * 29, align: 'centre', ink: INK, max: r.w - 40, keepFoot: false })))
+  return jpeg(c.sharp, picture, (await words(c.sharp, list)).layers)
+}
+
+async function drawSix(c: Ctx): Promise<Buffer> {
+  const picture = await onGround(c, grid(3, 2, 30, 230, 332, 440, 12, 12))
+  const set = await words(c.sharp, [
+    { text: c.l.title, weight: BOLD, track: 0.13, size: 34, x: W / 2, capTop: 127, align: 'centre', ink: INK, max: W - 120 },
+    { text: c.l.kicker ?? '', weight: MEDIUM, track: 0.14, size: 34, x: W / 2, capTop: 1192, align: 'centre', ink: INK, max: W - 120 },
+  ])
+  const mark = await logo(c.sharp, 'black', 150)
+  return jpeg(c.sharp, picture, [...set.layers, { input: mark.png, left: Math.round((W - mark.width) / 2), top: 1255 }])
+}
+
+async function drawEditFive(c: Ctx): Promise<Buffer> {
+  const picture = await onGround(c, [{ x: 0, y: 350, w: 520, h: 1000 }, ...grid(2, 2, 560, 350, 236, 470, 24, 30)])
+  const set = await words(c.sharp, [
+    { text: c.l.kicker ?? '', weight: MEDIUM, track: 0.14, size: 42, x: SIDE, capTop: 121, align: 'left', ink: INK, max: 640 },
+    { text: c.l.title, weight: BOLD, track: -0.02, size: 135, x: SIDE - 2, capTop: 197, align: 'left', ink: INK, max: W - SIDE * 2 },
+  ])
+  const mark = await logo(c.sharp, 'black', 150)
+  return jpeg(c.sharp, picture, [...set.layers, { input: mark.png, left: 990 - mark.width, top: 112 }])
+}
+
+async function drawHeroFour(c: Ctx): Promise<Buffer> {
+  const picture = await onGround(c, [{ x: 280, y: 250, w: 520, h: 650 }, ...grid(4, 1, 90, 930, 216, 330, 12, 0)])
+  const set = await words(c.sharp, [
+    { text: c.l.kicker ?? '', weight: MEDIUM, track: 0.14, size: 33, x: W / 2, capTop: 97, align: 'centre', ink: INK, max: W - SIDE * 2 },
+    { text: c.l.title, weight: BOLD, track: LABEL_TRACK, size: LABEL, x: W / 2, capTop: 158, align: 'centre', ink: INK, max: W - SIDE * 2 },
+  ])
+  const mark = await logo(c.sharp, 'black', 130)
+  return jpeg(c.sharp, picture, [...set.layers, { input: mark.png, left: Math.round((W - mark.width) / 2), top: 1288 }])
+}
+
+async function drawFoldOut(c: Ctx): Promise<Buffer> {
+  const items = await Promise.all(FOLD_OUT.map(async (quad, i) => { const s = sizeOf(quad); return { png: await tile(c.sharp, await c.photo(i), s.w, s.h), quad } }))
+  const picture = await onBackdrop(c.sharp, 'fold-out', items)
+  const set = await words(c.sharp, [
+    { text: c.l.kicker ?? '', weight: MEDIUM, track: 0.14, size: 29, x: SIDE, capTop: 1226, align: 'left', ink: INK, max: 660 },
+    { text: c.l.title, weight: BOLD, track: 0.1, size: 33, x: SIDE, capTop: 1267, align: 'left', ink: INK, max: 660 },
+  ])
+  const mark = await logo(c.sharp, 'black', 170)
+  return jpeg(c.sharp, picture, [...set.layers, { input: mark.png, left: 990 - mark.width, top: 1232 }])
+}
+
+async function drawPolaroid(c: Ctx): Promise<Buffer> {
+  const items = await Promise.all(POLAROID.map(async (quad, i) => { const s = sizeOf(quad); return { png: await tile(c.sharp, await c.photo(i), s.w, s.h), quad } }))
+  const picture = await onBackdrop(c.sharp, 'polaroid', items)
+  const set = await words(c.sharp, [
+    { text: c.l.kicker ?? '', weight: MEDIUM, track: 0.16, size: 26, x: 541, capTop: 858, align: 'centre', ink: ROSE, max: 560 },
+    { text: c.l.title, weight: BOLD, track: LABEL_TRACK, size: LABEL, x: 541, capTop: 903, align: 'centre', ink: ROSE, max: 600 },
+  ])
+  const mark = await logo(c.sharp, 'black', 190)
+  return jpeg(c.sharp, picture, [...set.layers, { input: mark.png, left: Math.round(540 - mark.width / 2), top: 978 }])
+}
+
+/** What the phone shows, upright, a little larger than it will be once it is in the hand. */
+async function phoneScreen(c: Ctx): Promise<Buffer> {
+  const s = sizeOf(PHONE), w = Math.round(s.w * 1.3), h = Math.round(s.h * 1.3)
+  if (c.l.screen === 'photo') return tile(c.sharp, await c.photo(0), w, h)
+  if (c.l.screen === 'logo') {
+    const mark = await logo(c.sharp, 'black', Math.round(w * 0.6))
+    return c.sharp({ create: { width: w, height: h, channels: 3, background: '#EFEFED' } }).composite([{ input: mark.png, left: Math.round((w - mark.width) / 2), top: Math.round(h * 0.4 - mark.height / 2) }]).png().toBuffer()
+  }
+  return c.sharp(await own(`instagram/layouts/screens/${c.l.screen}.webp`, 'That screen of the app')).resize(w, h, { fit: 'cover', position: 'top' }).removeAlpha().png().toBuffer()
+}
+
+async function drawPhone(c: Ctx): Promise<Buffer> {
+  const picture = await onBackdrop(c.sharp, 'phone', [{ png: await phoneScreen(c), quad: PHONE }])
+  return jpeg(c.sharp, picture, await photoWords(c.sharp, picture, c.l.kicker, c.l.title, false))
+}
+
+async function drawGlass(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const base = await tile(sharp, await c.photo(0), W, H)
+  const panels: (Rect & { r: number })[] = [{ x: 60, y: 643, w: 340, h: 369, r: 30 }, { x: 562, y: 520, w: 458, h: 590, r: 32 }]
+  const layers: Layer[] = []
+  for (const p of panels) {
+    // Frosted glass: what is behind it, out of focus and lifted towards white.
+    const frost = await sharp(base).extract({ left: p.x, top: p.y, width: p.w, height: p.h }).blur(24).linear(0.78, 52).png().toBuffer()
+    layers.push({ input: await rounded(sharp, frost, p.w, p.h, p.r), left: p.x, top: p.y })
+    layers.push({ input: svg(`<rect x="1" y="1" width="${p.w - 2}" height="${p.h - 2}" rx="${p.r}" ry="${p.r}" fill="none" stroke="#fff" stroke-opacity="0.9" stroke-width="2"/>`, p.w, p.h), left: p.x, top: p.y })
+  }
+  // The looks in the panels: the other photographs, going round again if there are few.
+  const others = Math.max(1, c.l.photos.length - 1)
+  const look = (i: number) => c.photo(c.l.photos.length > 1 ? 1 + (i % others) : 0)
+  const saved = grid(2, 2, 84, 690, 140, 140, 16, 16), styled = grid(3, 2, 584, 640, 128, 170, 12, 16)
+  const thumbs = await Promise.all([...saved.map((r) => ({ r, round: 16 })), ...styled.map((r) => ({ r, round: 14 }))].map(async ({ r, round }, i) =>
+    ({ input: await rounded(sharp, await tile(sharp, await look(i), r.w, r.h), r.w, r.h, round), left: r.x, top: r.y })))
+  const mark = await logo(sharp, 'black', 130)
+  const labels = await words(sharp, [
+    { text: 'SAVED', weight: BOLD, track: 0.2, size: 22, x: 84, capTop: 662, align: 'left', ink: INK },
+    { text: 'STYLED FOR YOU', weight: BOLD, track: 0.2, size: 22, x: 584, capTop: 1053, align: 'left', ink: INK },
+  ])
+  const picture = await grained(sharp, await sharp(base).composite([...layers, ...thumbs, { input: mark.png, left: 584, top: 562 }, ...labels.layers]).png().toBuffer())
+  return jpeg(sharp, picture, await photoWords(sharp, picture, c.l.kicker, c.l.title, true))
+}
+
+async function drawShopLook(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const TOP = 105, EDGE = 560, RULE = 772
+  const layers: Layer[] = [
+    { input: await tile(sharp, await c.photo(0), EDGE, H - TOP), left: 0, top: TOP },
+    { input: svg(`<rect y="${TOP - 3}" width="${W}" height="2" fill="${INK}"/>`), left: 0, top: 0 },
+  ]
+  const mark = await logo(sharp, 'black', 130)
+  layers.push({ input: mark.png, left: W - 47 - mark.width, top: Math.round((TOP - 3 - mark.height) / 2) })
+
+  const pieces = c.l.pieces.slice(0, 4)
+  const rowH = (H - TOP - 30) / Math.max(pieces.length, 3)
+  const list: Word[] = []
+  for (let i = 0; i < pieces.length; i++) {
+    const p = pieces[i]
+    const cy = TOP + 20 + rowH * (i + 0.5)
+    // Odd and even rows mirror each other, as on her page: picture then words, words then picture.
+    const pictureLeft = i % 2 === 0
+    const cut = await pieceIn(sharp, p, pictureLeft ? 250 : 236, Math.min(250, rowH - 40))
+    const cx = pictureLeft ? (cut.lifted ? 610 : 650) : 926
+    const input = cut.lifted ? cut.png : await sharp(cut.png).extend({ top: 4, bottom: 4, left: 4, right: 4, background: '#ffffff' }).png().toBuffer()
+    layers.push({ input, left: Math.round(cx - cut.width / 2) - (cut.lifted ? 0 : 4), top: Math.round(cy - cut.height / 2) - (cut.lifted ? 0 : 4) })
+
+    const measure = pictureLeft ? W - 30 - (RULE + 22) : 176
+    const x = pictureLeft ? RULE + 22 : RULE - 22, align = pictureLeft ? 'left' as const : 'right' as const
+    const name = await wrapped(sharp, shortName(p.name, p.brand), MEDIUM, 0.06, 19, measure, 3)
+    const price = printPrice(p.price)
+    // brand, the name's lines, the price: one block, centred on the row
+    const heights = [p.brand ? 30 : 0, name.length * 26, price ? 30 : 0]
+    const block = heights[0] + heights[1] + heights[2]
+    let y = Math.round(cy - block / 2)
+    layers.push({ input: svg(`<rect width="2" height="${Math.max(120, block + 16)}" fill="${INK}"/>`, 2, Math.max(120, block + 16)), left: RULE, top: Math.round(cy - Math.max(120, block + 16) / 2) })
+    if (p.brand) { list.push({ text: p.brand, weight: BOLD, track: 0.04, size: 26, x, capTop: y, align, ink: INK, max: measure }); y += 30 }
+    for (const text of name) { list.push({ text, weight: MEDIUM, track: 0.06, size: 19, x, capTop: y + 5, align, ink: INK, max: measure }); y += 26 }
+    if (price) list.push({ text: price, weight: BOLD, track: 0.02, size: 22, x, capTop: y + 9, align, ink: INK, max: measure })
+  }
+  const picture = await canvas(sharp, '#FFFFFF').composite(layers).png().toBuffer()
+  return jpeg(sharp, picture, (await words(sharp, list)).layers)
+}
+
+async function drawBinder(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const page = await sharp(await own('instagram/layouts/binder.webp', 'The binder page')).resize(W, H, { fit: 'cover' }).removeAlpha().png().toBuffer()
+  const piece = c.l.pieces[0]
+  const layers: Layer[] = []
+  if (piece) {
+    const cut = await pieceIn(sharp, piece, 640, 720)
+    const left = Math.round(640 - cut.width / 2), top = Math.round(620 - cut.height / 2)
+    if (cut.lifted) {
+      // The flash's shadow: the piece's own shape, thrown down and to the right, barely soft.
+      const dark = Buffer.alloc(cut.width * cut.height * 3)
+      for (let i = 0; i < dark.length; i += 3) { dark[i] = 0x2a; dark[i + 1] = 0x26; dark[i + 2] = 0x20 }
+      const shadow = await withShape(sharp, dark, await shapeOf(sharp, cut.png, 5, 0.22), cut.width, cut.height)
+      layers.push({ input: shadow, left: left + 9, top: top + 11 }, { input: cut.png, left, top })
+    } else {
+      // Not a plain ground (a model, a grey studio): shown as a white-edged print laid on the page.
+      const small = await sharp(cut.png).resize({ width: Math.round(cut.width * 0.8) }).extend({ top: 14, bottom: 14, left: 14, right: 14, background: '#FDFDFB' }).png().toBuffer({ resolveWithObject: true })
+      const pw = small.info.width, ph = small.info.height
+      const under = svg(`<defs><filter id="b" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="7"/></filter></defs><rect x="16" y="18" width="${pw}" height="${ph}" fill="#2A2620" fill-opacity="0.3" filter="url(#b)"/>`, pw + 40, ph + 40)
+      layers.push({ input: under, left: Math.round(640 - pw / 2) - 8, top: Math.round(620 - ph / 2) - 6 }, { input: small.data, left: Math.round(640 - pw / 2), top: Math.round(620 - ph / 2) })
+    }
+  }
+  const FOOT = 1268, PITCH = 27, SIZE = 21
+  const lines = await wrapped(sharp, c.l.title, BOLD, 0.02, SIZE, 330, 3)
+  const list: Word[] = lines.map((text, i) => ({ text, weight: BOLD, track: 0.02, size: SIZE, x: 590, capTop: FOOT - (lines.length - 1 - i) * PITCH, align: 'right' as const, ink: INK }))
+  if (piece?.brand) list.push({ text: piece.brand, weight: BOLD, track: 0.02, size: SIZE, x: 650, capTop: FOOT, align: 'left', ink: INK, max: 250 })
+  const last = c.l.kicker || (piece ? printPrice(piece.price) : '')
+  if (last) list.push({ text: last, weight: BOLD, track: 0.02, size: SIZE, x: 1020, capTop: FOOT, align: 'right', ink: INK, max: 110 })
+  const picture = await grained(sharp, await sharp(page).composite(layers).png().toBuffer(), 8)
+  return jpeg(sharp, picture, (await words(sharp, list)).layers)
+}
+
+/** The logo and her line set across the figure, the season and the piece named at the foot. */
+async function drawAcross(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const picture = await grained(sharp, await standing(sharp, await c.photo(0), 120, 1142))
+  const LOGO_CAP = 0.785, LOGO_CAP_TOP = 0.145, CAP = 72, TOP = 640, FOOT = 1195, PITCH = 37, SMALL = 30, COL = 560
+  // The logo is the real file. Its mirror stands taller than its letters, so it is sized and
+  // set by the letters: their capitals match the line beside them.
+  const mark = await sharp(await own('myra-logo-white.png', 'The logo')).trim().resize({ height: Math.round(CAP / LOGO_CAP) }).png().toBuffer({ resolveWithObject: true })
+  const probe = await letterLine(sharp, 'H', BOLD, 0, 100)
+  const big = CAP / probe.cap.height
+  const across = await words(sharp, [{ text: c.l.title, weight: BOLD, track: 0, size: big, x: W - SIDE, capTop: TOP, align: 'right', ink: WHITE, max: W - SIDE * 2 - mark.info.width - 60 }])
+  const [brand = '', piece = ''] = (c.l.captions[0] ?? '').split('/').map((s) => s.trim())
+  const name = piece ? await wrapped(sharp, piece, MEDIUM, 0.05, SMALL, W - SIDE - COL, 2) : []
+  if (name.length) name[name.length - 1] = name[name.length - 1].replace(/\s+(IN|WITH|AND|OF|FOR|THE|A|&)$/, '')
+  const foot = await words(sharp, [
+    { text: c.l.kicker ?? '', weight: MEDIUM, track: 0.05, size: SMALL, x: SIDE, capTop: FOOT, align: 'left', ink: WHITE, max: COL - SIDE - 40 },
+    { text: brand, weight: BOLD, track: 0.05, size: SMALL, x: COL, capTop: FOOT, align: 'left', ink: WHITE, max: W - SIDE - COL },
+    ...name.map((text, i) => ({ text, weight: MEDIUM, track: 0.05, size: SMALL, x: COL, capTop: FOOT + PITCH * (i + (brand ? 1 : 0)), align: 'left' as const, ink: WHITE, max: W - SIDE - COL })),
+  ])
+  const layers: Layer[] = [{ input: mark.data, left: SIDE, top: TOP - Math.round(LOGO_CAP_TOP * mark.info.height) }, ...across.layers, ...foot.layers]
+  const sheet = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer()
+  return jpeg(sharp, picture, [{ input: await twoInks(sharp, picture, sheet), left: 0, top: 0 }])
+}
+
+/**
+ * Lettering that crosses from a pale wall on to dark cloth: black on the pale, white on the
+ * dark, changing at the garment's edge, so every letter can be read whatever she wears. On a
+ * coloured wall (the slate, the rose) it is white throughout, and black only over pale cloth.
+ */
+async function twoInks(sharp: Sharp, picture: Buffer, sheet: Buffer): Promise<Buffer> {
+  const under = await sharp(picture).greyscale().blur(5).raw().toBuffer({ resolveWithObject: true })
+  const ink = await sharp(sheet).ensureAlpha().raw().toBuffer()
+  const step = under.info.channels
+  // The wall, read beside her at the height of the line: the edges of the post.
+  const edge = [20, 50, W - 50, W - 20].flatMap((x) => [600, 680, 760].map((y) => under.data[(y * W + x) * step])).sort((a, b) => a - b)
+  const turn = edge[edge.length >> 1] < 182 ? 196 : 112
+  // The small lines at the foot are one colour throughout: they lie on the floor, not on her.
+  const FOOT_FROM = 1180
+  let sum = 0, n = 0
+  for (let p = FOOT_FROM * W; p < W * H; p++) if (ink[p * 4 + 3]) { sum += under.data[p * step]; n++ }
+  const footInk = n && sum / n < 135 ? 255 : turn > 150 ? 255 : 17
+  for (let p = 0; p < W * H; p++) {
+    if (!ink[p * 4 + 3]) continue
+    const v = p >= FOOT_FROM * W ? footInk : Math.round(255 - Math.max(0, Math.min(1, (under.data[p * step] - turn) / 10)) * 238)
+    ink[p * 4] = ink[p * 4 + 1] = ink[p * 4 + 2] = v
+  }
+  return sharp(ink, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer()
+}
+
+// The four prints, read off her photograph of them: each sheet of paper, the picture on it,
+// and the part of her it shows (0 head, 1 feet).
+const PRINTS: { paper: Pt[]; picture: Pt[]; from: number; to: number; whole?: boolean }[] = [
+  { paper: [[14, 28], [531, 28], [537, 616], [12, 622]], picture: [[25, 37], [525, 34], [527, 611], [20, 615]], from: 0.26, to: 0.6 },
+  { paper: [[528, 25], [1048, 18], [1066, 615], [540, 622]], picture: [[549, 53], [1030, 48], [1043, 582], [554, 591]], from: 0.46, to: 1.04 },
+  { paper: [[7, 632], [537, 622], [546, 1219], [23, 1228]], picture: [[26, 663], [514, 654], [524, 1190], [39, 1196]], from: 0, to: 1, whole: true },
+  { paper: [[540, 625], [1063, 616], [1071, 1207], [549, 1222]], picture: [[557, 650], [1044, 644], [1050, 1177], [563, 1186]], from: -0.05, to: 0.5 },
+]
+
+async function drawPrints(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const items = await Promise.all(PRINTS.map(async (p, i) => { const s = sizeOf(p.picture), bytes = await c.photo(i); return { png: p.whole ? await standing(sharp, bytes, Math.round(s.h * 0.07), Math.round(s.h * 0.93), s.w, s.h) : await partOf(sharp, bytes, s.w, s.h, p.from, p.to), quad: p.picture } }))
+  const poly = (q: Pt[]) => q.map((p) => p.join(',')).join(' ')
+  const board = svg(`<defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E4E5DF"/><stop offset="1" stop-color="#EDEDE8"/></linearGradient><linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F7F8F8"/><stop offset="1" stop-color="#FDFDFC"/></linearGradient><filter id="s" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="6"/></filter></defs><rect width="100%" height="100%" fill="url(#b)"/>${PRINTS.map((p) => `<polygon points="${poly(p.paper.map(([x, y]) => [x + 3, y + 6] as Pt))}" fill="#3A3A36" fill-opacity="0.34" filter="url(#s)"/><polygon points="${poly(p.paper)}" fill="url(#p)" stroke="#CFCFCA" stroke-width="0.8"/>`).join('')}`)
+  // Each picture trimmed to its own edge, so a print's slight turn stays a clean line.
+  const sheet = await sharp(await bent(sharp, items)).composite([{ input: svg(PRINTS.map((p) => `<polygon points="${poly(p.picture)}" fill="#fff"/>`).join('')), blend: 'dest-in' }]).png().toBuffer()
+  // Daylight from the right across the lot, as on her board.
+  const light = svg('<defs><linearGradient id="l" x1="0" y1="0.2" x2="1" y2="0.6"><stop offset="0" stop-color="#2A2C30" stop-opacity="0.1"/><stop offset="0.6" stop-color="#2A2C30" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0.08"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#l)"/>')
+  const picture = await grained(sharp, await sharp(board).composite([{ input: sheet, left: 0, top: 0 }, { input: light, left: 0, top: 0 }]).png().toBuffer(), 10)
+  const mark = await logo(sharp, 'black', 120)
+  const kick = await words(sharp, [{ text: c.l.kicker ?? '', weight: MEDIUM, track: LABEL_TRACK, size: 32, x: 40, capTop: 1267, align: 'left', ink: INK, max: 380 }])
+  const at = kick.boxes[0] ? kick.boxes[0].left + kick.boxes[0].width + 28 : 40
+  const title = await words(sharp, [{ text: c.l.title, weight: BOLD, track: LABEL_TRACK, size: 32, x: at, capTop: 1267, align: 'left', ink: INK, max: 1040 - mark.width - 40 - at }])
+  return jpeg(sharp, picture, [...kick.layers, ...title.layers, { input: mark.png, left: 1040 - mark.width, top: 1278 - Math.round(mark.height / 2) }])
+}
+
+/** The template as a JPEG Instagram takes. Throws with a message she can read. */
+export async function composeLayout(l: PostLayout): Promise<Buffer> {
+  const def = layoutDef(l.layout)
+  if (!def) throw new Error('That template is no longer there')
+  const sharp = await loadSharp()
+  const needsPhoto = def.photos > 0 && !(def.id === 'phone' && l.screen !== 'photo')
+  if (needsPhoto && !l.photos.length) throw new Error(def.photos === 1 ? 'Choose a photograph for it first' : 'Choose its photographs first')
+  if (def.pieces && !l.pieces.length) throw new Error('Choose the piece it shows first')
+  // A layout with more places than photographs goes round them again, so it always draws.
+  const photo = (i: number) => fetchPicture(sized(l.photos[i % l.photos.length]))
+  const c: Ctx = { sharp, l, photo }
+  switch (def.id) {
+    case 'photo': return drawPhoto(c)
+    case 'halves': return drawHalves(c)
+    case 'card': return drawCard(c)
+    case 'four': return drawFour(c)
+    case 'four-captions': return drawFourCaptions(c)
+    case 'six': return drawSix(c)
+    case 'edit-five': return drawEditFive(c)
+    case 'hero-four': return drawHeroFour(c)
+    case 'fold-out': return drawFoldOut(c)
+    case 'polaroid': return drawPolaroid(c)
+    case 'phone': return drawPhone(c)
+    case 'glass': return drawGlass(c)
+    case 'shop-look': return drawShopLook(c)
+    case 'binder': return drawBinder(c)
+    case 'across': return drawAcross(c)
+    case 'prints': return drawPrints(c)
+  }
+}

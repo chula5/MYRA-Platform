@@ -18,8 +18,11 @@ import VideosTab from './reels/VideosTab'
 import ThemesTab from './ThemesTab'
 import CoverPicker from './CoverPicker'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
+import { LIVE_LAYOUTS, PHONE_SCREENS, cleanLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type PostLayout } from '@/lib/instagram-studio/layouts'
 
 const API = '/api/admin/instagram'
+/** A ready template is chosen by "layout:<id>"; one of her own by its template_id. */
+const layoutOf = (id: string | null): LayoutDef | null => (id?.startsWith('layout:') ? layoutDef(id.slice(7)) : null)
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
 const BTN_DARK = `${BTN} border-[#0A0A0A] bg-[#0A0A0A] text-white hover:opacity-85`
 const BTN_LINE = `${BTN} border-[#0A0A0A] text-[#4A4E57] hover:bg-[#0A0A0A] hover:text-white disabled:hover:bg-transparent disabled:hover:text-[#4A4E57]`
@@ -140,8 +143,22 @@ function Templates({ templates, chosen, choose, act, upload, uploading }: {
   return (
     <section>
       <h2 className="text-[14px] tracking-[0.1em] text-[#4A4E57]">1 · TEMPLATE</h2>
-      <p className="mt-1 text-[12px] text-[#6B6B6B]">A picture of a post you like. Add as many as you want; each one is remade with the outfit you choose.</p>
+      <p className="mt-1 text-[12px] text-[#6B6B6B]">A picture of a post you like. Add as many as you want; each one is remade with the outfit you choose. The first {LIVE_LAYOUTS.length} are laid out by MYRA: your photo stays exactly as it is, and they take a few seconds.</p>
       <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
+        {LIVE_LAYOUTS.map((l) => {
+          const id = `layout:${l.id}`
+          return (
+            <div key={id} className="min-w-0">
+              <button type="button" onClick={() => choose(id)} aria-pressed={chosen === id} title={l.about}
+                className={`block w-full aspect-[4/5] overflow-hidden rounded-[10px] bg-[#F2F2F0] ring-offset-2 transition-shadow ${chosen === id ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={layoutExample(l.id)} alt={l.label} loading="lazy" className="h-full w-full object-cover" />
+              </button>
+              <p className="mt-2 truncate text-[12px] tracking-[0.06em] text-[#4A4E57]">{l.label.toUpperCase()}</p>
+              <p className="text-[10px] tracking-[0.1em] text-[#A8A8A4]">{layoutNeeds(l)}</p>
+            </div>
+          )
+        })}
         {templates.map((t) => (
           <div key={t.template_id} className="min-w-0">
             <button type="button" onClick={() => choose(t.template_id)} aria-pressed={chosen === t.template_id}
@@ -170,7 +187,7 @@ function Templates({ templates, chosen, choose, act, upload, uploading }: {
 
 // ─── outfit photos ───────────────────────────────────────────────────────────
 
-function Photos({ groups, chosen, choose, error }: { groups: ProjectPhotoGroup[]; chosen: Chosen | null; choose: (c: Chosen) => void; error: string | null }) {
+function Photos({ groups, chosen, choose, error, most }: { groups: ProjectPhotoGroup[]; chosen: Chosen[]; choose: (c: Chosen) => void; error: string | null; most: number }) {
   const [filter, setFilter] = useState('')
   const shown = useMemo(() => {
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
@@ -185,7 +202,7 @@ function Photos({ groups, chosen, choose, error }: { groups: ProjectPhotoGroup[]
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-[14px] tracking-[0.1em] text-[#4A4E57]">2 · OUTFIT PHOTO</h2>
-          <p className="mt-1 text-[12px] text-[#6B6B6B]">Every photo from your Outfit Review projects. Its pieces come with it.</p>
+          <p className="mt-1 text-[12px] text-[#6B6B6B]">Every photo from your Outfit Review projects. Its pieces come with it.{most > 1 ? ` Choose up to ${most}, in the order you want them.` : ''}</p>
         </div>
         <input className={`${INPUT} max-w-[320px]`} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by project, brand or piece" aria-label="Filter the photos" />
       </div>
@@ -198,7 +215,8 @@ function Photos({ groups, chosen, choose, error }: { groups: ProjectPhotoGroup[]
             <h3 className="mb-3 text-[12px] tracking-[0.12em] text-[#6B6B6B]">{g.title.toUpperCase()} <span className="text-[#A8A8A4]">{g.photos.length}</span></h3>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
               {g.photos.map((p) => {
-                const on = chosen?.photo.key === p.key
+                const at = chosen.findIndex((c) => c.photo.key === p.key)
+                const on = at >= 0
                 return (
                   <div key={p.key} className="min-w-0">
                     <button type="button" aria-pressed={on} onClick={() => choose({ photo: p, projectId: g.projectId, title: g.title })}
@@ -206,6 +224,7 @@ function Photos({ groups, chosen, choose, error }: { groups: ProjectPhotoGroup[]
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={thumbUrl(p.url, 500)} alt="" loading="lazy" className="h-full w-full object-cover" />
                       {p.refused && <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[9px] tracking-[0.1em] text-[#B83A3A]">CHECK REFUSED</span>}
+                      {on && most > 1 && <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#0A0A0A] text-[11px] text-white">{at + 1}</span>}
                     </button>
                     <div className="mt-2"><PieceRow pieces={p.pieces} /></div>
                   </div>
@@ -304,6 +323,58 @@ function AppSlideEditor({ initial, saveLabel, onSave, close }: { initial: AppSli
   )
 }
 
+// ─── a ready template's words ────────────────────────────────────────────────
+
+/** What the phone in the picture shows. */
+function ScreenPicker({ value, onPick, photo }: { value: PhoneScreen; onPick: (s: PhoneScreen) => void; photo: boolean }) {
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      {PHONE_SCREENS.filter((s) => s.id !== 'photo' || photo).map((s) => (
+        <button key={s.id} type="button" aria-pressed={value === s.id} onClick={() => onPick(s.id)} className="w-14 text-center">
+          <span className={`flex aspect-[1/2] w-full items-center justify-center overflow-hidden rounded-[8px] border border-[#E2E0DB] bg-white text-[9px] tracking-[0.1em] text-[#6B6B6B] ring-offset-2 ${value === s.id ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`}>
+            {s.id === 'logo' ? 'MYRA' : s.id === 'photo' ? 'PHOTO' : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={phoneScreenUrl(s.id)} alt="" loading="lazy" className="h-full w-full object-cover object-top" />
+            )}
+          </span>
+          <span className="mt-1 block text-[10px] leading-tight text-[#6B6B6B]">{s.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The words on one drawn slide. The preview is the slide itself. */
+function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave: (l: PostLayout) => void; close: () => void }) {
+  const [l, setL] = useState<PostLayout>(initial)
+  const def = layoutDef(l.layout)!
+  const shown = useSettled(l, 600)
+  const [brand = '', piece = ''] = (l.captions[0] ?? '').split('/').map((s) => s.replace(/^ | $/g, ''))
+  const name = (b: string, p: string) => setL((x) => ({ ...x, captions: [`${b.replace(/\//g, ' ')} / ${p.replace(/\//g, ' ')}`] }))
+  return (
+    <div className="mt-4 grid gap-5 rounded-[12px] border border-[#E2E0DB] bg-[#FAFAF9] p-4 md:grid-cols-[260px_minmax(0,1fr)]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`${API}/layout?${layoutQuery(shown)}`} alt="The slide as it will post" className="aspect-[4/5] w-full rounded-[8px] bg-[#F2F2F0] object-contain" />
+      <div className="min-w-0 space-y-3">
+        {def.screen && <div><span className={LABEL}>ON THE PHONE</span><div className="mt-2"><ScreenPicker value={l.screen} photo={!!l.photos.length} onPick={(screen) => setL((x) => ({ ...x, screen }))} /></div></div>}
+        {def.captions && [0, 1].map((i) => (
+          <label key={i} className="block"><span className={LABEL}>{i ? 'CAPTION, LOWER ROW' : 'CAPTION, UPPER ROW'}</span><input className={`${INPUT} mt-1`} value={l.captions[i] ?? ''} maxLength={80} onChange={(e) => setL((x) => ({ ...x, captions: [0, 1].map((n) => (n === i ? e.target.value : x.captions[n] ?? '')) }))} placeholder="First line / second line" /></label>
+        ))}
+        {layoutHasWords(def) && <><label className="block"><span className={LABEL}>{def.titleLabel}</span><input className={`${INPUT} mt-1`} value={l.title} maxLength={44} onChange={(e) => setL((x) => ({ ...x, title: e.target.value }))} /></label>
+        <label className="block"><span className={LABEL}>{def.kickerLabel}</span><input className={`${INPUT} mt-1`} value={l.kicker ?? ''} maxLength={40} onChange={(e) => setL((x) => ({ ...x, kicker: e.target.value }))} placeholder="None" /></label></>}
+        {def.names && <>
+          <label className="block"><span className={LABEL}>BRAND, BOTTOM RIGHT</span><input className={`${INPUT} mt-1`} value={brand} maxLength={36} onChange={(e) => name(e.target.value, piece)} /></label>
+          <label className="block"><span className={LABEL}>PIECE</span><input className={`${INPUT} mt-1`} value={piece} maxLength={40} onChange={(e) => name(brand, e.target.value)} /></label>
+        </>}
+        <div className="flex gap-2 pt-1">
+          <button type="button" className={BTN_DARK} onClick={() => onSave(l)}>SAVE THE SLIDE</button>
+          <button type="button" className={BTN_SOFT} onClick={close}>CANCEL</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── a post ──────────────────────────────────────────────────────────────────
 
 function PostCard({ post, templates, connection, act, projectPhotos }: { post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[] }) {
@@ -328,6 +399,7 @@ function PostCard({ post, templates, connection, act, projectPhotos }: { post: S
   const [addText, setAddText] = useState('')
   // The app slide being added ('new') or changed (its place in the carousel); null when closed.
   const [appEditor, setAppEditor] = useState<number | 'new' | null>(null)
+  const [layoutAt, setLayoutAt] = useState<number | null>(null)
   const endsOnApp = !!post.images[post.images.length - 1]?.app?.button
   const [coverOpen, setCoverOpen] = useState(false)
   const hasCover = !!post.images[0]?.cover
@@ -373,8 +445,9 @@ function PostCard({ post, templates, connection, act, projectPhotos }: { post: S
                 <p className="mt-2 truncate text-[11px] tracking-[0.08em] text-[#6B6B6B]">{i + 1} · {(s.template_name ?? 'TEMPLATE').toUpperCase()}{s.text ? ` · “${s.text}”` : ''}</p>
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                   {!locked && s.app && <button type="button" className={LINK} onClick={() => setAppEditor(appEditor === i ? null : i)}>CHANGE</button>}
+                  {!locked && s.layout && s.layout.layout !== 'shop-look' && <button type="button" className={LINK} onClick={() => setLayoutAt(layoutAt === i ? null : i)}>{s.layout.layout === 'phone' ? 'CHANGE' : 'CHANGE THE WORDS'}</button>}
                   {!locked && s.cover && <button type="button" className={LINK} onClick={() => setCoverOpen(!coverOpen)}>CHANGE</button>}
-                  {!locked && !s.video_url && (s.template_id || ((s.app || s.cover) && !s.url)) && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
+                  {!locked && !s.video_url && (s.template_id || ((s.app || s.cover || s.layout) && !s.url)) && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
                   {s.video_url ? <a className={LINK} href={downloadUrl(s.video_url)}>DOWNLOAD VIDEO</a> : s.url && <a className={LINK} href={downloadUrl(s.url)}>DOWNLOAD</a>}
                   {!locked && post.images.length > 1 && i > 0 && <button type="button" className={LINK} aria-label="Move earlier" onClick={() => void act({ action: 'moveSlide', postId: post.post_id, index: i, by: -1 })}>←</button>}
                   {!locked && post.images.length > 1 && i < post.images.length - 1 && <button type="button" className={LINK} aria-label="Move later" onClick={() => void act({ action: 'moveSlide', postId: post.post_id, index: i, by: 1 })}>→</button>}
@@ -399,6 +472,10 @@ function PostCard({ post, templates, connection, act, projectPhotos }: { post: S
             <div className="mt-3"><button type="button" className={hasCover ? BTN_LINE : BTN_DARK} onClick={() => setCoverOpen(true)}>{hasCover ? 'CHANGE THE COVER' : 'ADD A COVER · 5 OPTIONS'}</button></div>
           )}
           {!locked && coverOpen && <CoverPicker post={post} projectPhotos={projectPhotos} act={act} close={() => setCoverOpen(false)} />}
+          {!locked && layoutAt !== null && post.images[layoutAt]?.layout && (
+            <LayoutEditor key={layoutAt} initial={cleanLayout(post.images[layoutAt].layout)} close={() => setLayoutAt(null)}
+              onSave={(layout) => { void act({ action: 'setLayout', postId: post.post_id, index: layoutAt, layout }, { slow: true }); setLayoutAt(null) }} />
+          )}
           {!locked && appEditor === 'new' && (
             <AppSlideEditor initial={{ ...DEFAULT_APP_SLIDE, button: !endsOnApp }} saveLabel={endsOnApp ? 'ADD THE SLIDE' : 'ADD AS THE LAST SLIDE'} close={() => setAppEditor(null)}
               onSave={(app) => { void act({ action: 'addApp', postId: post.post_id, app }, { slow: true }); setAppEditor(null) }} />
@@ -463,7 +540,11 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   const [state, setState] = useState(initial)
   const [tab, setTab] = useState<'themes' | 'make' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
-  const [photo, setPhoto] = useState<Chosen | null>(null)
+  const [picked, setPicked] = useState<Chosen[]>([])
+  const photo = picked[0] ?? null
+  const [words, setWords] = useState<{ title: string; kicker: string; captions: string[]; screen: PhoneScreen }>({ title: '', kicker: '', captions: [], screen: 'logo' })
+  // Which of the look's pieces a template of pieces shows, in her order; none picked = the look's first few.
+  const [pieceIds, setPieceIds] = useState<string[]>([])
   const [text, setText] = useState('')
   const [endWithApp, setEndWithApp] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -527,14 +608,42 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   }, [take])
 
   const template = state.templates.find((t) => t.template_id === templateId) ?? null
+  const ready = layoutOf(templateId)
+  const mostPhotos = ready ? layoutTakes(ready, CAROUSEL_LIMIT - (endWithApp ? 1 : 0)) : 1
+  const chooseTemplate = (id: string) => {
+    setTemplateId(id)
+    const def = layoutOf(id)
+    if (def) { const s = startLayout(def.id); setWords({ title: s.title, kicker: s.kicker ?? '', captions: s.captions, screen: s.screen }) }
+    setPieceIds([])
+    setPicked((p) => p.slice(0, def ? layoutTakes(def, CAROUSEL_LIMIT - (endWithApp ? 1 : 0)) : 1))
+  }
+  const choosePhoto = (c: Chosen) => { setPieceIds([]); setPicked((p) => {
+    if (mostPhotos === 1) return p[0]?.photo.key === c.photo.key ? [] : [c]
+    if (p.some((x) => x.photo.key === c.photo.key)) return p.filter((x) => x.photo.key !== c.photo.key)
+    return p.length < mostPhotos ? [...p, c] : p
+  }) }
+  const needs = ready ? layoutFewest(ready, words.screen) : 1
+  // The first slide as it will be drawn, while she chooses.
+  const preview = useSettled(ready && (photo || !needs) ? layoutQuery(cleanLayout({
+    layout: ready.id, ...words, photos: ready.each && photo ? [photo.photo.url] : picked.map((p) => p.photo.url), captions: ready.names && photo ? [pieceLine(photo.photo.pieces)] : words.captions,
+    pieces: ready.pieces && photo ? layoutPicked(ready, photo.photo.pieces, pieceIds) : [],
+  })) : '', 600)
   // Every photo of a post's project, newest first: what its cover can be taken from.
   const photosOf = useMemo(() => new Map(groups.map((g) => [g.projectId, g.photos.filter((p) => !p.refused).map((p) => p.url)])), [groups])
   const drafts = state.posts.filter((p) => p.status !== 'posted').length
 
   function generate() {
+    if (ready) {
+      if (picked.length < needs) return
+      void act({ action: 'createLayout', layout: { layout: ready.id, ...words }, photos: picked.slice(0, mostPhotos).map((p) => ({ lookId: p.photo.lookId, url: p.photo.url })), pieceIds, endWithApp }, { slow: true })
+      setPicked([])
+      setPieceIds([])
+      setTab('posts')
+      return
+    }
     if (!template || !photo) return
     void act({ action: 'create', templateId: template.template_id, lookId: photo.photo.lookId, photoUrl: photo.photo.url, text, endWithApp }, { slow: true })
-    setPhoto(null)
+    setPicked([])
     setText('')
     setTab('posts')
   }
@@ -546,7 +655,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   const TAB = (on: boolean) => `pb-2 text-[12px] tracking-[0.14em] border-b-2 transition-colors ${on ? 'border-[#0A0A0A] text-[#0A0A0A]' : 'border-transparent text-[#A8A8A4] hover:text-[#4A4E57]'}`
 
   return (
-    <div className={tab === 'make' && (template || photo) ? 'pb-32' : ''}>
+    <div className={tab === 'make' && (template || ready || photo) ? 'pb-56' : ''}>
       <ConnectionStrip connection={state.connection} notice={notice} act={act} />
 
       <div className="mb-8 flex gap-8 border-b border-[#E2E0DB]">
@@ -562,13 +671,45 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <ThemesTab initial={null} onPosted={() => { void reread(); setTab('posts') }} />
       ) : tab === 'make' ? (
         <>
-          <Templates templates={state.templates} chosen={templateId} choose={setTemplateId} act={act} upload={upload} uploading={uploading} />
-          <Photos groups={groups} chosen={photo} choose={setPhoto} error={photosError} />
-          {(template || photo) && (
+          <Templates templates={state.templates} chosen={templateId} choose={chooseTemplate} act={act} upload={upload} uploading={uploading} />
+          <Photos groups={groups} chosen={picked} choose={choosePhoto} error={photosError} most={mostPhotos} />
+          {(template || ready || photo) && (
             <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E0DB] bg-white/95 backdrop-blur">
+              {ready && preview && (
+                <a href={`${API}/layout?${preview}`} target="_blank" rel="noreferrer" title="Open it full size" className="absolute bottom-full right-6 mb-4 hidden w-[240px] overflow-hidden rounded-[10px] border border-[#E2E0DB] bg-white shadow-lg md:block">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`${API}/layout?${preview}`} alt="The post as it will look" className="aspect-[4/5] w-full object-cover" />
+                </a>
+              )}
+              {ready && (ready.screen || ready.captions || (ready.pieces > 0 && photo)) && (
+                <div className="flex flex-wrap items-end gap-4 border-b border-[#E2E0DB] px-6 py-3">
+                  {ready.screen && <ScreenPicker value={words.screen} photo={!!photo} onPick={(screen) => setWords((w) => ({ ...w, screen }))} />}
+                  {ready.captions && [0, 1].map((i) => (
+                    <input key={i} className={`${INPUT} max-w-[420px]`} value={words.captions[i] ?? ''} maxLength={80} placeholder="First line / second line" aria-label={i ? 'Caption, lower row' : 'Caption, upper row'}
+                      onChange={(e) => setWords((w) => ({ ...w, captions: [0, 1].map((n) => (n === i ? e.target.value : w.captions[n] ?? '')) }))} />
+                  ))}
+                  {ready.pieces > 0 && photo && <>
+                    <span className="self-center text-[12px] text-[#4A4E57]">{ready.pieces === 1 ? 'Choose the piece' : `Choose up to ${ready.pieces} pieces`}</span>
+                    {photo.photo.pieces.map((p) => {
+                      const at = pieceIds.indexOf(p.item_id)
+                      return (
+                        <button key={p.item_id} type="button" aria-pressed={at >= 0} title={pieceTitle(p)}
+                          onClick={() => setPieceIds((ids) => (at >= 0 ? ids.filter((x) => x !== p.item_id) : ready.pieces === 1 ? [p.item_id] : ids.length < ready.pieces ? [...ids, p.item_id] : ids))}
+                          className={`h-14 w-14 overflow-hidden rounded-[8px] border border-[#E2E0DB] bg-white ring-offset-2 ${at >= 0 ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={thumbUrl(p.image_url, 160)} alt={pieceTitle(p)} className="h-full w-full object-contain" />
+                        </button>
+                      )
+                    })}
+                  </>}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-4 px-6 py-3">
                 <div className="flex items-center gap-3">
-                  {template
+                  {ready
+                    // eslint-disable-next-line @next/next/no-img-element
+                    ? <img src={layoutExample(ready.id)} alt="" className="h-14 w-11 rounded-[6px] object-cover" />
+                    : template
                     // eslint-disable-next-line @next/next/no-img-element
                     ? <img src={thumbUrl(template.image_url, 160)} alt="" className="h-14 w-11 rounded-[6px] object-cover" />
                     : <span className="flex h-14 w-11 items-center justify-center rounded-[6px] border border-dashed border-[#A8A8A4] text-[#A8A8A4]">1</span>}
@@ -579,14 +720,17 @@ export default function InstagramClient({ initial, groups, photosError, notice }
                     : <span className="flex h-14 w-11 items-center justify-center rounded-[6px] border border-dashed border-[#A8A8A4] text-[#A8A8A4]">2</span>}
                 </div>
                 <p className="min-w-0 text-[12px] tracking-[0.06em] text-[#4A4E57]">
-                  {template ? template.name.toUpperCase() : 'CHOOSE A TEMPLATE'} <span className="text-[#A8A8A4]">+</span> {photo ? `${photo.title.toUpperCase()} · ${photo.photo.pieces.length} PIECES` : 'CHOOSE AN OUTFIT PHOTO'}
+                  {ready ? ready.label.toUpperCase() : template ? template.name.toUpperCase() : 'CHOOSE A TEMPLATE'} <span className="text-[#A8A8A4]">+</span> {picked.length > 1 ? `${picked.length} PHOTOS` : photo ? `${photo.title.toUpperCase()} · ${photo.photo.pieces.length} PIECES` : needs ? 'CHOOSE AN OUTFIT PHOTO' : 'NO PHOTO NEEDED'}{needs > picked.length && picked.length > 0 && <span className="text-[#B83A3A]"> · {needs - picked.length} MORE TO CHOOSE</span>}
                 </p>
                 <label className="ml-auto flex items-center gap-2 text-[12px] text-[#4A4E57]">
                   <input type="checkbox" checked={endWithApp} onChange={(e) => setEndWithApp(e.target.checked)} />
                   <span>End with the app slide</span>
                 </label>
-                <input className={`${INPUT} max-w-[320px]`} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} placeholder="Words on the picture (optional)" aria-label="Words on the picture" />
-                <button type="button" className={BTN_DARK} disabled={!template || !photo} onClick={generate}>GENERATE</button>
+                {ready ? layoutHasWords(ready) && <>
+                  <input className={`${INPUT} max-w-[200px]`} value={words.title} maxLength={44} onChange={(e) => setWords((w) => ({ ...w, title: e.target.value }))} placeholder={ready.titleLabel} aria-label={ready.titleLabel} title={ready.titleLabel} />
+                  <input className={`${INPUT} max-w-[200px]`} value={words.kicker} maxLength={40} onChange={(e) => setWords((w) => ({ ...w, kicker: e.target.value }))} placeholder={ready.kickerLabel} aria-label={ready.kickerLabel} title={ready.kickerLabel} />
+                </> : <input className={`${INPUT} max-w-[320px]`} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} placeholder="Words on the picture (optional)" aria-label="Words on the picture" />}
+                <button type="button" className={BTN_DARK} disabled={ready ? picked.length < needs : !template || !photo} onClick={generate}>{ready ? 'MAKE THE POST' : 'GENERATE'}</button>
               </div>
             </div>
           )}
