@@ -55,7 +55,7 @@ const SHORT_TERMS = ['mini', 'short', 'cropped']
 // The words that join pieces: commas, "and", "with", "plus", "&".
 const JOINERS = /\s*(?:,|;|\+|&|\band\b|\bwith\b|\bplus\b|\balongside\b|\bthen\b|\balso\b)\s*/
 
-const fold = (s: string) =>
+export const fold = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim()
 
 // Words, with the punctuation that joins pieces (, ; & +) kept as tokens of

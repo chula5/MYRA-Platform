@@ -64,6 +64,21 @@ export function tierBandViolation(tiers: (number | null | undefined)[]): boolean
   return t.some((x) => x <= 2) && t.some((x) => x >= 4)
 }
 
+/**
+ * May `it` sit in `slot` beside `anchor`? The one partner test of every
+ * composer: the recipe's shortlists below and the sentence composer
+ * (composer/ask-actions), which went without it until 2026-12-22 and offered
+ * £71 trousers under a £700 blouse. strictness 0 holds the brand tiers, the
+ * brand families and her price point (lib/price-point); 1 keeps only the price
+ * point, for a garment slot the families left empty; 2 is the recipe's last
+ * widening of a shortlist, whose looks are still refused by the price point.
+ */
+export function partnerFits(anchor: ItemWithBrand, anchorSlot: string, it: ItemWithBrand, slot: string, strictness: 0 | 1 | 2 = 0): boolean {
+  if (strictness === 0 && (tierBandViolation([anchor.brand?.price_tier ?? null, it.brand?.price_tier ?? null]) || !familyFits(anchor.brand, it.brand, slot))) return false
+  if (strictness < 2 && pricePointViolation([{ ...(anchor as any), slot: anchorSlot }, { ...(it as any), slot }])) return false
+  return true
+}
+
 /** The slots a review look fills for an anchor: the other garment, shoes, bag. */
 export function reviewSlotsFor(cat: ReviewAnchorCategory): { garment: 'top' | 'bottom' | null; slots: string[] } {
   const garment = cat === 'top' ? 'bottom' : cat === 'bottom' ? 'top' : null
@@ -313,9 +328,8 @@ function composeReviewLooksOnce(opts: ReviewComposeOpts): ReviewComposeResult {
   const anchorIsStatement = statementKind(toHouseItem(anchor)) != null
   const shortlistFor = (slot: string, strictness: 0 | 1 | 2) => library
       .filter((it) => slotForItemType(it.item_type) === slot)
-      .filter((it) => strictness > 0 || (!tierBandViolation([anchorTier, it.brand?.price_tier ?? null]) && familyFits(anchor.brand, it.brand, slot)))
-      // Her price point (lib/price-point): a £40 jumper never reaches the shortlist beside a £1,695 skirt.
-      .filter((it) => strictness > 1 || pinnedIds.has(it.item_id) || !pricePointViolation([{ ...(anchor as any), slot: anchorSlot }, { ...(it as any), slot }]))
+      // Brand tiers, brand families and her price point: a £40 jumper never reaches the shortlist beside a £1,695 skirt.
+      .filter((it) => partnerFits(anchor, anchorSlot, it, slot, strictness))
   const pool = (slot: string, size: number) => {
     // A garment slot left empty means no look at all: a £849 Dries skirt had
     // 16 tops at its price point and the brand-family filter took all 16

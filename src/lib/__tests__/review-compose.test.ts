@@ -2,7 +2,7 @@
 // stylist's own: both blend in at their own confidence, and their skip-pairs
 // are pooled.
 import { describe, it, expect } from 'vitest'
-import { composeReviewLooks, reviewLibrary } from '@/lib/review-compose'
+import { composeReviewLooks, reviewLibrary, partnerFits } from '@/lib/review-compose'
 import { emptyModel, type StyleModel } from '@/lib/style-brain'
 import { rulesForMember } from '@/lib/style-rules'
 import { lookVectorFromItems, VECTOR_DIM } from '@/lib/taste-vector'
@@ -209,5 +209,37 @@ describe('composeReviewLooks — the clothes make the outfit', () => {
     for (let i = 0; i < ids.length; i++)
       for (let j = i + 1; j < ids.length; j++)
         expect([...ids[i]].filter((id) => ids[j].has(id)).length).toBeLessThanOrEqual(1)
+  })
+})
+
+// The one test of what may sit beside an anchor, shared by the recipe and the
+// sentence composer. Chloe, 2026-12-22, on a look built from a written brief:
+// £71 Nocturne trousers under a £700 Kallmeyer blouse.
+describe('partnerFits — her price point beside the anchor', () => {
+  const blouse = item('blouse', 'blouse', 'brown', { price_gbp: 699 })
+  const priced = (id: string, type: string, gbp: number | null, over: Record<string, unknown> = {}) => item(id, type, 'brown', { price_gbp: gbp, ...over })
+
+  it('refuses £71 trousers under a £699 blouse, and keeps trousers at her price', () => {
+    expect(partnerFits(blouse, 'top', priced('cheap', 'trousers', 71.41), 'bottom')).toBe(false)
+    expect(partnerFits(blouse, 'top', priced('level', 'trousers', 506), 'bottom')).toBe(true)
+  })
+
+  it('reads each slot on its own scale: a £370 boot sits beside a £699 blouse, a £120 one does not', () => {
+    expect(partnerFits(blouse, 'top', priced('boot', 'boot', 370), 'shoe')).toBe(true)
+    expect(partnerFits(blouse, 'top', priced('boot-low', 'boot', 120), 'shoe')).toBe(false)
+  })
+
+  it('never loosens the price point when the brand families are loosened', () => {
+    const cheap = priced('cheap', 'trousers', 71.41)
+    expect(partnerFits(blouse, 'top', cheap, 'bottom', 1)).toBe(false)
+    // The recipe's last widening only fills a shortlist; its looks are still refused by the price point.
+    expect(partnerFits(blouse, 'top', cheap, 'bottom', 2)).toBe(true)
+  })
+
+  it('holds the brand tiers at full strictness only', () => {
+    const highStreet = priced('hs', 'trousers', 600, { brand: { brand_id: 'b-hs', name: 'Brand hs', price_tier: 1 } })
+    const luxury = item('lux', 'blouse', 'brown', { price_gbp: 699, brand: { brand_id: 'b-lux', name: 'Brand lux', price_tier: 4 } })
+    expect(partnerFits(luxury, 'top', highStreet, 'bottom')).toBe(false)
+    expect(partnerFits(luxury, 'top', highStreet, 'bottom', 1)).toBe(true)
   })
 })
