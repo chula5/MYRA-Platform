@@ -13,13 +13,14 @@
 import { createAdminClient } from '@/lib/supabase-server'
 import { getItem, getReadyAndLiveItems, type ItemWithBrand } from '@/lib/admin-queries'
 import { pairCompat, slotForItemType, deriveSlotScores, deriveOutfitLevelScores, type Slot } from '@/lib/composer'
-import { parseOutfitAsk, rankForPiece, matchesPiece, slotOfPiece, descriptorScore, type PieceSpec } from '@/lib/outfit-ask'
+import { parseOutfitAsk, rankForPiece, matchesPiece, slotOfPiece, descriptorScore, fold, type PieceSpec } from '@/lib/outfit-ask'
 import { loadStyleModel, recordStyleOffers } from '@/lib/style-brain-store'
 import { formalityBand, deriveOccasionScores, confidenceGate, hardSkipPairs, isExcluded } from '@/lib/pipeline'
 import { evaluateHouseStyle } from '@/lib/house-style'
 import { toHouseItem, loadLearnedMaterialPairs } from '@/lib/house-style-store'
 import { loadEjectionConstraints, loadApprovedVectors, loadPipelineConfig, vectorForCandidate } from '@/lib/pipeline-store'
-import { tierBandViolation, reviewFeature } from '@/lib/review-compose'
+import { tierBandViolation, reviewFeature, partnerFits } from '@/lib/review-compose'
+import { pricePointViolation } from '@/lib/price-point'
 import { sellable } from '@/lib/stock-sellable'
 import { priceOfItem } from '@/lib/brand-affinity'
 
@@ -188,6 +189,20 @@ export async function composeFromAsk(
     for (const id of opts.avoid ?? []) avoidCount.set(id, (avoidCount.get(id) ?? 0) + 1)
     const notes: string[] = []
 
+    // What may sit beside the anchor is the recipe's own test (partnerFits):
+    // her price point and the brand families. This composer went without it
+    // until 2026-12-22, when Chloe was shown £71 Nocturne trousers under a
+    // £700 Kallmeyer blouse: 24 of the 40 looks of that project broke the
+    // price point. Only a label she named herself is exempt ("brown Isabel
+    // Marant heels" is her choice), and a piece with no pound price is never
+    // offered, because the price point cannot see it.
+    const herLabel = (spec: PieceSpec | null, it: ItemWithBrand) => !!spec?.brand && fold(it.brand?.name ?? '') === fold(spec.brand)
+    const beside = (a: ItemWithBrand | null, spec: PieceSpec | null, strictness: 0 | 1) => (it: ItemWithBrand) => {
+      if (herLabel(spec, it)) return true
+      if (priceOfItem(it).gbp == null) return false
+      return !a || partnerFits(a, slotForItemType(a.item_type), it, slotForItemType(it.item_type), strictness)
+    }
+
     let anchor: ItemWithBrand | null = anchorItemId ? await getItem(anchorItemId) : null
     if (anchorItemId && !anchor) return { error: 'Anchor not found' }
 
@@ -219,8 +234,23 @@ export async function composeFromAsk(
 
     const compatWith = (a: ItemWithBrand | null) => (it: ItemWithBrand) => (a ? pairCompat(a, it).total : 0)
     const altCount = opts.alternatives ?? 8
-    let ranked = wanted.map((spec) =>
-      rankForPiece(poolFor(spec).filter((i) => i.item_id !== anchor?.item_id), spec, { limit: Math.max(8, altCount + 1), score: compatWith(anchor) }))
+    // Her words are read inside those rules: with no velvet skirt at the
+    // anchor's price, a skirt at its price, never a velvet one at a tenth of
+    // it. A garment the brand families leave with nothing loosens the families
+    // (as the recipe does); the price point is never loosened.
+    const rankBeside = (spec: PieceSpec, a: ItemWithBrand | null, limit: number) => {
+      const base = poolFor(spec).filter((i) => i.item_id !== a?.item_id)
+      const how = { limit, score: compatWith(a) }
+      const strict = rankForPiece(base.filter(beside(a, spec, 0)), spec, how)
+      const slot = slotOfPiece(spec)
+      if (strict.total > 0 || !a || (slot != null && !GARMENT_SLOTS.has(slot))) return strict
+      return rankForPiece(base.filter(beside(a, spec, 1)), spec, how)
+    }
+    const nothingFor = (spec: PieceSpec) =>
+      rankForPiece(poolFor(spec), spec, { limit: 1 }).total > 0
+        ? `Nothing for “${spec.label}” sits at this anchor’s price point, so it was left out`
+        : `Nothing in the library for “${spec.label}”`
+    let ranked = wanted.map((spec) => rankBeside(spec, anchor, Math.max(8, altCount + 1)))
     // How each piece she named was read, in her order, for the UI.
     const rows = new Map<PieceSpec, { label: string; found: number; relaxed: string | null; byAnchor?: boolean }>()
     for (const p of Array.from(byAnchor)) rows.set(p, { label: p.label, found: 1, relaxed: null, byAnchor: true })
@@ -234,7 +264,7 @@ export async function composeFromAsk(
           notes.push(`${unsellable.total === 1 ? `${unsellable.items[0].product_name} is` : `${unsellable.total} pieces matching “${r.spec.label}” are`} out of stock or unreadable, so not offered`)
         }
       }
-      if (r.total === 0) notes.push(`Nothing in the library for “${r.spec.label}”`)
+      if (r.total === 0) notes.push(nothingFor(r.spec))
     }
     const summary = () => asked.map((p) => rows.get(p)).filter((x): x is NonNullable<typeof x> => !!x)
     ranked = ranked.filter((r) => r.total > 0)
@@ -259,7 +289,9 @@ export async function composeFromAsk(
       anchorAlternatives = lead.items.filter((i) => i.item_id !== anchor!.item_id).slice(0, altCount).map(piecePayload)
       rows.set(lead.spec, { ...rows.get(lead.spec)!, byAnchor: true })
       // Re-rank the rest against the anchor now there is one.
-      ranked = others.map((r) => rankForPiece(poolFor(r.spec).filter((i) => i.item_id !== anchor!.item_id), r.spec, { limit: 8, score: compatWith(anchor) }))
+      ranked = others.map((r) => rankBeside(r.spec, anchor, 8))
+      for (const r of ranked) if (r.total === 0) notes.push(nothingFor(r.spec))
+      ranked = ranked.filter((r) => r.total > 0)
     }
     const a = anchor!
     const aSlot = slotForItemType(a.item_type)
@@ -269,20 +301,25 @@ export async function composeFromAsk(
     // Her pieces' options — fewer each the more pieces she named, so the
     // combinations stay small — then the slots a look still needs.
     const k = ranked.length <= 2 ? 5 : ranked.length === 3 ? 4 : 3
-    const lists: { items: { item: ItemWithBrand; slot: Slot }[]; filler: Slot | null }[] = ranked.map((r) => ({
+    const lists: { items: { item: ItemWithBrand; slot: Slot }[]; filler: Slot | null; spec: PieceSpec | null }[] = ranked.map((r) => ({
       items: r.items.slice(0, k).map((item) => ({ item, slot: slotForItemType(item.item_type) })),
       filler: null,
+      spec: r.spec,
     }))
     const present: Slot[] = [aSlot, ...lists.map((l) => l.items[0].slot)]
     const named = new Set(lists.flatMap((l) => l.items.map((x) => x.item.item_id)))
     const band = formalityBand([a])
     const aTier = a.brand?.price_tier ?? null
     for (const slot of missingSlots(present)) {
-      const options = pool
+      const fits = pool
         .filter((i) => i.item_id !== a.item_id && !named.has(i.item_id) && slotForItemType(i.item_type) === slot)
         .filter((i) => (slot !== 'top' && slot !== 'bottom') || !ONE_PIECE.test(i.product_name ?? ''))
         .filter((i) => !isExcluded(constraints, i.item_id, slot, band))
         .filter((i) => !tierBandViolation([aTier, i.brand?.price_tier ?? null]))
+      // What MYRA adds keeps to the anchor's family and price; a top or bottom
+      // the families leave with nothing loosens the families, never the price.
+      const inFamily = fits.filter(beside(a, null, 0))
+      const options = (inFamily.length || !GARMENT_SLOTS.has(slot) ? inFamily : fits.filter(beside(a, null, 1)))
         .map((item) => ({
           item,
           s: pairCompat(a, item).total +
@@ -292,11 +329,12 @@ export async function composeFromAsk(
         .sort((x, y) => y.s - x.s)
         .slice(0, FILLERS_PER_SLOT)
         .map(({ item }) => ({ item, slot }))
-      if (options.length > 0) lists.push({ items: options, filler: slot })
+      if (options.length > 0) lists.push({ items: options, filler: slot, spec: null })
     }
 
     // Every combination, scored the way rescoreCandidate scores an edit.
     const combos: { picks: { item: ItemWithBrand; slot: Slot; listIdx: number; rank: number }[]; score: number }[] = []
+    let offPrice = 0
     const walk = (i: number, acc: { item: ItemWithBrand; slot: Slot; listIdx: number; rank: number }[]) => {
       if (combos.length >= MAX_COMBOS) return
       if (i === lists.length) {
@@ -307,6 +345,10 @@ export async function composeFromAsk(
           if (clashes(aSlot, acc[x].slot)) return
           for (let y = x + 1; y < acc.length; y++) if (clashes(acc[x].slot, acc[y].slot)) return
         }
+        // One price point across the whole look, not only against the anchor
+        // (two pieces can each sit beside it and still be far from each other).
+        const held = acc.filter((p) => !herLabel(lists[p.listIdx].spec, p.item))
+        if (pricePointViolation([{ ...(a as any), slot: aSlot }, ...held.map((p) => ({ ...(p.item as any), slot: p.slot }))])) { offPrice++; return }
         let sum = 0, weight = 0
         for (const p of acc) { sum += pairCompat(a, p.item).total * 2; weight += 2 }
         for (let x = 0; x < acc.length; x++) {
@@ -323,7 +365,7 @@ export async function composeFromAsk(
     }
     walk(0, [])
     if (lists.length > 0 && combos.length === 0) {
-      return { anchor: { ...piecePayload(a), existingCount: 0 }, pieces: pieceSummary, notes, error: 'Those pieces can’t be worn together' }
+      return { anchor: { ...piecePayload(a), existingCount: 0 }, pieces: pieceSummary, notes, error: offPrice ? 'No look from those pieces keeps to one price point' : 'Those pieces can’t be worn together' }
     }
     if (lists.length === 0) combos.push({ picks: [], score: 0 })
 
