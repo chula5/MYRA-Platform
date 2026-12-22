@@ -15,7 +15,7 @@ import { recreateTemplate } from './image'
 import { composeAppSlide } from './app-slide'
 import { composeCover } from './cover-draw'
 import { composeLayout } from './layout-draw'
-import { cleanLayout, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type PostLayout } from './layouts'
+import { cleanLayout, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type PostLayout } from './layouts'
 import { themeCaption } from './cover-store'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
 import { writeCaption } from './caption'
@@ -284,7 +284,7 @@ export async function createLayoutPost(input: { layout: unknown; photos: { lookI
   if (looks.some((l) => !l)) return { error: 'One of those photos is no longer one of the project\'s photos' }
   const from = looks as NonNullable<(typeof looks)[number]>[]
   const layouts = def.each
-    ? chosen.map((p, i) => cleanLayout({ ...base, photos: [p.url], ...(def.names ? { captions: [pieceLine(from[i].pieces)] } : {}) }))
+    ? chosen.map((p, i) => cleanLayout({ ...base, photos: [p.url], ...(def.numbered && /^look \d+$/i.test(base.title) ? { title: `LOOK ${i + 1}` } : {}), ...(def.names ? { captions: [pieceLine(from[i].pieces)] } : {}) }))
     : [cleanLayout({ ...base, photos: chosen.map((p) => p.url), pieces: def.pieces ? layoutPicked(def, from[0].pieces, input.pieceIds) : [] })]
   const wants = layoutWants(layouts[0])
   if (wants) return { error: wants }
@@ -313,6 +313,47 @@ export async function createLayoutPost(input: { layout: unknown; photos: { lookI
     look_id: oneLook ? chosen[0].lookId : null, project_id: from[0]?.projectId ?? null, project_title: from[0]?.projectTitle ?? 'The MYRA app', photo_url: chosen[0]?.url ?? images[0].url,
     pieces, images, caption, status: 'ready',
   })
+  return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : {}
+}
+
+/** The brands a brand post shows, in the order they come; null for any other post. */
+function brandsOn(images: PostImage[]): string[] | null {
+  const slides = images.map((s) => s.layout).filter((l): l is PostLayout => !!l && isBrandLayout(l.layout) && l.layout !== 'brand-cover')
+  if (!slides.length) return null
+  return Array.from(new Set(slides.flatMap((l) => (l.captions.some(Boolean) ? l.captions.filter(Boolean) : [l.title])).filter(Boolean)))
+}
+
+const brandAbout = (title: string, brands: string[]) => `The post: a carousel called "${title}" that introduces these brands, one a slide: ${brands.join(', ')}. The pictures are the brands' own. There is no outfit to describe and there may be no pieces. Write one or two short lines, then every brand's name on its own line in capitals, in this order, spelt exactly so. You are given nothing about the brands but their names: say nothing about where they are from, who designs them, what they cost or how well known they are, and make no claim that depends on it.`
+
+/**
+ * A post about brands: a cover and a slide for each, drawn from the brands' own pictures. The
+ * slides arrive as they stand on the BRANDS tab; nothing is taken from an outfit of ours.
+ */
+export async function createBrandPost(input: { title: string; slides: unknown[]; endWithApp?: boolean }): Promise<Result> {
+  const layouts = input.slides.filter((s) => isBrandLayout((s as { layout?: unknown } | null)?.layout)).map(cleanLayout)
+  if (!layouts.length) return { error: 'Choose a brand first' }
+  if (layouts.length > CAROUSEL_LIMIT - (input.endWithApp ? 1 : 0)) return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
+  for (const l of layouts) {
+    const wants = layoutWants(l)
+    if (wants) return { error: l.title ? `${l.title}: ${wants.toLowerCase()}` : wants }
+    if (![...l.photos, ...l.pieces.map((p) => p.image)].every(isPictureAddress)) return { error: `${l.title || 'A slide'}: choose one of the brand\u2019s own pictures` }
+  }
+  const title = input.title.trim().slice(0, 80) || 'Brands'
+  const images: PostImage[] = []
+  try {
+    for (const layout of layouts) {
+      const url = await uploadImageBytesToCloudinary(await composeLayout(layout), 'image/jpeg', { folder: 'instagram-posts', publicId: `${layout.layout}-${images.length + 1}-${Date.now()}` })
+      if (!url) throw new Error('The picture was drawn but could not be saved')
+      images.push(layoutImage(layout, url))
+    }
+    if (input.endWithApp) images.push(await drawnAppSlide(DEFAULT_APP_SLIDE))
+  } catch (err) {
+    console.error('[instagram-studio] brands', err)
+    return { error: said(err, 'The picture could not be drawn') }
+  }
+  const brands = brandsOn(images) ?? []
+  const caption = await writeCaption({ about: brandAbout(title, brands), pieces: [], projectTitle: null, templateName: null, templateNotes: null, wordsOnPicture: title, examples: await captionExamples(), endsOnApp: input.endWithApp })
+  const { error } = await db().from('instagram_post').insert({ project_title: title, photo_url: images[0].url, pieces: [], images, caption: caption || brands.map((b) => b.toUpperCase()).join('\n'), status: 'ready' })
   return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : {}
 }
 
@@ -382,10 +423,11 @@ export async function rewriteCaption(postId: string, steer: string | null): Prom
   const first = post.images[0]
   const template = first?.template_id ? await getTemplate(first.template_id) : null
   // A video's caption is about the pieces that lead it, not every piece of every outfit in it.
+  const brands = brandsOn(post.images)
   const heroes = filmOf(post) ? post.pieces.filter((p) => p.slot === 'anchor') : []
   const caption = await writeCaption({
     // A film with no pieces is an icon's: it is about her, and its title is "The Icon Edit: her name".
-    about: heroes.length ? reelAbout(post.project_title ?? 'Untitled', heroes.length, first?.template_name) : filmOf(post) ? iconAbout((post.project_title ?? '').split(': ').slice(1).join(': ') || 'her') : null,
+    about: brands ? brandAbout(post.project_title ?? 'Brands', brands) : heroes.length ? reelAbout(post.project_title ?? 'Untitled', heroes.length, first?.template_name) : filmOf(post) ? iconAbout((post.project_title ?? '').split(': ').slice(1).join(': ') || 'her') : null,
     pieces: heroes.length ? heroes : post.pieces, projectTitle: first?.layout && layoutDef(first.layout.layout)?.pieces === 1 ? null : post.project_title, templateName: first?.template_name ?? null, templateNotes: template?.notes ?? null,
     wordsOnPicture: first?.text ?? null, examples: await captionExamples(), steer: steer?.trim() || null, previous: post.caption || null,
     endsOnApp: endsOnApp(post.images),
