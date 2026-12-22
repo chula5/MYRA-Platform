@@ -1,16 +1,23 @@
 'use client'
 
-// INSTAGRAM STUDIO. Three tabs: MAKE A POST (pick a template, pick an outfit photo, GENERATE),
-// VIDEOS (an idea → a theme of outfits → a film of it; ./reels/VideosTab) and POSTS (each
-// draft with its pictures or its video, pieces and caption, and the POST button).
+// INSTAGRAM STUDIO. Four tabs: THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
+// template, pick an outfit photo, GENERATE), VIDEOS (a theme or an icon → a film of it;
+// ./reels/VideosTab) and POSTS (each draft with its pictures or its video, pieces and caption,
+// and the POST button). Any picture post can end on the APP SLIDE (a phone showing the app, a
+// headline and the download button), drawn by MYRA from the view she picks; see AppSlideEditor.
 // A picture takes a minute or two, so while anything is in the making the page reads the
 // state again every few seconds; a caption she is typing is never overwritten by a re-read.
+// THEMES (ThemesTab) is where ideas for posts come in; any draft can be given a COVER, chosen
+// from five drawn over a cover photograph (CoverPicker).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 import type { PhotoPiece, ProjectPhoto, ProjectPhotoGroup } from '@/lib/review-photos'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type StudioConnection, type StudioPost, type StudioState, type StudioTemplate } from '@/lib/instagram-studio/types'
 import VideosTab from './reels/VideosTab'
+import ThemesTab from './ThemesTab'
+import CoverPicker from './CoverPicker'
+import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
 
 const API = '/api/admin/instagram'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -47,7 +54,7 @@ async function shrink(file: File): Promise<File> {
   }
 }
 
-type Act = (body: Record<string, unknown>, opts?: { slow?: boolean }) => Promise<boolean>
+type Act = (body: Record<string, unknown>, opts?: { slow?: boolean; path?: string }) => Promise<boolean>
 type Chosen = { photo: ProjectPhoto; projectId: string; title: string }
 
 function PieceRow({ pieces }: { pieces: PhotoPiece[] }) {
@@ -212,9 +219,94 @@ function Photos({ groups, chosen, choose, error }: { groups: ProjectPhotoGroup[]
   )
 }
 
+// ─── the app slide ───────────────────────────────────────────────────────────
+
+/** Her choices settle for a moment before the preview is drawn again. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => { const t = setTimeout(() => setSettled(value), ms); return () => clearTimeout(t) }, [value, ms])
+  return settled
+}
+
+/** Which view of the app, on which ground, under which words. The preview is the slide itself. */
+function AppSlideEditor({ initial, saveLabel, onSave, close }: { initial: AppSlide; saveLabel: string; onSave: (app: AppSlide) => void; close: () => void }) {
+  const [app, setApp] = useState<AppSlide>(initial)
+  const set = (patch: Partial<AppSlide>) => setApp((a) => ({ ...a, ...patch }))
+  const shown = useSettled(app, 450)
+  const ground = APP_GROUNDS[app.ground]
+  const view = appView(app.view)
+  const TILE = (on: boolean) => `block w-full overflow-hidden rounded-[8px] ring-offset-2 transition-shadow ${on ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`
+  return (
+    <div className="mt-4 grid gap-5 rounded-[12px] border border-[#E2E0DB] bg-[#FAFAF9] p-4 md:grid-cols-[220px_minmax(0,1fr)]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`${API}/app-slide?${appSlideQuery(shown)}`} alt="The slide as it will post" className="w-full rounded-[8px] bg-[#F2F2F0] aspect-[4/5] object-contain" />
+      <div className="min-w-0 space-y-4">
+        <div>
+          <span className={LABEL}>THE VIEW OF THE APP</span>
+          <div className="mt-2 grid grid-cols-3 gap-3 sm:grid-cols-5 2xl:grid-cols-9">
+            {APP_VIEWS.map((v) => (
+              <div key={v.id} className="min-w-0">
+                <button type="button" aria-pressed={app.view === v.id} onClick={() => set({ view: v.id })} className={TILE(app.view === v.id)} style={{ background: ground.colour }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={appViewUrl(v.id)} alt={v.label} loading="lazy" className="aspect-[4/5] w-full object-contain p-1.5" />
+                </button>
+                <p className="mt-1 text-[10px] leading-tight tracking-[0.08em] text-[#6B6B6B]">{v.label.toUpperCase()}</p>
+              </div>
+            ))}
+            <div className="min-w-0">
+              <button type="button" aria-pressed={!app.view} onClick={() => set({ view: null })} className={TILE(!app.view)} style={{ background: ground.colour }}>
+                <span className="flex aspect-[4/5] w-full items-end p-2 text-left text-[9px] leading-tight tracking-[0.1em]" style={{ color: ground.ink }}>WORDS ONLY</span>
+              </button>
+              <p className="mt-1 text-[10px] leading-tight tracking-[0.08em] text-[#6B6B6B]">NO PHONE</p>
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+          <div>
+            <span className={LABEL}>GROUND</span>
+            <div className="mt-2 flex gap-2">
+              {(Object.keys(APP_GROUNDS) as AppGround[]).map((g) => (
+                <button key={g} type="button" aria-pressed={app.ground === g} title={APP_GROUNDS[g].label} onClick={() => set({ ground: g })}
+                  className={`h-9 w-9 rounded-full border border-[#E2E0DB] ring-offset-2 ${app.ground === g ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`} style={{ background: APP_GROUNDS[g].colour }}>
+                  <span className="sr-only">{APP_GROUNDS[g].label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5 pb-1 text-[12px] text-[#4A4E57]">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={app.cover} onChange={(e) => set({ cover: e.target.checked, button: e.target.checked ? false : app.button })} />
+              <span>A cover: the phones as the picture, the words small, bottom left</span>
+            </label>
+            {!app.cover && (
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={app.button} onChange={(e) => set({ button: e.target.checked })} />
+                <span>The App Store badge and the logo (the end slide)</span>
+              </label>
+            )}
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block"><span className={LABEL}>HEADLINE</span>
+            <input className={`${INPUT} mt-1`} value={app.title ?? ''} maxLength={60} onChange={(e) => set({ title: e.target.value || null })} placeholder={view?.line ?? 'Your headline'} />
+          </label>
+          <label className="block"><span className={LABEL}>SMALL LINE ABOVE IT</span>
+            <input className={`${INPUT} mt-1`} value={app.kicker ?? ''} maxLength={40} onChange={(e) => set({ kicker: e.target.value || null })} placeholder="None" />
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={BTN_DARK} disabled={!app.view && !app.title?.trim()} onClick={() => onSave(app)}>{saveLabel}</button>
+          <button type="button" className={BTN_SOFT} onClick={close}>CANCEL</button>
+          <span className="text-[11px] text-[#A8A8A4]">Leave the headline empty to use the view&rsquo;s own line.</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── a post ──────────────────────────────────────────────────────────────────
 
-function PostCard({ post, templates, connection, act }: { post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act }) {
+function PostCard({ post, templates, connection, act, projectPhotos }: { post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[] }) {
   const posted = post.status === 'posted'
   const busy = post.status === 'generating' || post.status === 'posting'
   const locked = posted || busy
@@ -234,6 +326,12 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
   const [copied, setCopied] = useState(false)
   const [addTemplate, setAddTemplate] = useState('')
   const [addText, setAddText] = useState('')
+  // The app slide being added ('new') or changed (its place in the carousel); null when closed.
+  const [appEditor, setAppEditor] = useState<number | 'new' | null>(null)
+  const endsOnApp = !!post.images[post.images.length - 1]?.app?.button
+  const [coverOpen, setCoverOpen] = useState(false)
+  const hasCover = !!post.images[0]?.cover
+  const ownOutfit = !!post.look_id
 
   // A video post is one film; its pictures cannot be retaken, added to or reordered here.
   const film = post.images.some((s) => !!s.video_url)
@@ -274,7 +372,9 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
                 </div>
                 <p className="mt-2 truncate text-[11px] tracking-[0.08em] text-[#6B6B6B]">{i + 1} · {(s.template_name ?? 'TEMPLATE').toUpperCase()}{s.text ? ` · “${s.text}”` : ''}</p>
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                  {!locked && !s.video_url && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
+                  {!locked && s.app && <button type="button" className={LINK} onClick={() => setAppEditor(appEditor === i ? null : i)}>CHANGE</button>}
+                  {!locked && s.cover && <button type="button" className={LINK} onClick={() => setCoverOpen(!coverOpen)}>CHANGE</button>}
+                  {!locked && !s.video_url && (s.template_id || ((s.app || s.cover) && !s.url)) && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
                   {s.video_url ? <a className={LINK} href={downloadUrl(s.video_url)}>DOWNLOAD VIDEO</a> : s.url && <a className={LINK} href={downloadUrl(s.url)}>DOWNLOAD</a>}
                   {!locked && post.images.length > 1 && i > 0 && <button type="button" className={LINK} aria-label="Move earlier" onClick={() => void act({ action: 'moveSlide', postId: post.post_id, index: i, by: -1 })}>←</button>}
                   {!locked && post.images.length > 1 && i < post.images.length - 1 && <button type="button" className={LINK} aria-label="Move later" onClick={() => void act({ action: 'moveSlide', postId: post.post_id, index: i, by: 1 })}>→</button>}
@@ -284,22 +384,37 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
             ))}
           </div>
 
-          {!locked && !film && post.images.length < CAROUSEL_LIMIT && templates.length > 0 && (
+          {!locked && !film && post.images.length < CAROUSEL_LIMIT && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <select className={`${INPUT} max-w-[220px]`} value={addTemplate} onChange={(e) => setAddTemplate(e.target.value)} aria-label="Template for another picture">
+              {ownOutfit && templates.length > 0 && <select className={`${INPUT} max-w-[220px]`} value={addTemplate} onChange={(e) => setAddTemplate(e.target.value)} aria-label="Template for another picture">
                 <option value="">Add a picture in…</option>
                 {templates.map((t) => <option key={t.template_id} value={t.template_id}>{t.name}</option>)}
-              </select>
+              </select>}
               {addTemplate && <input className={`${INPUT} max-w-[240px]`} value={addText} onChange={(e) => setAddText(e.target.value)} placeholder="Words on it (optional)" />}
               {addTemplate && <button type="button" className={BTN_LINE} onClick={() => { void act({ action: 'addSlide', postId: post.post_id, templateId: addTemplate, text: addText }, { slow: true }); setAddTemplate(''); setAddText('') }}>ADD</button>}
+              {!addTemplate && <button type="button" className={BTN_LINE} onClick={() => setAppEditor(appEditor === 'new' ? null : 'new')}>{endsOnApp ? 'ADD AN APP SLIDE' : 'END WITH THE APP SLIDE'}</button>}
             </div>
           )}
+          {!locked && !film && (hasCover || post.images.length < CAROUSEL_LIMIT) && !coverOpen && (
+            <div className="mt-3"><button type="button" className={hasCover ? BTN_LINE : BTN_DARK} onClick={() => setCoverOpen(true)}>{hasCover ? 'CHANGE THE COVER' : 'ADD A COVER · 5 OPTIONS'}</button></div>
+          )}
+          {!locked && coverOpen && <CoverPicker post={post} projectPhotos={projectPhotos} act={act} close={() => setCoverOpen(false)} />}
+          {!locked && appEditor === 'new' && (
+            <AppSlideEditor initial={{ ...DEFAULT_APP_SLIDE, button: !endsOnApp }} saveLabel={endsOnApp ? 'ADD THE SLIDE' : 'ADD AS THE LAST SLIDE'} close={() => setAppEditor(null)}
+              onSave={(app) => { void act({ action: 'addApp', postId: post.post_id, app }, { slow: true }); setAppEditor(null) }} />
+          )}
+          {!locked && typeof appEditor === 'number' && post.images[appEditor]?.app && (
+            <AppSlideEditor key={appEditor} initial={{ ...DEFAULT_APP_SLIDE, ...post.images[appEditor].app! }} saveLabel="SAVE THE SLIDE" close={() => setAppEditor(null)}
+              onSave={(app) => { void act({ action: 'setApp', postId: post.post_id, index: appEditor, app }, { slow: true }); setAppEditor(null) }} />
+          )}
 
-          <div className="mt-5 flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={thumbUrl(post.photo_url, 160)} alt="The outfit photo" title="The outfit photo" className="h-11 w-9 flex-shrink-0 rounded-[6px] object-cover" />
-            <PieceRow pieces={post.pieces} />
-          </div>
+          {ownOutfit && (
+            <div className="mt-5 flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={thumbUrl(post.photo_url, 160)} alt="The outfit photo" title="The outfit photo" className="h-11 w-9 flex-shrink-0 rounded-[6px] object-cover" />
+              <PieceRow pieces={post.pieces} />
+            </div>
+          )}
         </div>
 
         {/* The caption */}
@@ -346,10 +461,11 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   initial: StudioState; groups: ProjectPhotoGroup[]; photosError: string | null; notice: { error: string | null; connected: boolean }
 }) {
   const [state, setState] = useState(initial)
-  const [tab, setTab] = useState<'make' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
+  const [tab, setTab] = useState<'themes' | 'make' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
   const [photo, setPhoto] = useState<Chosen | null>(null)
   const [text, setText] = useState('')
+  const [endWithApp, setEndWithApp] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [slow, setSlow] = useState(0)
   const [uploading, setUploading] = useState(false)
@@ -365,7 +481,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
     setError(null)
     if (opts?.slow) { setSlow((n) => n + 1); setTimeout(() => void reread(), 1500) }
     try {
-      const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const r = await fetch(opts?.path ?? API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       const json = await r.json().catch(() => ({}))
       take(json)
       if (!r.ok || json?.error) { setError(json?.error || `Something went wrong (${r.status})`); return false }
@@ -411,11 +527,13 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   }, [take])
 
   const template = state.templates.find((t) => t.template_id === templateId) ?? null
+  // Every photo of a post's project, newest first: what its cover can be taken from.
+  const photosOf = useMemo(() => new Map(groups.map((g) => [g.projectId, g.photos.filter((p) => !p.refused).map((p) => p.url)])), [groups])
   const drafts = state.posts.filter((p) => p.status !== 'posted').length
 
   function generate() {
     if (!template || !photo) return
-    void act({ action: 'create', templateId: template.template_id, lookId: photo.photo.lookId, photoUrl: photo.photo.url, text }, { slow: true })
+    void act({ action: 'create', templateId: template.template_id, lookId: photo.photo.lookId, photoUrl: photo.photo.url, text, endWithApp }, { slow: true })
     setPhoto(null)
     setText('')
     setTab('posts')
@@ -432,6 +550,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
       <ConnectionStrip connection={state.connection} notice={notice} act={act} />
 
       <div className="mb-8 flex gap-8 border-b border-[#E2E0DB]">
+        <button type="button" className={TAB(tab === 'themes')} onClick={() => setTab('themes')}>THEMES</button>
         <button type="button" className={TAB(tab === 'make')} onClick={() => setTab('make')}>MAKE A POST</button>
         <button type="button" className={TAB(tab === 'videos')} onClick={() => setTab('videos')}>VIDEOS</button>
         <button type="button" className={TAB(tab === 'posts')} onClick={() => setTab('posts')}>POSTS <span className="opacity-60">{state.posts.length}</span>{drafts > 0 && <span className="opacity-60"> · {drafts} DRAFT{drafts === 1 ? '' : 'S'}</span>}</button>
@@ -439,7 +558,9 @@ export default function InstagramClient({ initial, groups, photosError, notice }
 
       {error && <p className="mb-6 text-[12px] text-[#B83A3A]" role="alert">{error}</p>}
 
-      {tab === 'make' ? (
+      {tab === 'themes' ? (
+        <ThemesTab initial={null} onPosted={() => { void reread(); setTab('posts') }} />
+      ) : tab === 'make' ? (
         <>
           <Templates templates={state.templates} chosen={templateId} choose={setTemplateId} act={act} upload={upload} uploading={uploading} />
           <Photos groups={groups} chosen={photo} choose={setPhoto} error={photosError} />
@@ -460,7 +581,11 @@ export default function InstagramClient({ initial, groups, photosError, notice }
                 <p className="min-w-0 text-[12px] tracking-[0.06em] text-[#4A4E57]">
                   {template ? template.name.toUpperCase() : 'CHOOSE A TEMPLATE'} <span className="text-[#A8A8A4]">+</span> {photo ? `${photo.title.toUpperCase()} · ${photo.photo.pieces.length} PIECES` : 'CHOOSE AN OUTFIT PHOTO'}
                 </p>
-                <input className={`${INPUT} ml-auto max-w-[320px]`} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} placeholder="Words on the picture (optional)" aria-label="Words on the picture" />
+                <label className="ml-auto flex items-center gap-2 text-[12px] text-[#4A4E57]">
+                  <input type="checkbox" checked={endWithApp} onChange={(e) => setEndWithApp(e.target.checked)} />
+                  <span>End with the app slide</span>
+                </label>
+                <input className={`${INPUT} max-w-[320px]`} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} placeholder="Words on the picture (optional)" aria-label="Words on the picture" />
                 <button type="button" className={BTN_DARK} disabled={!template || !photo} onClick={generate}>GENERATE</button>
               </div>
             </div>
@@ -470,10 +595,10 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (
         <div className="space-y-6">
-          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} />)}
+          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} />)}
         </div>
       ) : (
-        <p className="py-20 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">{working ? 'MAKING YOUR FIRST POST…' : 'NO POSTS YET. MAKE ONE FROM A TEMPLATE AND AN OUTFIT PHOTO.'}</p>
+        <p className="py-20 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">{working ? 'MAKING YOUR FIRST POST…' : 'NO POSTS YET. MAKE ONE FROM A THEME, OR FROM A TEMPLATE AND AN OUTFIT PHOTO.'}</p>
       )}
     </div>
   )

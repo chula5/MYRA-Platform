@@ -12,8 +12,11 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { uploadImageBytesToCloudinary } from '@/lib/cloudinary-persist'
 import { getLookPhoto } from '@/lib/review-photos'
 import { recreateTemplate } from './image'
+import { composeAppSlide } from './app-slide'
+import { composeCover } from './cover-draw'
+import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
 import { writeCaption } from './caption'
-import { reelAbout } from './reel-words'
+import { iconAbout, reelAbout } from './reel-words'
 import { PublishError, getConnection, publishToInstagram, recentAccountCaptions } from './publish'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type PostImage, type StudioPost, type StudioState, type StudioTemplate } from './types'
 
@@ -118,9 +121,16 @@ async function fillSlide(post: StudioPost, index: number): Promise<Result> {
   let error: string | null = null
   const images = post.images.slice()
   try {
-    const template = slide?.template_id ? await getTemplate(slide.template_id) : null
-    if (!slide || !template) throw new Error('That template has been deleted. Remove this picture and add it again with another')
-    const jpeg = await recreateTemplate({ template, photoUrl: post.photo_url, pieces: post.pieces, text: slide.text })
+    let jpeg: Buffer
+    if (slide?.app) {
+      jpeg = await composeAppSlide(slide.app)
+    } else if (slide?.cover) {
+      jpeg = await composeCover(slide.cover)
+    } else {
+      const template = slide?.template_id ? await getTemplate(slide.template_id) : null
+      if (!slide || !template) throw new Error('That template has been deleted. Remove this picture and add it again with another')
+      jpeg = await recreateTemplate({ template, photoUrl: post.photo_url, pieces: post.pieces, text: slide.text })
+    }
     const url = await uploadImageBytesToCloudinary(jpeg, 'image/jpeg', { folder: 'instagram-posts', publicId: `${post.post_id}-${Date.now()}` })
     if (!url) throw new Error('The picture was made but could not be saved')
     images[index] = { ...slide, url }
@@ -142,15 +152,17 @@ async function captionExamples(): Promise<string[]> {
 }
 
 /** A new post: this outfit photo in this template, with a first caption. */
-export async function createPost(input: { templateId: string; lookId: string; photoUrl: string; text: string | null }): Promise<Result> {
+export async function createPost(input: { templateId: string; lookId: string; photoUrl: string; text: string | null; endWithApp?: boolean }): Promise<Result> {
   const [template, look] = await Promise.all([getTemplate(input.templateId), getLookPhoto(input.lookId, input.photoUrl)])
   if (!template) return { error: 'That template is no longer there' }
   if (!look) return { error: 'That photo is no longer one of the project\'s photos' }
   const text = input.text?.trim().slice(0, 120) || null
   const slide: PostImage = { url: '', template_id: template.template_id, template_name: template.name, text }
+  // The app slide is drawn in a second, so it is on the post before the picture is asked for.
+  const end = input.endWithApp ? await drawnAppSlide(DEFAULT_APP_SLIDE).catch((err) => { console.error('[instagram-studio] app slide', err); return null }) : null
   const { data, error } = await db().from('instagram_post').insert({
     look_id: input.lookId, project_id: look.projectId, project_title: look.projectTitle, photo_url: input.photoUrl,
-    pieces: look.pieces, images: [slide], status: 'generating',
+    pieces: look.pieces, images: end ? [slide, end] : [slide], status: 'generating',
   }).select(POST_COLS).single()
   if (error || !data) return { error: missing(error?.message ?? '') ? SETUP_HINT : error?.message ?? 'The post could not be started' }
   const post = data as StudioPost
@@ -162,7 +174,7 @@ export async function createPost(input: { templateId: string; lookId: string; ph
     (async () => {
       const caption = await writeCaption({
         pieces: look.pieces, projectTitle: look.projectTitle, templateName: template.name, templateNotes: template.notes, wordsOnPicture: text,
-        examples: await captionExamples(),
+        examples: await captionExamples(), endsOnApp: !!end,
       })
       await db().from('instagram_post').update({ caption }).eq('post_id', post.post_id).eq('caption', '')
     })().catch((err) => console.error('[instagram-studio] caption', err)),
@@ -182,9 +194,70 @@ export async function addSlide(postId: string, templateId: string, text: string 
     await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
     return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
   }
-  post.images = [...post.images, { url: '', template_id: template.template_id, template_name: template.name, text: text?.trim().slice(0, 120) || null }]
+  // The download slide stays last: a new picture goes in before it.
+  const at = endsOnApp(post.images) ? post.images.length - 1 : post.images.length
+  post.images = [...post.images.slice(0, at), { url: '', template_id: template.template_id, template_name: template.name, text: text?.trim().slice(0, 120) || null }, ...post.images.slice(at)]
   await updatePost(postId, { images: post.images })
-  return fillSlide(post, post.images.length - 1)
+  return fillSlide(post, at)
+}
+
+// ─── app slides ──────────────────────────────────────────────────────────────
+
+const appImage = (app: AppSlide, url = ''): PostImage => ({ url, template_id: null, template_name: APP_SLIDE_NAME, text: appSlideTitle(app) || null, app })
+const endsOnApp = (images: PostImage[]) => !!images[images.length - 1]?.app?.button
+
+async function drawnAppSlide(app: AppSlide): Promise<PostImage> {
+  const url = await uploadImageBytesToCloudinary(await composeAppSlide(app), 'image/jpeg', { folder: 'instagram-posts', publicId: `app-${Date.now()}` })
+  if (!url) throw new Error('The slide was drawn but could not be saved')
+  return appImage(app, url)
+}
+
+/** An app slide on a post: the download slide goes last, any other before it. */
+export async function addAppSlide(postId: string, app: AppSlide): Promise<Result> {
+  const film = await getPost(postId)
+  if (film && filmOf(film)) return { error: A_VIDEO }
+  const post = await claim(postId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  if (post.images.length >= CAROUSEL_LIMIT) {
+    await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
+    return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
+  }
+  const at = !app.button && endsOnApp(post.images) ? post.images.length - 1 : post.images.length
+  post.images = [...post.images.slice(0, at), appImage(app), ...post.images.slice(at)]
+  await updatePost(postId, { images: post.images })
+  return fillSlide(post, at)
+}
+
+/** Another view, ground or headline on an app slide; the old picture stays until the new one lands. */
+export async function setAppSlide(postId: string, index: number, app: AppSlide): Promise<Result> {
+  const post = await claim(postId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  if (!post.images[index]?.app) {
+    await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
+    return { error: 'That slide is no longer there' }
+  }
+  post.images = post.images.map((s, i) => (i === index ? appImage(app, s.url) : s))
+  return fillSlide(post, index)
+}
+
+/**
+ * A post that is only about the app: a cover and the views she chose, ending on the download
+ * slide. It has no outfit, so the caption is hers to write (or the one passed in).
+ */
+export async function createAppPost(slides: AppSlide[], caption = ''): Promise<Result & { postId?: string }> {
+  if (!slides.length || slides.length > CAROUSEL_LIMIT) return { error: `A post takes 1 to ${CAROUSEL_LIMIT} slides` }
+  let images: PostImage[]
+  try {
+    images = []
+    for (const app of slides) images.push(await drawnAppSlide(app))
+  } catch (err) {
+    return { error: said(err, 'The slides could not be drawn') }
+  }
+  const { data, error } = await db().from('instagram_post').insert({
+    project_title: 'The MYRA app', photo_url: images[0].url, pieces: [], images, caption: caption.slice(0, CAPTION_LIMIT), status: 'ready',
+  }).select('post_id').single()
+  if (error || !data) return { error: missing(error?.message ?? '') ? SETUP_HINT : error?.message ?? 'The post could not be started' }
+  return { postId: data.post_id }
 }
 
 /** Another take of one slide; the old picture stays until the new one lands. */
@@ -235,9 +308,11 @@ export async function rewriteCaption(postId: string, steer: string | null): Prom
   // A video's caption is about the pieces that lead it, not every piece of every outfit in it.
   const heroes = filmOf(post) ? post.pieces.filter((p) => p.slot === 'anchor') : []
   const caption = await writeCaption({
-    about: heroes.length ? reelAbout(post.project_title ?? 'Untitled', heroes.length, first?.template_name) : null,
+    // A film with no pieces is an icon's: it is about her, and its title is "The Icon Edit: her name".
+    about: heroes.length ? reelAbout(post.project_title ?? 'Untitled', heroes.length, first?.template_name) : filmOf(post) ? iconAbout((post.project_title ?? '').split(': ').slice(1).join(': ') || 'her') : null,
     pieces: heroes.length ? heroes : post.pieces, projectTitle: post.project_title, templateName: first?.template_name ?? null, templateNotes: template?.notes ?? null,
     wordsOnPicture: first?.text ?? null, examples: await captionExamples(), steer: steer?.trim() || null, previous: post.caption || null,
+    endsOnApp: endsOnApp(post.images),
   })
   return saveCaption(postId, caption)
 }

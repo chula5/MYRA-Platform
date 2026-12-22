@@ -2,6 +2,8 @@
 // the client component can import it.
 
 import type { PhotoPiece } from '@/lib/review-photos'
+import type { AppSlide } from './app-views'
+import type { PostCover } from './covers'
 
 export interface StudioTemplate {
   template_id: string
@@ -19,6 +21,10 @@ export interface PostImage {
   text: string | null
   /** A video post (a reel): the film itself; `url` is then its cover picture. */
   video_url?: string | null
+  /** An app slide (app-views.ts): laid out by MYRA, no template and nothing generated. */
+  app?: AppSlide | null
+  /** The post's cover (covers.ts): a photograph with the title set over it by MYRA. */
+  cover?: PostCover | null
 }
 
 export type PostStatus = 'generating' | 'ready' | 'failed' | 'posting' | 'posted'
@@ -115,7 +121,7 @@ export const VIDEO_TEMPLATES = [
   },
   {
     id: 'icon-edit', source: 'icon', pose: 'front', name: 'The Icon Edit', uses: 'cutouts', min: 4, start: 8,
-    line: 'One person and her outfits: cut out of their photographs, they pass across the MYRA silver like a rail, stopping on one, then moving on to the next. Her name at the top, the MYRA logo at the bottom.',
+    line: 'One person and her outfits: cut out of their photographs, they pass across the MYRA silver like a rail, stopping on one, then moving on to the next. THE ICON EDIT at the top with her name under it, the MYRA logo at the bottom.',
     about: 'Outfits worn by one person pass across the screen and stop on some of them.',
   },
 ] as const

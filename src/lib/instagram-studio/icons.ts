@@ -14,6 +14,7 @@ import { cloudinaryConfigured, getCloudinaryConfig } from '@/lib/cloudinary-conf
 import { persistImageToCloudinary } from '@/lib/cloudinary-persist'
 import { writeCaption } from './caption'
 import { reelAddresses, reelCaptionExamples } from './reels'
+import { iconAbout } from './reel-words'
 import { REEL_MAX_FRAMES, videoTemplate, type PostImage, type ReelAnchor, type ReelTheme } from './types'
 
 type Result = { error?: string }
@@ -138,7 +139,7 @@ export async function createIconPost(input: { themeId: string; imageIds: string[
     const caption = await writeCaption({
       pieces: [], projectTitle: `${template.name}: ${name}`, templateName: null, templateNotes: null, wordsOnPicture: words,
       examples: await reelCaptionExamples(),
-      about: `The post: a short video called "The Icon Edit", ${count} outfits worn by ${name}, passing across the screen and stopping on some of them. No pieces are listed and none are for sale: write about her style and what makes these outfits hers, in MYRA's voice. Do not claim she is connected to MYRA, do not invent facts about her, and name no brands you cannot see named here.`,
+      about: iconAbout(name, count),
     })
     await db().from('instagram_post').update({ caption }).eq('post_id', data.post_id).eq('caption', '')
   } catch (err) {

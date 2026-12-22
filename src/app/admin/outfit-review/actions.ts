@@ -15,8 +15,19 @@ import {
   confidenceGate,
 } from '@/lib/pipeline'
 import { recordHouseRejections } from '@/lib/house-style-store'
-import { composeReviewLooks, reviewLibrary, reviewFeature, tierBandViolation, REVIEW_ANCHOR_TYPES, REVIEW_OUTERWEAR } from '@/lib/review-compose'
+import { composeReviewLooks, reviewLibrary, reviewFeature, tierBandViolation, REVIEW_ANCHOR_TYPES, REVIEW_OUTERWEAR, REVIEW_PICK_COUNT, REVIEW_MAX_USES_PER_ITEM } from '@/lib/review-compose'
 import { vectorForCandidate } from '@/lib/pipeline-store'
+import { passesStylingGate, COMPOSER_GATE_CORE } from '@/lib/review-checks'
+import { sellable } from '@/lib/stock-sellable'
+import { weeksOld } from '@/lib/review-brand-brief'
+
+/** "New" for the Review queue: arrived within this many weeks, and not marked down. */
+const RECENT_WEEKS = 8
+
+/** An unscored piece gives this much away to a scored one in the Review shortlist (see ReviewComposeOpts.unscoredPenalty). */
+const REVIEW_UNSCORED_PENALTY = 0.1
+/** One label holds at most this many places in a shoe or bag shortlist. */
+const REVIEW_FINISH_BRAND_CAP = 2
 
 // Anchor garments we generate review outfits for (the shared review recipe).
 const ANCHOR_TYPES = REVIEW_ANCHOR_TYPES
@@ -146,6 +157,7 @@ export async function getReviewQueue(
     }
 
     const isAnchor = (t: string) => ANCHOR_TYPES.has(t) || (!!filters.includeOuterwear && REVIEW_OUTERWEAR.has(t))
+    const ageOf = new Map<string, number>()
     const rows = (library as any[])
       .filter((it) => isAnchor(String(it.item_type)) && it.image_url)
       .map((it) => {
@@ -162,6 +174,7 @@ export async function getReviewQueue(
           stock_status: it.stock_status ?? null,
           stock_sizes: it.stock_sizes ?? null,
         }
+        ageOf.set(it.item_id, weeksOld(it as any))
         return { anchor, text: itemSearchText(it) }
       })
       .filter(({ anchor: a }) => (mode === 'exactly-one' ? a.existingCount === 1 : a.existingCount < TARGET))
@@ -205,8 +218,14 @@ export async function getReviewQueue(
         ;[pool[i], pool[j]] = [pool[j], pool[i]]
       }
     }
+    // NEWEST FIRST (2026-12-20): among anchors that need outfits equally, the
+    // newest arrivals lead and marked-down or archive pieces come last. A
+    // refresh still reshuffles, within "arrived in the last two months" and
+    // "older", so old stock no longer leads a fresh page.
+    const age = (a: ReviewAnchor) => ageOf.get(a.item_id) ?? 520
+    const band = (a: ReviewAnchor) => (age(a) <= RECENT_WEEKS ? 0 : 1)
     const anchors = pool
-      .sort((a, b) => a.existingCount - b.existingCount || (shuffle ? 0 : a.product_name.localeCompare(b.product_name)))
+      .sort((a, b) => a.existingCount - b.existingCount || (shuffle ? band(a) - band(b) : age(a) - age(b) || a.product_name.localeCompare(b.product_name)))
       .slice(0, limit)
 
     return { anchors, brands, types, colours }
@@ -221,6 +240,12 @@ export interface ComposeForReviewOpts {
   libraryFilter?: (it: any) => boolean
   count?: number
   occasion?: string | null
+  /** Pieces to leave out altogether: what the styling checks blamed when an anchor is composed again. */
+  exclude?: Set<string>
+  /** A pull on each slot's shortlist: a labels project leans to its own labels' shoes and bags. */
+  prefer?: (it: any) => number
+  /** Hold every look to the whole of the styling checks (a redo), not only the ones the composer always applies. */
+  strictGate?: (all: any[]) => boolean
 }
 
 export async function composeForReview(anchorItemId: string, opts: ComposeForReviewOpts = {}): Promise<{
@@ -242,16 +267,75 @@ export async function composeForReview(anchorItemId: string, opts: ComposeForRev
     // THE REVIEW RECIPE (lib/review-compose): brand-tier-coherent slot pools,
     // House Style Constitution gate, Style Brain blend, diversity cap. Shared
     // with the Quality Lab so both surfaces compose the same way.
-    const narrowed = reviewLibrary(library, anchor, constraints)
-    const { picks, rejectionHits } = composeReviewLooks({
+    let narrowed = reviewLibrary(library, anchor, constraints)
+    if (opts.libraryFilter) narrowed = narrowed.filter(opts.libraryFilter)
+    if (opts.exclude?.size) narrowed = narrowed.filter((it) => !opts.exclude!.has(it.item_id))
+    // A piece with no pound price slips past the price point (nothing to
+    // compare) and cannot be shown with a price: a hundred Aquazzura pieces
+    // read from the UAE shop in dirhams were styled into everything
+    // (2026-12-20). Not composed until it has one.
+    // Nor is a piece that cannot be bought: the pool here is every ready
+    // piece, sold-out ones included (a sold-out The Row trouser was styled
+    // under a coat the same day).
+    narrowed = narrowed.filter((it: any) => Number(it.price_gbp) > 0 && sellable(it))
+    // What MYRA can already tell is wrong from the pieces is never composed:
+    // a tall boot under trousers, sandals with a coat, evening shoes with
+    // jeans, two colour pops (lib/review-checks).
+    const asPieces = (all: any[]) => all.map((item) => ({ item, slot: slotForItemType(item.item_type) }))
+    const base = {
       anchor,
-      library: opts.libraryFilter ? narrowed.filter(opts.libraryFilter) : narrowed,
+      library: narrowed,
       styleModel,
       learnedPairs,
       noTwins: true,
       count: opts.count,
       occasion: opts.occasion ?? null,
-    })
+      shortlistAdjust: opts.prefer,
+      finishBrandCap: REVIEW_FINISH_BRAND_CAP,
+    }
+    const fullGate = (all: any[]) => passesStylingGate(asPieces(all)) && (!opts.strictGate || opts.strictGate(all))
+    const coreGate = (all: any[]) => passesStylingGate(asPieces(all), COMPOSER_GATE_CORE)
+    // Three rungs, each used only if the one before left the set short:
+    //   1. the whole gate, pieces MYRA has not read yet held back (their
+    //      colour match reads as a false 100, which is how one label's shoes
+    //      came to lead half a project);
+    //   2. the whole gate, unread pieces let in at face value — a sparse
+    //      anchor (a marked-down gown with twenty combinations in all) has
+    //      little else;
+    //   3. only what is wrong whatever else is true. The styling checks say
+    //      on the card what each of those gets wrong. A redo (strictGate)
+    //      never reaches this rung: it exists to find a look that passes.
+    const rungs: (() => ReturnType<typeof composeReviewLooks>)[] = [
+      () => composeReviewLooks({ ...base, unscoredPenalty: REVIEW_UNSCORED_PENALTY, lookGate: fullGate }),
+      () => composeReviewLooks({ ...base, lookGate: fullGate }),
+      ...(opts.strictGate ? [] : [() => composeReviewLooks({ ...base, lookGate: coreGate })]),
+    ]
+    type Pick = ReturnType<typeof composeReviewLooks>['picks'][number]
+    const want = opts.count ?? REVIEW_PICK_COUNT
+    const picks: Pick[] = []
+    const rejectionHits: ReturnType<typeof composeReviewLooks>['rejectionHits'] = []
+    const use = new Map<string, number>()
+    const keyOf = (p: Pick) => p.items.map((i) => i.item.item_id).sort().join('|')
+    const clothesOf = (p: Pick) => p.items.filter((i) => i.slot !== 'shoe' && i.slot !== 'bag' && i.slot !== 'jewellery').map((i) => i.item.item_id).sort().join('|')
+    const take = (list: Pick[], cap: number) => {
+      for (const p of list) {
+        if (picks.length >= want) return
+        if (picks.some((t) => keyOf(t) === keyOf(p) || (clothesOf(t) !== '' && clothesOf(t) === clothesOf(p)))) continue
+        if (p.items.some((i) => (use.get(i.item.item_id) ?? 0) >= cap)) continue
+        p.items.forEach((i) => use.set(i.item.item_id, (use.get(i.item.item_id) ?? 0) + 1))
+        picks.push(p)
+      }
+    }
+    const made: Pick[][] = []
+    for (const rung of rungs) {
+      if (picks.length >= want) break
+      const res = rung()
+      if (!made.length) rejectionHits.push(...res.rejectionHits)
+      made.push(res.picks)
+      take(res.picks, REVIEW_MAX_USES_PER_ITEM)
+    }
+    // Last resort: the same shoe a third time rather than fewer looks.
+    for (const list of made) take(list, Infinity)
     void recordHouseRejections(rejectionHits, anchorItemId)
 
     const candidates = reviewCandidatesFromPicks(anchor, picks, { styleModel, constraints, approvedVectors, config })

@@ -64,6 +64,8 @@ export interface ClientView {
   occasions?: string[]
   /** Pictures she dropped into INSPO TO OUTFIT, newest first. */
   inspirations?: ClientInspiration[]
+  /** Her first looks are being styled right now: say so, and look again shortly. */
+  firstLooks?: boolean
   error?: string
 }
 
@@ -87,10 +89,27 @@ export async function memberForCurrentUser(): Promise<{ memberId: string; name: 
   return me && !me.test ? { memberId: me.memberId, name: me.name } : null
 }
 
+/** Whose looks to show: her, or Chloe testing as her from HER VIEW. Reads
+ *  only; anything that records what she did stays on memberForCurrentUser.
+ *  (memberForCurrentUser here left HER VIEW's Looks reading "still setting
+ *  things up" for every member.) */
+const memberToShow = () => resolveClientMember()
+
 export async function loadMyLooks(): Promise<ClientView> {
-  const me = await memberForCurrentUser()
+  const me = await memberToShow()
   if (!me) return { memberId: null, name: '', looks: [], unread: 0 }
-  return loadLooksFor(me.memberId)
+  const view = await loadLooksFor(me.memberId)
+  // Nothing she can see (the page shows only photographed looks): her first
+  // looks start now, once (ensureFirstLooks), and the page refreshes until they
+  // land. Previewing a member with no login of her own never fills her shelf.
+  if (!view.error && view.memberId && !view.looks.some((l) => l.image_url) && !(me.test && !me.authUserId)) {
+    try {
+      const { ensureFirstLooks } = await import('@/lib/review-to-members')
+      const { state } = await ensureFirstLooks(createAdminClient(), me.memberId, me.test ? 'her view' : 'empty looks')
+      view.firstLooks = state !== 'has looks'
+    } catch (err) { console.error('[first looks]', me.memberId, err) }
+  }
+  return view
 }
 
 async function loadLooksFor(memberId: string): Promise<ClientView> {

@@ -57,10 +57,11 @@ export function whyNotForHer(
   anchor: ItemWithBrand,
   rest: { item: ItemWithBrand; slot: Slot }[],
   age?: { range: string | null; registerOf: (brandId: string | null | undefined) => number | null },
-  opts: { acceptsSecondHand?: boolean } = {},
+  opts: { acceptsSecondHand?: boolean; allBrands?: boolean } = {},
 ): string | null {
-  if (!graph.weights.size) return 'no taste graph yet'
-  if (!graph.weights.has(String(anchor.brand_id ?? ''))) return `${anchor.brand?.name ?? 'the anchor label'} is not in her graph`
+  // allBrands: any label may lead (her first looks only). Labels she turned away still never show.
+  if (!opts.allBrands && !graph.weights.size) return 'no taste graph yet'
+  if (!opts.allBrands && !graph.weights.has(String(anchor.brand_id ?? ''))) return `${anchor.brand?.name ?? 'the anchor label'} is not in her graph`
   for (const it of [anchor, ...rest.map((r) => r.item)]) {
     const label = `${it.brand?.name ?? ''} ${it.product_name}`.trim()
     // A look built around someone's own wardrobe piece is theirs alone: no one else can buy it.
@@ -139,7 +140,7 @@ async function alreadyHers(admin: any, memberId: string, itemSet: Set<string>): 
 }
 
 /** Today's studio delivery for her (made on first use, with one note), then the look on the end of it. */
-async function landLook(admin: any, memberId: string, items: ReturnType<typeof toLookItem>[], vector: number[] | null): Promise<void> {
+async function landLook(admin: any, memberId: string, items: ReturnType<typeof toLookItem>[], vector: number[] | null, imageUrl: string | null = null): Promise<void> {
   const label = `${STUDIO_PREFIX} · ${isoDay()}`
   const now = new Date().toISOString()
   let { data: delivery } = await admin
@@ -168,6 +169,9 @@ async function landLook(admin: any, memberId: string, items: ReturnType<typeof t
     position: (last?.position ?? 0) + 1,
     taste_vector: vector,
     items,
+    // The outfit's own model photo, where the look it came from had one: her
+    // Looks page shows only looks with a photo, so one without never appears.
+    ...(imageUrl ? { image_url: imageUrl } : {}),
     notes: null,
     approved_at: now,
     visible_to_client: true,
@@ -191,16 +195,36 @@ async function landLook(admin: any, memberId: string, items: ReturnType<typeof t
  *   whyNotForHer passes (buyable, no one's own wardrobe, pre-loved only if she
  *     opted in, her avoids, budget, age reach, her rules + stylist nevers)
  *   nothing is known to be out of her size, and she doesn't already have it.
- * Ranked by how many pieces are from her named labels, then newest; no two
+ * Looks that already have their model photo come first and bring it with
+ * them (her Looks page shows only photographed looks: until 2026-12-13 every
+ * caught-up look landed without one, so a new member opened an empty page).
+ * Then ranked by how many pieces are from her named labels, then newest; no two
  * share more than one piece; at most CATCH_UP_MAX land, so a first open is a
  * shelf, not a flood. Stock and price are read fresh. Safe to run again.
  */
 export const CATCH_UP_DAYS = 60
 export const CATCH_UP_MAX = 12
+
+/**
+ * How many first looks she gets: every photographed outfit her labels relate
+ * to (led by a label she named, or a neighbour of one), so the shelf feels
+ * full (Chloe, 2026-12-21: "have as many outfits as the brands relate to").
+ * FIRST_LOOKS_FULL only keeps one run inside the time a request is given.
+ * With no labels named, every label is hers ("just assume all brands"), so
+ * her shelf fills the same way from any label. For a member who did name
+ * labels, any-label looks only make up the first twelve (anyLabelTo).
+ */
+export const FIRST_LOOKS_FULL = 60
+const firstShelf = (brandCount: number, have: number) => ({
+  first: true, have, max: FIRST_LOOKS_FULL - have, anyLabelTo: brandCount > 0 ? CATCH_UP_MAX : FIRST_LOOKS_FULL,
+})
 const NAMED_WEIGHT = 0.8
 
+/** A studio shoot on a model. Never a picture of a member's own avatar, which is hers alone. */
+const isModelPhoto = (url: unknown): url is string => typeof url === 'string' && /\/(higgsfield-shoots|editorial-shoots)\//.test(url)
+
 export async function catchUpStudioLooks(
-  admin: any, memberId: string, opts: { days?: number; max?: number; dryRun?: boolean } = {},
+  admin: any, memberId: string, opts: { days?: number; max?: number; dryRun?: boolean; first?: boolean; have?: number; anyLabelTo?: number } = {},
 ): Promise<{ landed: number; checked: number; suits: number; reason?: string }> {
   const days = opts.days ?? CATCH_UP_DAYS
   const max = opts.max ?? CATCH_UP_MAX
@@ -214,7 +238,8 @@ export async function catchUpStudioLooks(
     loadMemberAgeRanges(admin, [memberId]), loadAgeRegisters(admin),
   ])
   if (!taste) return { landed: 0, checked: 0, suits: 0, reason: 'no taste profile' }
-  if (!graph.weights.size) return { landed: 0, checked: 0, suits: 0, reason: 'no taste graph yet' }
+  // No labels named: nothing, except for her first looks, when every label is hers.
+  if (!graph.weights.size && !opts.first) return { landed: 0, checked: 0, suits: 0, reason: 'no taste graph yet' }
   const age = { range: ages.get(memberId) ?? null, registerOf: (id: string | null | undefined) => (id ? registers.get(String(id)) ?? null : null) }
   const named = (it: { brand_id?: string | null }) => (graph.weights.get(String(it.brand_id ?? '')) ?? 0) >= NAMED_WEIGHT
   const inGraph = (it: { brand_id?: string | null }) => graph.weights.has(String(it.brand_id ?? ''))
@@ -224,15 +249,28 @@ export async function catchUpStudioLooks(
   const otherIds = ((realOthers ?? []) as any[]).map((r) => r.member_id as string)
   if (!otherIds.length) return { landed: 0, checked: 0, suits: 0 }
   const since = new Date(Date.now() - days * 864e5).toISOString()
-  const { data: looks } = await admin
-    .from('pilot_look').select('items, created_at, delivery:delivery_id!inner(member_id)')
+  let pool = admin
+    .from('pilot_look').select('items, image_url, created_at, delivery:delivery_id!inner(member_id)')
     .in('delivery.member_id', otherIds).eq('visible_to_client', true).not('approved_at', 'is', null)
     .gte('created_at', since).order('created_at', { ascending: false }).limit(3000)
+  // Her first looks have to be seen, so only photographed ones are read.
+  if (opts.first) pool = pool.not('image_url', 'is', null)
+  const [{ data: looks, error: poolError }, { data: hers, error: hersError }] = await Promise.all([
+    pool,
+    admin.from('pilot_look').select('look_id, image_url, items, delivery:delivery_id!inner(member_id)').eq('delivery.member_id', memberId),
+  ])
+  if (poolError || hersError) throw new Error((poolError ?? hersError).message)
+  const keyOf = (l: any) => ((l.items ?? []) as any[]).map((i) => i?.item_id).filter(Boolean).sort().join(',')
+  const herLooks = new Map<string, { look_id: string; image_url: string | null }>(((hers ?? []) as any[]).map((l) => [keyOf(l), l]))
   const sets = new Map<string, string[]>()
+  // The same pieces shown to two members are one outfit: any copy's photo is its photo.
+  const photos = new Map<string, string>()
   for (const l of (looks ?? []) as any[]) {
     const ids = ((l.items ?? []) as any[]).map((i) => i?.item_id).filter(Boolean) as string[]
     const key = [...ids].sort().join(',')
-    if (ids.length >= 2 && !sets.has(key)) sets.set(key, ids)
+    if (ids.length < 2) continue
+    if (!sets.has(key)) sets.set(key, ids)
+    if (isModelPhoto(l.image_url) && !photos.has(key)) photos.set(key, l.image_url as string)
   }
 
   // Every piece in one read, then each look judged in memory.
@@ -243,42 +281,126 @@ export async function catchUpStudioLooks(
     for (const r of (rows ?? []) as ItemWithBrand[]) byId.set(r.item_id, r)
   }
 
-  const suits: { ids: string[]; pieces: ItemWithBrand[]; score: number }[] = []
-  for (const ids of Array.from(sets.values())) {
+  const suits: { ids: string[]; pieces: ItemWithBrand[]; score: number; tier: number; photo: string | null }[] = []
+  for (const [key, ids] of Array.from(sets.entries())) {
     const pieces = ids.map((id) => byId.get(id)).filter(Boolean) as ItemWithBrand[]
     if (pieces.length !== ids.length) continue
-    const lead = pieces.findIndex(named)
-    if (lead < 0) continue
-    if (pieces.filter(inGraph).length * 2 < pieces.length) continue
+    const photo = photos.get(key) ?? null
+    if (opts.first && !photo) continue
+    // 0: led by a label she named, half the look in her graph. 1: led by a
+    // neighbour of hers. 2: any label. Only first looks go past 0, and only to
+    // fill what is left of the shelf: a new member never opens an empty page.
+    let lead = pieces.findIndex(named)
+    let tier = 0
+    if (lead < 0 || pieces.filter(inGraph).length * 2 < pieces.length) {
+      if (!opts.first) continue
+      lead = pieces.findIndex(inGraph)
+      tier = lead < 0 ? 2 : 1
+      if (lead < 0) lead = 0
+    }
     const anchor = pieces[lead]
     const rest = pieces.filter((_, i) => i !== lead).map((item) => ({ item, slot: slotForItemType(item.item_type) as Slot }))
-    if (whyNotForHer(taste, graph, anchor, rest, age, { acceptsSecondHand: !!m.accepts_second_hand })) continue
-    suits.push({ ids, pieces: [anchor, ...rest.map((r) => r.item)], score: pieces.filter(named).length })
+    if (whyNotForHer(taste, graph, anchor, rest, age, { acceptsSecondHand: !!m.accepts_second_hand, allBrands: tier === 2 })) continue
+    suits.push({ ids, pieces: [anchor, ...rest.map((r) => r.item)], score: pieces.filter(named).length, tier, photo })
   }
-  suits.sort((a, b) => b.score - a.score) // stable: newest first within a score
+  // Photographed looks first (the ones she can see), then her named labels; stable: newest first within those.
+  suits.sort((a, b) => Number(!!b.photo) - Number(!!a.photo) || a.tier - b.tier || b.score - a.score)
 
   let landed = 0
   const picked: string[][] = []
   for (const s of suits) {
     if (landed >= max) break
+    // Any-label looks only fill the first twelve; the rest of a bigger shelf is her own labels.
+    if (s.tier === 2 && (opts.have ?? 0) + landed >= (opts.anyLabelTo ?? CATCH_UP_MAX)) continue
     if (picked.some((p) => p.filter((id) => s.ids.includes(id)).length > 1)) continue
     const lookItems = s.pieces.map(toLookItem)
     const sizes = await checkSizesForMember(admin, memberId, lookItems, 'unknown')
     if (lookItems.some((p) => p.item_id && sizes.get(p.item_id)?.verdict === 'not_in_size')) continue
-    if (await alreadyHers(admin, memberId, new Set(s.ids))) continue
+    const mine = herLooks.get([...s.ids].sort().join(','))
+    if (mine) {
+      // She has it without its photo, so she has never seen it: hang the photo.
+      if (mine.image_url || !s.photo) continue
+      picked.push(s.ids)
+      if (!opts.dryRun) await admin.from('pilot_look').update({ image_url: s.photo }).eq('look_id', mine.look_id).is('image_url', null)
+      landed++
+      continue
+    }
     picked.push(s.ids)
     if (!opts.dryRun) {
-      await landLook(admin, memberId, lookItems.map((p) => ({ ...p, size: (p.item_id && sizes.get(p.item_id)?.label) || p.size })), lookVectorFromItems(s.pieces as any[]))
+      await landLook(admin, memberId, lookItems.map((p) => ({ ...p, size: (p.item_id && sizes.get(p.item_id)?.label) || p.size })), lookVectorFromItems(s.pieces as any[]), s.photo)
     }
     landed++
   }
   return { landed, checked: sets.size, suits: suits.length }
 }
 
+/**
+ * EVERY NEW MEMBER ARRIVES TO LOOKS (Chloe, 2026-12-17: Beatrice joined from
+ * TRY MYRA and her Looks were empty).
+ *
+ * The runs at "new member" and "first welcome" both fire before the open door
+ * has asked for her brands, so they found nothing and nothing ran again. This
+ * runs at Enter MYRA, and again from her Looks room if the shelf is still
+ * empty. Only photographed looks count, because only those show. Her named
+ * labels come first; what they cannot fill, and everything when she picked no
+ * brands, comes from every label (Chloe: "just assume all brands"), still
+ * inside her budget, size, age and nevers.
+ *
+ * One run at a time: a stamp on her login (and in this process) holds repeats
+ * back, and a run that found nothing may try again a few minutes later.
+ */
+export const FIRST_LOOKS_MIN = 6
+const FIRST_LOOKS_RETRY_MS = 5 * 60_000
+const firstLooksRuns = new Map<string, number>()
+
+export async function ensureFirstLooks(
+  admin: any, memberId: string, why: string, opts: { min?: number } = {},
+): Promise<{ state: 'has looks' | 'running' | 'started'; run?: Promise<void> }> {
+  if (memberId === REAL_MEMBER_IDS.chloe) return { state: 'has looks' }
+  const [{ data: m, error }, { count, error: countError }] = await Promise.all([
+    admin.from('pilot_member').select('auth_user_id, is_synthetic, brands').eq('member_id', memberId).maybeSingle(),
+    admin.from('pilot_look').select('look_id, delivery:delivery_id!inner(member_id)', { count: 'exact', head: true })
+      .eq('delivery.member_id', memberId).eq('visible_to_client', true).not('image_url', 'is', null),
+  ])
+  if (error || countError) throw new Error((error ?? countError).message)
+  if (!m || m.is_synthetic || (count ?? 0) >= (opts.min ?? 1)) return { state: 'has looks' }
+
+  const recent = (at: number | undefined) => !!at && Date.now() - at < FIRST_LOOKS_RETRY_MS
+  if (recent(firstLooksRuns.get(memberId))) return { state: 'running' }
+  firstLooksRuns.set(memberId, Date.now())
+  if (m.auth_user_id) {
+    const { data } = await admin.auth.admin.getUserById(m.auth_user_id)
+    if (recent(Date.parse(String(data?.user?.user_metadata?.first_looks_at ?? '')))) return { state: 'running' }
+    // Only this key: the server merges it, so a welcome being recorded at the same moment is not undone.
+    await admin.auth.admin.updateUserById(m.auth_user_id, { user_metadata: { first_looks_at: new Date().toISOString() } })
+  }
+  return { state: 'started', run: catchUpStudioLooksLater(admin, memberId, why, firstShelf(Array.isArray(m.brands) ? m.brands.length : 0, count ?? 0)) }
+}
+
+/**
+ * Bring one member's shelf up to her cap (FIRST_LOOKS_FULL), waiting for it.
+ * For the admin route that fills shelves after the fact; safe to run again.
+ */
+export async function topUpFirstLooks(
+  admin: any, memberId: string, opts: { dryRun?: boolean } = {},
+): Promise<{ before: number; cap: number; landed: number; reason?: string }> {
+  const [{ data: m }, { count }] = await Promise.all([
+    admin.from('pilot_member').select('brands, is_synthetic').eq('member_id', memberId).maybeSingle(),
+    admin.from('pilot_look').select('look_id, delivery:delivery_id!inner(member_id)', { count: 'exact', head: true })
+      .eq('delivery.member_id', memberId).eq('visible_to_client', true).not('image_url', 'is', null),
+  ])
+  const before = count ?? 0
+  const cap = FIRST_LOOKS_FULL
+  if (!m || m.is_synthetic || before >= cap) return { before, cap, landed: 0 }
+  const r = await catchUpStudioLooks(admin, memberId, { ...firstShelf(Array.isArray(m.brands) ? m.brands.length : 0, before), dryRun: opts.dryRun })
+  return { before, cap, landed: r.landed, reason: r.reason }
+}
+
 /** catchUpStudioLooks in the background, so the save that triggered it returns at once. */
-export function catchUpStudioLooksLater(admin: any, memberId: string, why: string): void {
-  const run = catchUpStudioLooks(admin, memberId)
+export function catchUpStudioLooksLater(admin: any, memberId: string, why: string, opts: { first?: boolean; max?: number; have?: number; anyLabelTo?: number } = {}): Promise<void> {
+  const run = catchUpStudioLooks(admin, memberId, opts)
     .then((r) => console.log(`[new-member looks ${why}]`, memberId, r))
     .catch((err) => console.error(`[new-member looks ${why}]`, memberId, err))
   try { waitUntil(run) } catch { /* outside a request: the promise simply runs */ }
+  return run
 }

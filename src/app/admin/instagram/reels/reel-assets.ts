@@ -320,6 +320,17 @@ export function photoSprite(url: string, width: 600 | 2400): Promise<Sprite | nu
   return made
 }
 
+let lettered: Promise<void> | null = null
+/** Archivo, for the words on a film: a canvas only draws a face the page has already loaded.
+ *  If it will not load the words are drawn in the site's own face instead. */
+function lettering(): Promise<void> {
+  lettered ??= Promise.all([['ExtraBold', '800'], ['Medium', '500']].map(async ([file, weight]) => {
+    const face = new FontFace('Archivo', `url(/fonts/Archivo-${file}.woff)`, { weight, style: 'normal' })
+    document.fonts.add(await face.load())
+  })).then(() => undefined, () => { lettered = null })
+  return lettered
+}
+
 let icon: Promise<Sprite | null> | null = null
 /** The MYRA logo, trimmed to its letters. */
 function iconSprite(): Promise<Sprite | null> {
@@ -352,7 +363,7 @@ export async function buildScene(choices: FrameChoice[], opts: { size: 256 | 640
   const film = opts.film ?? 'piece-to-outfit'
   const uses = videoTemplate(film).uses
   const words = opts.words?.trim() || null
-  const icon = await iconSprite()
+  const [icon] = await Promise.all([iconSprite(), lettering()])
   const cuts = opts.size === 640 ? 'ask' : 'known'
   const own = videoTemplate(film).source === 'icon'
 

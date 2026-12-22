@@ -57,9 +57,24 @@ const JWT_TTL_MS = 40 * 60_000
 
 const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
 
+/**
+ * The .p8 as Node can read it, however it was pasted into the env box: with
+ * its line breaks turned into spaces or written as \n, wrapped in quotes, or
+ * without its BEGIN/END lines. (Pasted as one line it failed with "DECODER
+ * routines::unsupported", and no push was ever sent: found 2026-12-21.)
+ */
+export function readP8(raw: string): string {
+  const body = raw
+    .replace(/\\[nr]/g, '\n')
+    .replace(/-----[A-Z ]+-----/g, '')
+    .replace(/[^A-Za-z0-9+/=]/g, '')
+  if (!body) return ''
+  return `-----BEGIN PRIVATE KEY-----\n${body.match(/.{1,64}/g)!.join('\n')}\n-----END PRIVATE KEY-----\n`
+}
+
 function providerToken(): string {
   if (jwtCache && Date.now() - jwtCache.at < JWT_TTL_MS) return jwtCache.token
-  const key = String(process.env.APNS_KEY ?? '').replace(/\\n/g, '\n').trim()
+  const key = readP8(String(process.env.APNS_KEY ?? ''))
   const keyId = String(process.env.APNS_KEY_ID ?? '').trim()
   const teamId = String(process.env.APNS_TEAM_ID ?? '2LSB76B969').trim()
   if (!key || !keyId) throw new Error('APNS_KEY and APNS_KEY_ID are not set')

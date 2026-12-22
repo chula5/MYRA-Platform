@@ -5,16 +5,18 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { isAdminRequest } from '@/lib/admin-request'
-import { createReviewProject, listReviewProjects, type ProjectKind } from '@/lib/review-projects'
+import { createReviewProject, listReviewProjects, nudgeShootQueue, type ProjectKind } from '@/lib/review-projects'
 import { intakeScreenshot } from '@/lib/review-screenshot'
 import { intakeInspiration, type ProjectInspiration } from '@/lib/review-inspiration'
 import { MAX_SCREENSHOT_BYTES } from '@/lib/screenshot-save'
+import { projectWorld, worldBrief } from '@/lib/review-worlds'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
 export async function GET() {
   if (!(await isAdminRequest())) return NextResponse.json({ projects: [], error: 'Not authorised' }, { status: 401 })
+  void nudgeShootQueue()
   return NextResponse.json(await listReviewProjects())
 }
 
@@ -25,7 +27,23 @@ export async function POST(req: NextRequest) {
   const brief = String(fd.get('brief') ?? '').trim()
   const kind = (String(fd.get('kind') ?? 'looks') === 'three_ways' ? 'three_ways' : 'looks') as ProjectKind
   const anchors = Number(fd.get('anchors')) || 20
+  // MYRA PICKS: on unless the strip turned it off.
+  const autoPick = String(fd.get('auto') ?? '1') !== '0'
   const file = fd.get('file')
+
+  // A WORLD tapped in the strip (the onboarding brand groups, lib/review-worlds):
+  // the same project as a typed brief, composed from that world's labels.
+  const worldKey = String(fd.get('world') ?? '').trim()
+  if (worldKey) {
+    const world = projectWorld(worldKey)
+    if (!world) return NextResponse.json({ error: 'MYRA does not know that world' }, { status: 400 })
+    const made = await createReviewProject({
+      brief: worldBrief(world), kind, targetAnchors: anchors, autoPick,
+      title: kind === 'three_ways' ? `${world.name} · three ways` : world.name,
+    })
+    if (made.error) return NextResponse.json({ error: made.error }, { status: 400 })
+    return NextResponse.json({ project: made.project, intake: null })
+  }
 
   // The picture is ONE PIECE to build around (the default), or a WHOLE LOOK to compose in the style of.
   const asLook = String(fd.get('picture') ?? '') === 'look'
@@ -59,7 +77,7 @@ export async function POST(req: NextRequest) {
     intake = piece
     }
   }
-  const res = await createReviewProject({ brief: brief || null, kind, anchor, inspiration, targetAnchors: anchors })
+  const res = await createReviewProject({ brief: brief || null, kind, anchor, inspiration, targetAnchors: anchors, autoPick })
   if (res.error) return NextResponse.json({ error: res.error }, { status: 400 })
   return NextResponse.json({ project: res.project, intake: intake ? { read: intake.read, how: intake.how, message: intake.message } : null })
 }

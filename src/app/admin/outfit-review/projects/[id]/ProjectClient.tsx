@@ -10,6 +10,11 @@
 // with UNDO, as every outfit-creating view has; PICK makes the draft outfit
 // and queues its Higgsfield shoot (the drain runs it, the card shows the shot
 // when it lands); SKIP teaches the Style Brain and can be undone.
+//
+// MYRA PICKS (lib/review-autopick): each anchor's looks are put through the
+// styling checks, the best is picked and shot before Chloe arrives. Her pick
+// carries a MYRA'S PICK badge and what it passed, with KEEP (now it is her
+// yes) and NOT THIS ONE; a look that failed says which check and why.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -17,6 +22,52 @@ import { thumbUrl } from '@/lib/image-utils'
 import { PICKER_COLOURS, PICKER_TYPES } from '@/components/admin/ItemPickerModal'
 import type { ReviewItem } from '@/app/admin/outfit-review/actions'
 import type { ReviewProject, ReviewProjectLook, ProjectAnchor } from '@/lib/review-projects'
+import type { LookCheckResult } from '@/lib/review-checks'
+
+// The check groups, in the order a stylist asks them (lib/review-checks, which a client file cannot import).
+const CHECK_GROUPS: { key: string; name: string }[] = [
+  { key: 'ready', name: 'READY TO SHOOT' },
+  { key: 'colour', name: 'COLOUR' },
+  { key: 'shoes', name: 'SHOES' },
+  { key: 'bag', name: 'BAG' },
+  { key: 'clothes', name: 'THE CLOTHES TOGETHER' },
+  { key: 'taste', name: 'YOUR TASTE' },
+  { key: 'eye', name: 'MYRA’S EYE ON THE PHOTOS' },
+]
+const groupName = (k: string) => CHECK_GROUPS.find((g) => g.key === k)?.name ?? k.toUpperCase()
+/** A look MYRA picked that Chloe has not yet kept or turned down. */
+const isMyraPick = (l: ReviewProjectLook) => l.decision === 'picked' && l.picked_by === 'myra' && !l.confirmed_at
+
+/** What a look was asked and how it answered: the fails in words, the rest behind a tap. */
+function ChecksPanel({ checks }: { checks: LookCheckResult[] }) {
+  const fails = checks.filter((c) => c.status === 'fail')
+  const passes = checks.filter((c) => c.status === 'pass').length
+  const unknowns = checks.filter((c) => c.status === 'unknown').length
+  return (
+    <div className="mb-2">
+      {fails.map((c) => (
+        <p key={c.key} className="text-[9px] tracking-[0.06em] text-[#B83A3A] leading-relaxed">✕ {groupName(c.group)} · {(c.note ?? c.label).toUpperCase()}</p>
+      ))}
+      <details className="group/checks">
+        <summary className="cursor-pointer list-none text-[9px] tracking-[0.1em] text-[#7C838B] hover:text-[#0A0A0A]">
+          {fails.length === 0 ? '✓ ' : ''}{passes} OF {checks.length} CHECKS PASSED{unknowns ? ` · ${unknowns} LEFT TO THE EYE` : ''} <span className="underline underline-offset-2">SEE ALL</span>
+        </summary>
+        <div className="mt-1.5 space-y-1.5 border-l border-[#E2E0DB] pl-2.5">
+          {CHECK_GROUPS.filter((g) => checks.some((c) => c.group === g.key)).map((g) => (
+            <div key={g.key}>
+              <p className="text-[8px] tracking-[0.16em] text-[#A8A8A4]">{g.name}</p>
+              {checks.filter((c) => c.group === g.key).map((c) => (
+                <p key={c.key} className={`text-[9px] tracking-[0.04em] leading-relaxed ${c.status === 'fail' ? 'text-[#B83A3A]' : c.status === 'unknown' ? 'text-[#A8A8A4]' : 'text-[#4A4E57]'}`}>
+                  {c.status === 'pass' ? '✓' : c.status === 'fail' ? '✕' : '?'} {c.label}{c.note ? <span className="text-[#7C838B]"> — {c.note}</span> : null}
+                </p>
+              ))}
+            </div>
+          ))}
+        </div>
+      </details>
+    </div>
+  )
+}
 
 const SLOT_LABEL: Record<string, string> = {
   outerwear: 'OUTERWEAR', top: 'TOP', bottom: 'BOTTOM', dress: 'DRESS',
@@ -26,7 +77,7 @@ const CHIP = 'px-3 py-1.5 text-[9px] tracking-[0.1em] rounded-full border transi
 const CHIP_ON = 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
 const CHIP_OFF = 'text-[#6B6B6B] border-[#E2E0DB] hover:border-[#0A0A0A]'
 
-type Filter = 'pending' | 'picked' | 'skipped' | 'all'
+type Filter = 'myra' | 'pending' | 'picked' | 'skipped' | 'all'
 type SwapTarget = { look: ReviewProjectLook; itemIdx: number; slot: string; mode: 'swap' | 'add' }
 
 async function fetchOptions(params: { mode: 'swap' | 'add'; anchor: string; slot?: string; present?: string[]; exclude: string[]; q: string; brand?: string; colour?: string; itemType?: string }) {
@@ -56,7 +107,9 @@ function StockTag({ item }: { item: { stock_status?: string | null; stock_sizes?
 function statusLine(p: ReviewProject): string {
   switch (p.status) {
     case 'queued': return 'QUEUED — STARTS IN A MOMENT'
-    case 'running': return p.anchors_total === 0 ? (p.kind === 'inspiration' ? 'FINDING PIECES IN THIS STYLE…' : p.anchor_item_id ? 'STYLING YOUR PIECE…' : 'READING THE BRIEF AND THE LIBRARY…') : `STYLING ANCHOR ${Math.min(p.anchors_tried + 1, p.anchors_total)} OF ${p.anchors_total}`
+    case 'running': return p.anchors_total === 0 ? (p.kind === 'inspiration' ? 'FINDING PIECES IN THIS STYLE…' : p.anchor_item_id ? 'STYLING YOUR PIECE…' : 'READING THE BRIEF AND THE LIBRARY…')
+      : p.auto_pick && p.anchors_tried >= p.anchors_total ? `CHECKING THE LOOKS AND PICKING ONE PER ANCHOR · ${Object.keys(p.pick_log ?? {}).length} OF ${p.anchors_total} DONE`
+      : `STYLING ANCHOR ${Math.min(p.anchors_tried + 1, p.anchors_total)} OF ${p.anchors_total}${p.auto_pick ? ' · CHECKING AND PICKING AS IT GOES' : ''}`
     case 'paused': return `PAUSED AT ${p.anchors_tried} OF ${p.anchors_total || p.target_anchors}`
     case 'failed': return (p.error ?? 'FAILED').toUpperCase()
     default: return p.error ? p.error.toUpperCase() : `DONE · ${p.anchors_total} ANCHOR${p.anchors_total === 1 ? '' : 'S'}`
@@ -66,7 +119,8 @@ function statusLine(p: ReviewProject): string {
 export default function ProjectClient({ initialProject, initialLooks }: { initialProject: ReviewProject; initialLooks: ReviewProjectLook[] }) {
   const [project, setProject] = useState(initialProject)
   const [looks, setLooks] = useState(initialLooks)
-  const [filter, setFilter] = useState<Filter>('pending')
+  // Open on what MYRA picked, when she has: those are the ones ready to look at.
+  const [filter, setFilter] = useState<Filter>(initialLooks.some(isMyraPick) ? 'myra' : 'pending')
   const [busy, setBusy] = useState<Record<string, string>>({}) // look_id → what is happening
   const [history, setHistory] = useState<Record<string, ReviewItem[][]>>({}) // undo stacks
   const [error, setError] = useState<string | null>(null)
@@ -101,7 +155,7 @@ export default function ProjectClient({ initialProject, initialLooks }: { initia
   }
   function patchLook(next: ReviewProjectLook) { setLooks((ls) => ls.map((l) => (l.look_id === next.look_id ? next : l))) }
 
-  async function lookAction(look: ReviewProjectLook, action: 'pick' | 'skip' | 'restore' | 'reshoot') {
+  async function lookAction(look: ReviewProjectLook, action: 'pick' | 'skip' | 'restore' | 'reshoot' | 'keep') {
     setBusy((b) => ({ ...b, [look.look_id]: action }))
     setError(null)
     const j = await post({ action, lookId: look.look_id })
@@ -164,9 +218,24 @@ export default function ProjectClient({ initialProject, initialLooks }: { initia
     void saveItems(swap.look, items)
   }
 
-  const counts = { pending: 0, picked: 0, skipped: 0 }
-  for (const l of looks) counts[l.decision]++
-  const shown = looks.filter((l) => filter === 'all' || l.decision === filter)
+  const counts = { pending: 0, picked: 0, skipped: 0, myra: 0 }
+  for (const l of looks) { counts[l.decision]++; if (isMyraPick(l)) counts.myra++ }
+  const shown = looks
+    .filter((l) => filter === 'all' || (filter === 'myra' ? isMyraPick(l) : l.decision === filter))
+    // Within an anchor: MYRA's pick first, then the looks that passed, then the rest.
+    .map((l, i) => ({ l, i, rank: l.picked_by === 'myra' && l.decision === 'picked' ? 0 : l.decision === 'picked' ? 1 : l.checks && !l.checks.some((c) => c.status === 'fail') ? 2 : 3 }))
+    .sort((a, b) => a.l.anchor_index - b.l.anchor_index || a.rank - b.rank || a.i - b.i)
+    .map((x) => x.l)
+  // Anchors with no pick yet: what MYRA, PICK FOR ME would work through.
+  const anchorsWithoutPick = new Set(looks.map((l) => l.anchor_index)).size - new Set(looks.filter((l) => l.decision === 'picked').map((l) => l.anchor_index)).size
+  const [asking, setAsking] = useState(false)
+  async function askMyraToPick() {
+    setAsking(true); setError(null)
+    const j = await post({ action: 'autopick' })
+    setAsking(false)
+    if (j?.error) { setError(j.error); return }
+    void refresh()
+  }
 
   // Groups: by anchor (looks kind), by way then anchor (three ways reads better per anchor too) — one group per anchor.
   const groups: { key: string; anchor: ProjectAnchor; looks: ReviewProjectLook[] }[] = []
@@ -194,6 +263,11 @@ export default function ProjectClient({ initialProject, initialLooks }: { initia
             )}
             {(project.status === 'paused' || project.status === 'failed') && (
               <button onClick={async () => { await post({ action: 'resume' }); void refresh() }} className={`${CHIP} ${CHIP_ON}`}>RESUME</button>
+            )}
+            {project.status === 'done' && anchorsWithoutPick > 0 && (
+              <button onClick={askMyraToPick} disabled={asking} className={`${CHIP} ${CHIP_ON}`} title="MYRA checks every look, picks the best of each anchor that has no pick yet, and sends it to Higgsfield">
+                {asking ? 'STARTING…' : `MYRA, PICK AND SHOOT THE BEST OF ${anchorsWithoutPick} ANCHOR${anchorsWithoutPick === 1 ? '' : 'S'} →`}
+              </button>
             )}
             {project.admin_project_id && (
               <Link href={`/admin/projects/${project.admin_project_id}`} className={`${CHIP} ${CHIP_OFF}`}>OPEN OUTFIT PROJECT →</Link>
@@ -241,16 +315,16 @@ export default function ProjectClient({ initialProject, initialLooks }: { initia
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {(['pending', 'picked', 'skipped', 'all'] as Filter[]).map((f) => (
+        {((counts.myra > 0 || project.auto_pick ? ['myra', 'pending', 'picked', 'skipped', 'all'] : ['pending', 'picked', 'skipped', 'all']) as Filter[]).map((f) => (
           <button key={f} onClick={() => setFilter(f)} className={`${CHIP} ${filter === f ? CHIP_ON : CHIP_OFF}`}>
-            {f === 'pending' ? 'TO REVIEW' : f.toUpperCase()} <span className="opacity-50">{f === 'all' ? looks.length : counts[f]}</span>
+            {f === 'myra' ? 'MYRA’S PICKS · YOURS TO KEEP' : f === 'pending' ? 'TO REVIEW' : f.toUpperCase()} <span className="opacity-50">{f === 'all' ? looks.length : counts[f]}</span>
           </button>
         ))}
       </div>
 
       {shown.length === 0 && (
         <p className="text-[11px] tracking-[0.1em] text-[#A8A8A4] py-16 text-center">
-          {live && looks.length === 0 ? 'MYRA IS COMPOSING — THE FIRST LOOKS LAND IN A MOMENT.' : filter === 'pending' && looks.length ? 'EVERY LOOK HERE HAS BEEN PICKED OR SKIPPED.' : 'NO LOOKS YET.'}
+          {live && looks.length === 0 ? 'MYRA IS COMPOSING — THE FIRST LOOKS LAND IN A MOMENT.' : filter === 'myra' ? (live ? 'MYRA IS STILL CHECKING — HER FIRST PICKS LAND IN A MOMENT.' : 'NO PICKS OF MYRA’S ARE WAITING FOR YOU.') : filter === 'pending' && looks.length ? 'EVERY LOOK HERE HAS BEEN PICKED OR SKIPPED.' : 'NO LOOKS YET.'}
         </p>
       )}
 
@@ -273,6 +347,15 @@ export default function ProjectClient({ initialProject, initialLooks }: { initia
               </div>
               <p className="text-[9px] tracking-[0.14em] text-[#A8A8A4] flex-shrink-0">{g.looks.length} LOOK{g.looks.length === 1 ? '' : 'S'}</p>
             </div>
+            {/* What MYRA did here: picked one, or why she could not. */}
+            {Object.entries(project.pick_log ?? {}).filter(([k]) => k === String(g.looks[0]?.anchor_index) || k.startsWith(`${g.looks[0]?.anchor_index}|`)).map(([k, e]) => (
+              <p key={k} className={`px-4 py-2 border-b border-[#E2E0DB] text-[9px] tracking-[0.08em] leading-relaxed ${e.status === 'picked' ? 'text-[#3D7A50]' : 'text-[#B83A3A]'}`}>
+                {k.includes('|') ? `${k.split('|')[1]} · ` : ''}
+                {e.status === 'picked'
+                  ? `✓ MYRA PICKED ONE${e.note ? ` — ${e.note.toUpperCase()}` : ''}`
+                  : `✕ MYRA DID NOT PICK HERE${e.attempts > 1 ? ` AFTER COMPOSING IT ${e.attempts} TIMES` : ''}${e.note ? ` — ${e.note.toUpperCase()}` : ''}`}
+              </p>
+            ))}
 
             <div className="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
               {g.looks.map((l, idx) => {
@@ -285,6 +368,8 @@ export default function ProjectClient({ initialProject, initialLooks }: { initia
                     <div className="flex items-center justify-between mb-1.5">
                       <div className="flex items-center gap-2 min-w-0">
                         <p className="text-[9px] tracking-[0.16em] text-[#6B6B6B] truncate">{l.way_label && project.kind !== 'inspiration' ? `WAY · ${l.way_label}` : `POTENTIAL OUTFIT ${String(idx + 1).padStart(2, '0')}`}</p>
+                        {l.picked_by === 'myra' && <span className="bg-[#0A0A0A] text-white text-[7px] tracking-[0.12em] px-1.5 py-0.5 rounded flex-shrink-0">MYRA’S PICK</span>}
+                        {l.attempt > 1 && <span className="border border-[#C9C7C2] text-[#7C838B] text-[7px] tracking-[0.12em] px-1.5 py-0.5 rounded flex-shrink-0">COMPOSED AGAIN · TRY {l.attempt}</span>}
                         {l.lane === 'fast' && <span className="bg-[#3D7A50] text-white text-[7px] tracking-[0.12em] px-1.5 py-0.5 rounded flex-shrink-0">FAST LANE</span>}
                       </div>
                       <p className="text-[9px] tracking-[0.12em] text-[#A8A8A4] flex-shrink-0">
@@ -299,7 +384,8 @@ export default function ProjectClient({ initialProject, initialLooks }: { initia
                         {l.echoes.length > 0 && <span>ECHO: {l.echoes[0].toUpperCase()}</span>}
                       </p>
                     )}
-                    {l.reasons.length > 0 && (
+                    {l.checks && l.checks.length > 0 && <ChecksPanel checks={l.checks} />}
+                    {!l.checks && l.reasons.length > 0 && (
                       <ul className="mb-2 space-y-0.5">
                         {l.reasons.slice(0, 3).map((r, ri) => <li key={ri} className="text-[8px] tracking-[0.06em] text-[#7C838B] leading-relaxed">▲ {r.toUpperCase()}</li>)}
                       </ul>
@@ -352,7 +438,13 @@ export default function ProjectClient({ initialProject, initialLooks }: { initia
                             <img src="/myra-mirror-transparent.png" alt="" className="myra-mirror-wiggle h-10 w-auto flex-shrink-0" />
                           ) : null}
                           <div className="flex-1 min-w-0">
-                            {href ? (
+                            {isMyraPick(l) ? (
+                              <div className="flex items-center gap-2">
+                                <button onClick={() => lookAction(l, 'keep')} disabled={!!b} className="flex-1 bg-[#0A0A0A] text-white py-2.5 text-[10px] tracking-[0.16em] rounded-full hover:opacity-85 disabled:opacity-50">{b === 'keep' ? 'KEEPING…' : 'KEEP ✓'}</button>
+                                <button onClick={() => lookAction(l, 'skip')} disabled={!!b} className="px-4 py-2.5 text-[10px] tracking-[0.14em] border border-[#E2E0DB] text-[#6B6B6B] rounded-full hover:border-[#0A0A0A] disabled:opacity-50">NOT THIS ONE</button>
+                                {href && <a href={href} className="px-3 py-2.5 text-[9px] tracking-[0.12em] text-[#6B6B6B] hover:text-[#0A0A0A]">EDIT →</a>}
+                              </div>
+                            ) : href ? (
                               <a href={href} className="block text-center bg-[#0A0A0A] text-white py-2.5 text-[10px] tracking-[0.16em] rounded-full hover:opacity-85">✓ PICKED → EDIT DRAFT</a>
                             ) : (
                               <p className="text-center text-[10px] tracking-[0.16em] text-[#4A4E57] py-2.5">✓ PICKED</p>

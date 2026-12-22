@@ -419,7 +419,7 @@ function ThemeEditor({ theme, templateId, close, onKept }: { theme: ReelTheme; t
 
         <div className="min-w-0">
           <label className="block max-w-[420px]">
-            <span className={LABEL}>{icon ? 'Her name, across the top' : templateId === 'grid' ? 'Words before the logo at the end (optional)' : templateId === 'flick' || templateId === 'lookbook' ? 'Words over the opening (optional)' : 'Words across the top (optional)'}</span>
+            <span className={LABEL}>{icon ? 'Her name, under the title' : templateId === 'grid' ? 'Words before the logo at the end (optional)' : templateId === 'flick' || templateId === 'lookbook' ? 'Words over the opening (optional)' : 'Words across the top (optional)'}</span>
             <input className={`${INPUT} mt-1`} value={words} maxLength={60} onChange={(e) => setWords(e.target.value)} placeholder={`e.g. ${theme.title}`} />
           </label>
 

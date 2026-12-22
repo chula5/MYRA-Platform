@@ -31,7 +31,7 @@ import { pairCompat, slotForItemType } from '@/lib/composer'
 import { evaluateHouseStyle, statementKind, type HouseVerdict, type RuleHit } from '@/lib/house-style'
 import { toHouseItem } from '@/lib/house-item'
 import { blendedScore, emptyModel, type FeatureItem, type StyleModel } from '@/lib/style-brain'
-import { formalityBand, hardSkipPairs, isExcluded, type EjectionConstraints } from '@/lib/pipeline'
+import { formalityBand, hardSkipPairs, isExcluded, itemNeedsScoring, type EjectionConstraints } from '@/lib/pipeline'
 import { judgeLook, type MemberRules } from '@/lib/style-rules'
 import { bracketSpreadViolation, familyFits } from '@/lib/brand-families'
 import { pricePointViolation } from '@/lib/price-point'
@@ -199,6 +199,21 @@ export interface ReviewComposeOpts {
    * wide candidate list (pilot composer, Quality Lab) keep every candidate.
    */
   noTwins?: boolean
+  /**
+   * Taken off a piece's rank, and off a look's score once per piece, when the
+   * piece has never been scored (lib/pipeline itemNeedsScoring). pairCompat
+   * leaves an unknown dimension out of its average, so an unscored piece in
+   * the anchor's colour comes out at a perfect 1.00 on colour and brand tier
+   * alone: on a labels project (2026-12-20) one unscored shoe label was in 111
+   * of 225 looks, every one "COHERENCE 100". A piece nobody has read should
+   * not outrank one that is known to match.
+   */
+  unscoredPenalty?: number
+  /**
+   * The most places one label may hold in a shoe or bag shortlist, so five
+   * pumps from one house cannot be the whole choice. Unset = no cap.
+   */
+  finishBrandCap?: number
 }
 
 export interface ReviewPick {
@@ -269,7 +284,15 @@ function composeReviewLooksOnce(opts: ReviewComposeOpts): ReviewComposeResult {
     comboBonus,
     lookGate,
     rules,
+    unscoredPenalty = 0,
+    finishBrandCap,
   } = opts
+  const unscored = new Map<string, boolean>()
+  const isUnscored = (it: ItemWithBrand) => {
+    let u = unscored.get(it.item_id)
+    if (u == null) { u = itemNeedsScoring(it as unknown as Record<string, unknown>); unscored.set(it.item_id, u) }
+    return u
+  }
   const styleModel = opts.styleModel ?? emptyModel()
   const baseModel = opts.baseStyleModel ?? null
   const cat = reviewAnchorKind(anchor.item_type)
@@ -301,9 +324,23 @@ function composeReviewLooksOnce(opts: ReviewComposeOpts): ReviewComposeResult {
     let candidates = shortlistFor(slot, 0)
     if (!candidates.length && !FINISH_SLOTS.has(slot)) candidates = shortlistFor(slot, 1)
     if (!candidates.length && !FINISH_SLOTS.has(slot)) candidates = shortlistFor(slot, 2)
-    const ranked = candidates
-      .map((it) => ({ it, rank: pairCompat(anchor, it).total + (shortlistAdjust ? shortlistAdjust(it) : 0) }))
+    let ranked = candidates
+      .map((it) => ({ it, rank: pairCompat(anchor, it).total + (shortlistAdjust ? shortlistAdjust(it) : 0) - (unscoredPenalty && isUnscored(it) ? unscoredPenalty : 0) }))
       .sort((a, b) => b.rank - a.rank)
+    if (finishBrandCap && FINISH_SLOTS.has(slot)) {
+      // One label's pieces past its cap go to the back of the list, not out of
+      // it: a slot only that label can fill is still filled.
+      const seen = new Map<string, number>()
+      const lead: typeof ranked = []
+      const rest: typeof ranked = []
+      for (const r of ranked) {
+        const b = String(r.it.brand?.name ?? '')
+        const n = seen.get(b) ?? 0
+        seen.set(b, n + 1)
+        ;(n < finishBrandCap ? lead : rest).push(r)
+      }
+      ranked = [...lead, ...rest]
+    }
     const top = ranked.slice(0, size).map((x) => x.it)
     if (anchorIsStatement || top.some((it) => statementKind(toHouseItem(it, slot)) != null)) return top
     const statements = ranked.filter((x) => statementKind(toHouseItem(x.it, slot)) != null).slice(0, STATEMENT_RESERVE).map((x) => x.it)
@@ -410,7 +447,8 @@ function composeReviewLooksOnce(opts: ReviewComposeOpts): ReviewComposeResult {
       const coherence = reviewComboScore(anchor, items.map((i) => i.item))
       // The house base first, the stylist's own learning on top of it.
       const base = blendedScore(styleModel, baseModel ? blendedScore(baseModel, coherence, features) : coherence, features)
-      const score = Math.max(0, Math.min(1, base - judged.penalty + (comboBonus ? comboBonus(all) : 0)))
+      const unread = unscoredPenalty ? items.filter((i) => isUnscored(i.item)).length * unscoredPenalty * 0.5 : 0
+      const score = Math.max(0, Math.min(1, base - judged.penalty - unread + (comboBonus ? comboBonus(all) : 0)))
       return { items, score, verdict: verdictFor(items) }
     })
     .sort((a, b) => b.score - a.score)

@@ -36,6 +36,8 @@ export async function writeCaption(input: {
   examples: string[]
   /** What the post is, when it is not one outfit photo (a video says so here). */
   about?: string | null
+  /** The carousel ends on the slide that asks her to download the app. */
+  endsOnApp?: boolean
   /** "Shorter", "lead with the coat"… when she asks for another go. */
   steer?: string | null
   previous?: string | null
@@ -50,6 +52,7 @@ export async function writeCaption(input: {
     `The pieces:\n${input.pieces.map((p) => `- ${[p.brand?.toUpperCase(), p.name, p.price].filter(Boolean).join(' · ')}${p.slot === 'anchor' ? ' (the piece the outfit is built around)' : ''}`).join('\n')}`,
     input.templateName ? `The picture follows her "${input.templateName}" template.${input.templateNotes ? ` Her notes on it: ${input.templateNotes}` : ''}` : '',
     input.wordsOnPicture ? `The picture itself carries the words "${input.wordsOnPicture}" — do not repeat them.` : '',
+    input.endsOnApp ? 'The last slide invites her to download the MYRA app. Close on one short line that says it is on the App Store, link in bio; no hard sell.' : '',
     input.previous ? `The caption so far:\n${input.previous}` : '',
     input.steer ? `She asked for this change: ${input.steer}` : (input.previous ? 'Write a different one.' : ''),
   ].filter(Boolean).join('\n\n')

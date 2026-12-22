@@ -334,7 +334,7 @@ function clearForWords(ctx: CanvasRenderingContext2D) {
 
 /** Her words, in capitals. By default across the top on cleared silver; `over` a photograph
  *  they are white with a soft shadow, so they read on any backdrop. */
-function drawWords(ctx: CanvasRenderingContext2D, words: string, at: { y?: number; size?: number; over?: boolean; alpha?: number; clear?: boolean; colour?: string; spacing?: number } = {}) {
+function drawWords(ctx: CanvasRenderingContext2D, words: string, at: { y?: number; size?: number; over?: boolean; alpha?: number; clear?: boolean; colour?: string; spacing?: number; weight?: 800 | 500 } = {}) {
   if (at.clear !== false && !at.over) clearForWords(ctx)
   ctx.save()
   ctx.globalAlpha = at.alpha ?? 1
@@ -344,7 +344,8 @@ function drawWords(ctx: CanvasRenderingContext2D, words: string, at: { y?: numbe
   ctx.textBaseline = 'middle'
   const text = words.toUpperCase()
   let size = at.size ?? 58
-  const setFont = () => { ctx.font = `800 ${size}px Manrope, Pragmatica, 'Arial Black', sans-serif` }
+  // Archivo, as on the covers and the grid (loaded by reel-assets before a film is drawn).
+  const setFont = () => { ctx.font = `${at.weight ?? 800} ${size}px Archivo, Manrope, 'Arial Black', sans-serif` }
   setFont()
   try { (ctx as unknown as { letterSpacing: string }).letterSpacing = `${at.spacing ?? 7}px` } catch { /* older canvases draw it unspaced */ }
   while (size > 30 && ctx.measureText(text).width > REEL_W - 160) { size -= 2; setFont() }
@@ -626,8 +627,9 @@ function drawIconEdit(ctx: CanvasRenderingContext2D, scene: Scene, t: number) {
     const x = REEL_W / 2 + d * BELT.gap + Math.sign(d) * BELT.push * out
     drawSprite(ctx, model, x, BELT.feet + BELT.drop * near - size.h / 2, size.w, size.h, 1)
   }
-  if (scene.words) drawWords(ctx, scene.words)
-  drawWords(ctx, 'The Icon Edit', { y: scene.words ? 240 : 168, size: scene.words ? 28 : 58, clear: !scene.words, colour: scene.words ? '#7C838B' : undefined, spacing: scene.words ? 12 : undefined })
+  // The title in bold, her name under it and not bold (Chloe, 2026-12-22).
+  drawWords(ctx, 'The Icon Edit', { y: 160, size: 62 })
+  if (scene.words) drawWords(ctx, scene.words, { y: 244, size: 40, weight: 500, spacing: 11, clear: false })
   drawBottomLogo(ctx, scene)
 }
 

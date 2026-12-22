@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { thumbUrl } from '@/lib/image-utils'
 import type { ReviewProjectSummary, ProjectKind } from '@/lib/review-projects'
+import { PROJECT_WORLDS } from '@/lib/review-worlds'
 
 const CHIP = 'px-3 py-1.5 text-[9px] tracking-[0.1em] rounded-full border transition-colors disabled:opacity-50'
 const CHIP_ON = 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
@@ -41,6 +42,8 @@ export default function ProjectsStrip() {
   const [brief, setBrief] = useState('')
   const [kind, setKind] = useState<ProjectKind>('looks')
   const [anchors, setAnchors] = useState(20)
+  // MYRA checks each anchor's looks, picks the best and sends it to Higgsfield.
+  const [autoPick, setAutoPick] = useState(true)
   const [file, setFile] = useState<File | null>(null)
   // What the picture is: one piece to build around, or a whole look to compose in the style of.
   const [picture, setPicture] = useState<'piece' | 'look'>('piece')
@@ -91,6 +94,7 @@ export default function ProjectsStrip() {
     fd.set('brief', brief.trim())
     fd.set('kind', kind)
     fd.set('anchors', String(anchors))
+    fd.set('auto', autoPick ? '1' : '0')
     if (file) { fd.set('file', file); fd.set('picture', picture) }
     try {
       const r = await fetch('/api/admin/review-projects', { method: 'POST', body: fd })
@@ -99,6 +103,30 @@ export default function ProjectsStrip() {
       setNote({ text: j.intake?.message ? `${j.intake.message}. Composing now.` : `Composing “${j.project?.title ?? brief}” — carry on here.`, tone: 'ok' })
       setBrief(''); setFile(null); setPreview(null)
       if (fileRef.current) fileRef.current.value = ''
+      await load()
+    } catch {
+      setNote({ text: 'Could not start the project — try again', tone: 'bad' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // ONE TAP: a brand world (the onboarding groups) becomes a project composed
+  // from its labels, with the MAKE and ANCHORS chosen above.
+  async function startWorld(key: string, name: string) {
+    if (busy) return
+    setBusy(true)
+    setNote(null)
+    const fd = new FormData()
+    fd.set('world', key)
+    fd.set('kind', kind)
+    fd.set('anchors', String(anchors))
+    fd.set('auto', autoPick ? '1' : '0')
+    try {
+      const r = await fetch('/api/admin/review-projects', { method: 'POST', body: fd })
+      const j = await r.json()
+      if (j.error) { setNote({ text: j.error, tone: 'bad' }); return }
+      setNote({ text: `Composing ${name} from its labels — carry on here.`, tone: 'ok' })
       await load()
     } catch {
       setNote({ text: 'Could not start the project — try again', tone: 'bad' })
@@ -145,6 +173,7 @@ export default function ProjectsStrip() {
           autoComplete="off"
           className="w-full border border-[#0A0A0A] rounded-[10px] px-4 py-3 text-[12px] tracking-[0.05em] text-[#4A4E57] placeholder:text-[10px] placeholder:tracking-[0.08em] placeholder:text-[#A8A8A4] focus:outline-none"
         />
+        <p className="text-[9px] tracking-[0.08em] text-[#A8A8A4]">NAME A FEW LABELS FOR LOOKS FROM THEM — “MINIMALISTS LIKE TOVE, KALLMEYER, TOTEME, KHAITE ETC” ALSO BRINGS IN LABELS LIKE THEM.</p>
         {file && picture === 'look' && (
           <p className="text-[9px] tracking-[0.12em] text-[#4A4E57]">MYRA READS THE LOOK, THEN COMPOSES TWO ANCHORS CLOSEST TO THE PICTURE AND EIGHT IN THE SAME STYLE IN OTHER COLOURS.</p>
         )}
@@ -161,6 +190,30 @@ export default function ProjectsStrip() {
             </>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[8px] tracking-[0.18em] text-[#A8A8A4]">MYRA PICKS</span>
+          <button type="button" onClick={() => setAutoPick(true)} className={`${CHIP} ${autoPick ? CHIP_ON : CHIP_OFF}`}>CHECK EACH ANCHOR, SHOOT THE BEST LOOK</button>
+          <button type="button" onClick={() => setAutoPick(false)} className={`${CHIP} ${!autoPick ? CHIP_ON : CHIP_OFF}`}>I’LL PICK MYSELF</button>
+          <span className="text-[9px] tracking-[0.08em] text-[#A8A8A4]">{autoPick ? 'ONE LOOK PER ANCHOR GOES STRAIGHT TO HIGGSFIELD; NOTHING IS LEARNED UNTIL YOU KEEP IT.' : 'NOTHING IS SHOT UNTIL YOU PICK.'}</span>
+        </div>
+        {/* A world of brands, one tap: the same groups a member picks from. */}
+        {!file && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[8px] tracking-[0.18em] text-[#A8A8A4]">OR A WORLD · ONE TAP</span>
+            {PROJECT_WORLDS.map((w) => (
+              <button
+                key={w.key}
+                type="button"
+                disabled={busy}
+                onClick={() => void startWorld(w.key, w.name)}
+                title={`${w.blurb} — ${w.brands.slice(0, 6).join(', ')}…`}
+                className={`${CHIP} ${CHIP_OFF}`}
+              >
+                {w.name.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        )}
         {/* The piece, optionally: words alone are a whole project. */}
         <div className="flex flex-wrap items-center gap-3">
           {preview ? (
@@ -234,7 +287,7 @@ export default function ProjectsStrip() {
                   <div className="flex items-start justify-between gap-2">
                     <Link href={`/admin/outfit-review/projects/${p.project_id}`} className="min-w-0">
                       <p className="text-[12px] tracking-[0.06em] text-[#4A4E57] truncate hover:underline">{p.title.toUpperCase()}</p>
-                      <p className="text-[8px] tracking-[0.14em] text-[#A8A8A4] mt-0.5">{p.kind === 'inspiration' ? 'IN THE STYLE OF A LOOK' : p.kind === 'three_ways' ? 'THREE WAYS' : 'LOOKS'}{p.anchor_item_id ? ' · FROM A SCREENSHOT' : ''}</p>
+                      <p className="text-[8px] tracking-[0.14em] text-[#A8A8A4] mt-0.5">{p.kind === 'inspiration' ? 'IN THE STYLE OF A LOOK' : p.kind === 'three_ways' ? 'THREE WAYS' : 'LOOKS'}{p.anchor_item_id ? ' · FROM A SCREENSHOT' : ''}{/^\s*world\s*:/i.test(p.brief ?? '') ? ' · A BRAND WORLD' : ''}</p>
                     </Link>
                     <div className="flex items-center gap-1.5 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                       {(p.status === 'queued' || p.status === 'running') && (
