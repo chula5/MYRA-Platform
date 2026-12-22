@@ -95,15 +95,17 @@ export async function recentAccountCaptions(max = 10): Promise<string[]> {
   }
 }
 
-/** Instagram reads each picture from its address; a container is ready once it has. */
-async function waitUntilReady(token: string, containerId: string): Promise<void> {
-  for (let i = 0; i < 20; i++) {
+/** Instagram reads each picture from its address; a container is ready once it has. A video
+ *  is read and re-encoded, which takes a minute or two rather than seconds. */
+async function waitUntilReady(token: string, containerId: string, video = false): Promise<void> {
+  const what = video ? 'video' : 'picture'
+  for (let i = 0; i < (video ? 80 : 20); i++) {
     const { status_code: status } = await graph(token, `${containerId}?fields=status_code`)
     if (status === 'FINISHED') return
-    if (status === 'ERROR' || status === 'EXPIRED') throw new Error('Instagram could not read the picture')
-    await new Promise((r) => setTimeout(r, 2000))
+    if (status === 'ERROR' || status === 'EXPIRED') throw new Error(`Instagram could not read the ${what}`)
+    await new Promise((r) => setTimeout(r, video ? 3000 : 2000))
   }
-  throw new Error('Instagram took too long to read the picture')
+  throw new Error(`Instagram took too long to read the ${what}`)
 }
 
 export class PublishError extends Error {
@@ -112,9 +114,10 @@ export class PublishError extends Error {
   constructor(message: string, maybePosted: boolean) { super(message); this.maybePosted = maybePosted }
 }
 
-/** Post one picture, or several as a carousel, to the house account. */
-export async function publishToInstagram(imageUrls: string[], caption: string): Promise<{ mediaId: string; permalink: string | null }> {
-  if (!imageUrls.length) throw new PublishError('There is no picture to post', false)
+/** Post one picture, or several as a carousel, to the house account. With `reel`, the post is
+ *  that video instead (a reel, shown in the feed too) and the picture is its cover. */
+export async function publishToInstagram(imageUrls: string[], caption: string, reel?: { videoUrl: string }): Promise<{ mediaId: string; permalink: string | null }> {
+  if (!imageUrls.length && !reel) throw new PublishError('There is no picture to post', false)
   if (imageUrls.length > CAROUSEL_LIMIT) throw new PublishError(`Instagram takes ${CAROUSEL_LIMIT} pictures at most`, false)
   if (caption.length > CAPTION_LIMIT) throw new PublishError(`The caption is over Instagram's ${CAPTION_LIMIT} characters`, false)
   const account = await houseAccount()
@@ -125,7 +128,9 @@ export async function publishToInstagram(imageUrls: string[], caption: string): 
     // Whoever the token belongs to right now must still be the house account.
     const me = await graph(account.token, 'me?fields=username')
     if (String(me.username ?? '').toLowerCase() !== HOUSE_USERNAME) throw new Error(`The connected account is @${me.username}, not @${HOUSE_USERNAME}`)
-    if (imageUrls.length === 1) {
+    if (reel) {
+      creationId = String((await graph(account.token, 'me/media', { media_type: 'REELS', video_url: reel.videoUrl, caption, share_to_feed: true, ...(imageUrls[0] ? { cover_url: imageUrls[0] } : {}) })).id)
+    } else if (imageUrls.length === 1) {
       creationId = String((await graph(account.token, 'me/media', { image_url: imageUrls[0], caption })).id)
     } else {
       const children: string[] = []
@@ -133,7 +138,7 @@ export async function publishToInstagram(imageUrls: string[], caption: string): 
       for (const id of children) await waitUntilReady(account.token, id)
       creationId = String((await graph(account.token, 'me/media', { media_type: 'CAROUSEL', children: children.join(','), caption })).id)
     }
-    await waitUntilReady(account.token, creationId)
+    await waitUntilReady(account.token, creationId, !!reel)
   } catch (err) {
     throw new PublishError(err instanceof Error ? err.message : 'Instagram refused the post', false)
   }

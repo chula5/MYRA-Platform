@@ -34,6 +34,8 @@ export async function writeCaption(input: {
   templateNotes: string | null
   wordsOnPicture: string | null
   examples: string[]
+  /** What the post is, when it is not one outfit photo (a video says so here). */
+  about?: string | null
   /** "Shorter", "lead with the coat"… when she asks for another go. */
   steer?: string | null
   previous?: string | null
@@ -44,7 +46,7 @@ export async function writeCaption(input: {
   const examples = input.examples.map((e) => e.trim()).filter(Boolean).slice(0, 12)
   const brief = [
     examples.length ? `Captions Chloe has posted, newest first:\n\n${examples.map((e, i) => `--- ${i + 1}\n${e}`).join('\n\n')}\n\n---` : 'There are no example captions yet.',
-    `The post: one outfit${input.projectTitle ? `, from the project "${input.projectTitle}"` : ''}.`,
+    input.about || `The post: one outfit${input.projectTitle ? `, from the project "${input.projectTitle}"` : ''}.`,
     `The pieces:\n${input.pieces.map((p) => `- ${[p.brand?.toUpperCase(), p.name, p.price].filter(Boolean).join(' · ')}${p.slot === 'anchor' ? ' (the piece the outfit is built around)' : ''}`).join('\n')}`,
     input.templateName ? `The picture follows her "${input.templateName}" template.${input.templateNotes ? ` Her notes on it: ${input.templateNotes}` : ''}` : '',
     input.wordsOnPicture ? `The picture itself carries the words "${input.wordsOnPicture}" — do not repeat them.` : '',
@@ -53,9 +55,12 @@ export async function writeCaption(input: {
   ].filter(Boolean).join('\n\n')
   try {
     const client = new Anthropic({ apiKey })
-    const response = await client.messages.create({ model: MODEL, max_tokens: 700, system: VOICE, messages: [{ role: 'user', content: brief }] })
+    // The model thinks before it writes and the thinking counts against max_tokens: at 700 a
+    // caption could stop mid-word (2026-12-20, "…KALLMEY"). Room to spare, little thinking asked
+    // for, and a caption that still ran out of room is not used.
+    const response = await client.messages.create({ model: MODEL, max_tokens: 4000, output_config: { effort: 'low' }, system: VOICE, messages: [{ role: 'user', content: brief }] })
     const text = response.content.filter((b) => b.type === 'text').map((b: any) => b.text).join('\n').trim().replace(/^["“]|["”]$/g, '')
-    return text ? text.slice(0, CAPTION_LIMIT) : fallback
+    return text && response.stop_reason !== 'max_tokens' ? text.slice(0, CAPTION_LIMIT) : fallback
   } catch (err) {
     console.error('[instagram-studio] caption', err)
     return fallback

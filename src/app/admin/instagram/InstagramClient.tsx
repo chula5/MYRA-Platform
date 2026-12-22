@@ -1,7 +1,8 @@
 'use client'
 
-// INSTAGRAM STUDIO. Two tabs: MAKE A POST (pick a template, pick an outfit photo, GENERATE)
-// and POSTS (each draft with its pictures, pieces and caption, and the POST button).
+// INSTAGRAM STUDIO. Three tabs: MAKE A POST (pick a template, pick an outfit photo, GENERATE),
+// VIDEOS (an idea → a theme of outfits → a film of it; ./reels/VideosTab) and POSTS (each
+// draft with its pictures or its video, pieces and caption, and the POST button).
 // A picture takes a minute or two, so while anything is in the making the page reads the
 // state again every few seconds; a caption she is typing is never overwritten by a re-read.
 
@@ -9,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 import type { PhotoPiece, ProjectPhoto, ProjectPhotoGroup } from '@/lib/review-photos'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type StudioConnection, type StudioPost, type StudioState, type StudioTemplate } from '@/lib/instagram-studio/types'
+import VideosTab from './reels/VideosTab'
 
 const API = '/api/admin/instagram'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -233,6 +235,8 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
   const [addTemplate, setAddTemplate] = useState('')
   const [addText, setAddText] = useState('')
 
+  // A video post is one film; its pictures cannot be retaken, added to or reordered here.
+  const film = post.images.some((s) => !!s.video_url)
   const unfinished = post.images.some((s) => !s.url)
   const cannotPost = connection.blocked ?? (unfinished ? 'One picture is not made yet' : !post.images.length ? 'There is no picture yet' : draft.length > CAPTION_LIMIT ? 'The caption is too long' : null)
 
@@ -247,6 +251,7 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
             : post.status === 'generating' ? 'MAKING THE PICTURE… A MINUTE OR TWO'
             : post.status === 'posting' ? 'POSTING…'
             : post.status === 'failed' ? 'THE PICTURE FAILED'
+            : film ? 'DRAFT · VIDEO'
             : post.images.length > 1 ? `DRAFT · CAROUSEL OF ${post.images.length}` : 'DRAFT'}
         </p>
       </div>
@@ -258,8 +263,10 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
           <div data-lenis-prevent className="flex gap-4 overflow-x-auto pb-2">
             {post.images.map((s, i) => (
               <div key={`${i}-${s.url}`} className="w-[240px] flex-shrink-0 sm:w-[280px]">
-                <div className="relative aspect-[4/5] overflow-hidden rounded-[10px] bg-[#F2F2F0]">
-                  {s.url
+                <div className={`relative overflow-hidden rounded-[10px] bg-[#F2F2F0] ${s.video_url ? 'aspect-[9/16]' : 'aspect-[4/5]'}`}>
+                  {s.video_url
+                    ? <video src={s.video_url} poster={s.url || undefined} controls loop muted playsInline preload="metadata" className="h-full w-full object-contain" />
+                    : s.url
                     // eslint-disable-next-line @next/next/no-img-element
                     ? <a href={s.url} target="_blank" rel="noreferrer"><img src={thumbUrl(s.url, 800)} alt="" className="h-full w-full object-contain" /></a>
                     : <span className="flex h-full items-center justify-center px-4 text-center text-[11px] tracking-[0.14em] text-[#A8A8A4]">{busy ? 'MAKING THE PICTURE…' : 'NOT MADE'}</span>}
@@ -267,17 +274,17 @@ function PostCard({ post, templates, connection, act }: { post: StudioPost; temp
                 </div>
                 <p className="mt-2 truncate text-[11px] tracking-[0.08em] text-[#6B6B6B]">{i + 1} · {(s.template_name ?? 'TEMPLATE').toUpperCase()}{s.text ? ` · “${s.text}”` : ''}</p>
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                  {!locked && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
-                  {s.url && <a className={LINK} href={downloadUrl(s.url)}>DOWNLOAD</a>}
+                  {!locked && !s.video_url && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
+                  {s.video_url ? <a className={LINK} href={downloadUrl(s.video_url)}>DOWNLOAD VIDEO</a> : s.url && <a className={LINK} href={downloadUrl(s.url)}>DOWNLOAD</a>}
                   {!locked && post.images.length > 1 && i > 0 && <button type="button" className={LINK} aria-label="Move earlier" onClick={() => void act({ action: 'moveSlide', postId: post.post_id, index: i, by: -1 })}>←</button>}
                   {!locked && post.images.length > 1 && i < post.images.length - 1 && <button type="button" className={LINK} aria-label="Move later" onClick={() => void act({ action: 'moveSlide', postId: post.post_id, index: i, by: 1 })}>→</button>}
-                  {!locked && <button type="button" className={LINK} onClick={() => void act({ action: 'removeSlide', postId: post.post_id, index: i })}>REMOVE</button>}
+                  {!locked && !film && <button type="button" className={LINK} onClick={() => void act({ action: 'removeSlide', postId: post.post_id, index: i })}>REMOVE</button>}
                 </div>
               </div>
             ))}
           </div>
 
-          {!locked && post.images.length < CAROUSEL_LIMIT && templates.length > 0 && (
+          {!locked && !film && post.images.length < CAROUSEL_LIMIT && templates.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <select className={`${INPUT} max-w-[220px]`} value={addTemplate} onChange={(e) => setAddTemplate(e.target.value)} aria-label="Template for another picture">
                 <option value="">Add a picture in…</option>
@@ -339,7 +346,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   initial: StudioState; groups: ProjectPhotoGroup[]; photosError: string | null; notice: { error: string | null; connected: boolean }
 }) {
   const [state, setState] = useState(initial)
-  const [tab, setTab] = useState<'make' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
+  const [tab, setTab] = useState<'make' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
   const [photo, setPhoto] = useState<Chosen | null>(null)
   const [text, setText] = useState('')
@@ -426,6 +433,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
 
       <div className="mb-8 flex gap-8 border-b border-[#E2E0DB]">
         <button type="button" className={TAB(tab === 'make')} onClick={() => setTab('make')}>MAKE A POST</button>
+        <button type="button" className={TAB(tab === 'videos')} onClick={() => setTab('videos')}>VIDEOS</button>
         <button type="button" className={TAB(tab === 'posts')} onClick={() => setTab('posts')}>POSTS <span className="opacity-60">{state.posts.length}</span>{drafts > 0 && <span className="opacity-60"> · {drafts} DRAFT{drafts === 1 ? '' : 'S'}</span>}</button>
       </div>
 
@@ -458,6 +466,8 @@ export default function InstagramClient({ initial, groups, photosError, notice }
             </div>
           )}
         </>
+      ) : tab === 'videos' ? (
+        <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (
         <div className="space-y-6">
           {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} />)}
