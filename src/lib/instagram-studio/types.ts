@@ -4,6 +4,7 @@
 import type { PhotoPiece } from '@/lib/review-photos'
 import type { AppSlide } from './app-views'
 import type { PostCover } from './covers'
+import type { PostLayout } from './layouts'
 
 export interface StudioTemplate {
   template_id: string
@@ -25,6 +26,8 @@ export interface PostImage {
   app?: AppSlide | null
   /** The post's cover (covers.ts): a photograph with the title set over it by MYRA. */
   cover?: PostCover | null
+  /** A ready template (layouts.ts): her photographs laid out by MYRA, nothing generated. */
+  layout?: PostLayout | null
 }
 
 export type PostStatus = 'generating' | 'ready' | 'failed' | 'posting' | 'posted'

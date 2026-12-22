@@ -322,3 +322,8 @@ export async function composeCover(cover: PostCover, photoBytes?: Buffer): Promi
 
   return sharp(photo).composite(layers).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer()
 }
+
+// The same lettering and files for the studio's other drawn pictures (layout-draw.ts), so
+// every word MYRA sets on a post is cut from one fount in one way.
+export { line as letterLine, place as placeLine, widthAt as lineWidth, loadAsset as loadOwnFile }
+export type { Line as LetterLine, Layer as DrawLayer, Box as DrawBox, Sharp as SharpLib }
