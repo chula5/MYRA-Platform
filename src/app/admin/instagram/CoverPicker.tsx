@@ -203,7 +203,7 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
               <div className="mt-1.5 flex gap-1.5">{(['top', 'middle', 'low'] as CoverPlace[]).map((v) => <button key={v} type="button" className={CHIP(place === v)} onClick={() => setPlace(v)}>{v.toUpperCase()}</button>)}</div>
             </div>
             <div><span className={LABEL}>PICTURE</span>
-              <div className="mt-1.5 flex gap-1.5">{(['whole', 'close'] as CoverCrop[]).map((v) => <button key={v} type="button" className={CHIP(crop === v)} onClick={() => setCrop(v)}>{v === 'whole' ? 'WHOLE' : 'CLOSE CROP'}</button>)}</div>
+              <div className="mt-1.5 flex gap-1.5">{([['full', 'WHOLE OUTFIT', 'Head to toe: nothing of her is cut, the wall carried on at the sides'], ['whole', 'FILLS THE FRAME', 'The photograph edge to edge: a tall one loses its foot'], ['close', 'CLOSE CROP', 'Collar to hip']] as [CoverCrop, string, string][]).map(([v, l, why]) => <button key={v} type="button" title={why} className={CHIP(crop === v)} onClick={() => setCrop(v)}>{l}</button>)}</div>
             </div>
             <div><span className={LABEL}>MYRA LOGO</span>
               <div className="mt-1.5 flex gap-1.5">{([['fits', 'WHERE IT FITS'], ['all', 'ON ALL'], ['none', 'NONE']] as [Logo, string][]).map(([v, l]) => <button key={v} type="button" className={CHIP(logo === v)} onClick={() => setLogo(v)}>{l}</button>)}</div>

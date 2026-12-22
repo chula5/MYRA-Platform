@@ -17,7 +17,8 @@
 export type CoverLayout = 'centre' | 'split' | 'across' | 'tiers' | 'corner'
 export type CoverInk = 'auto' | 'white' | 'black'
 export type CoverPlace = 'top' | 'middle' | 'low'
-export type CoverCrop = 'whole' | 'close'
+/** whole fills the frame (a tall photo loses its foot); full shows her head to toe, the wall carried on to the sides; close comes in on her top half. */
+export type CoverCrop = 'whole' | 'full' | 'close'
 
 export const COVER_LAYOUTS: { id: CoverLayout; label: string; note: string }[] = [
   { id: 'centre', label: 'Centre', note: 'The title stacked in the middle' },
@@ -73,7 +74,7 @@ export function cleanCover(raw: unknown): PostCover {
     logo: r.logo === true,
     ink: oneOf(r.ink, ['auto', 'white', 'black'] as const, 'auto'),
     place: oneOf(r.place, ['top', 'middle', 'low'] as const, 'middle'),
-    crop: oneOf(r.crop, ['whole', 'close'] as const, 'whole'),
+    crop: oneOf(r.crop, ['whole', 'full', 'close'] as const, 'whole'),
   }
 }
 
