@@ -41,6 +41,19 @@ export interface PostCover {
   crop: CoverCrop
 }
 
+/** What a title idea leans on (title-ideas.ts): shown beside it, so she can see why it was offered. */
+export const TITLE_ANGLES = [
+  { id: 'piece', label: 'The piece', brief: 'the piece an outfit is built around, or the one that makes it' },
+  { id: 'cloth', label: 'Cloth and colour', brief: 'the cloth, the colour or the palette the looks share' },
+  { id: 'mood', label: 'The mood', brief: 'the feeling or the kind of woman, said obliquely' },
+  { id: 'wear', label: 'How to wear it', brief: 'a way of wearing or pairing something that the looks show' },
+  { id: 'occasion', label: 'The occasion', brief: 'where these would really be worn' },
+  { id: 'season', label: 'Right now', brief: 'the season, the weather or the date' },
+  { id: 'trend', label: 'In the magazines', brief: 'something the magazines are writing about that the looks plainly show' },
+] as const
+export type TitleAngle = (typeof TITLE_ANGLES)[number]['id']
+export interface TitleIdea { title: string; kicker: string | null; angle: TitleAngle }
+
 export const COVER_SLIDE_NAME = 'Cover'
 export const COVER_TITLE_MAX = 44
 export const COVER_KICKER_MAX = 34
