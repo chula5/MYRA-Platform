@@ -16,8 +16,13 @@ import { composeAppSlide } from './app-slide'
 import { composeCover } from './cover-draw'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
 import { writeCaption } from './caption'
+import { iconAbout, reelAbout } from './reel-words'
 import { PublishError, getConnection, publishToInstagram, recentAccountCaptions } from './publish'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type PostImage, type StudioPost, type StudioState, type StudioTemplate } from './types'
+
+/** A video post (lib/instagram-studio/reels): one slide, the film, with its cover picture. */
+const filmOf = (post: StudioPost) => post.images.find((s) => !!s.video_url)?.video_url ?? null
+const A_VIDEO = 'That post is a video. Make another from VIDEOS instead'
 
 export const SETUP_HINT = 'Run migration 0130_instagram_studio.sql in Supabase first'
 const missing = (msg: string) => /instagram_(template|post|account)|schema cache|does not exist/i.test(msg)
@@ -181,6 +186,8 @@ export async function createPost(input: { templateId: string; lookId: string; ph
 export async function addSlide(postId: string, templateId: string, text: string | null): Promise<Result> {
   const template = await getTemplate(templateId)
   if (!template) return { error: 'That template is no longer there' }
+  const film = await getPost(postId)
+  if (film && filmOf(film)) return { error: A_VIDEO }
   const post = await claim(postId, 'generating', ['ready', 'failed'])
   if (!post) return { error: 'That post is busy or already posted' }
   if (post.images.length >= CAROUSEL_LIMIT) {
@@ -207,6 +214,8 @@ async function drawnAppSlide(app: AppSlide): Promise<PostImage> {
 
 /** An app slide on a post: the download slide goes last, any other before it. */
 export async function addAppSlide(postId: string, app: AppSlide): Promise<Result> {
+  const film = await getPost(postId)
+  if (film && filmOf(film)) return { error: A_VIDEO }
   const post = await claim(postId, 'generating', ['ready', 'failed'])
   if (!post) return { error: 'That post is busy or already posted' }
   if (post.images.length >= CAROUSEL_LIMIT) {
@@ -253,6 +262,8 @@ export async function createAppPost(slides: AppSlide[], caption = ''): Promise<R
 
 /** Another take of one slide; the old picture stays until the new one lands. */
 export async function retakeSlide(postId: string, index: number): Promise<Result> {
+  const film = await getPost(postId)
+  if (film && filmOf(film)) return { error: A_VIDEO }
   const post = await claim(postId, 'generating', ['ready', 'failed'])
   if (!post) return { error: 'That post is busy or already posted' }
   if (!post.images[index]) {
@@ -294,8 +305,12 @@ export async function rewriteCaption(postId: string, steer: string | null): Prom
   if (!post || post.status === 'posted') return { error: 'That post is already posted' }
   const first = post.images[0]
   const template = first?.template_id ? await getTemplate(first.template_id) : null
+  // A video's caption is about the pieces that lead it, not every piece of every outfit in it.
+  const heroes = filmOf(post) ? post.pieces.filter((p) => p.slot === 'anchor') : []
   const caption = await writeCaption({
-    pieces: post.pieces, projectTitle: post.project_title, templateName: first?.template_name ?? null, templateNotes: template?.notes ?? null,
+    // A film with no pieces is an icon's: it is about her, and its title is "The Icon Edit: her name".
+    about: heroes.length ? reelAbout(post.project_title ?? 'Untitled', heroes.length, first?.template_name) : filmOf(post) ? iconAbout((post.project_title ?? '').split(': ').slice(1).join(': ') || 'her') : null,
+    pieces: heroes.length ? heroes : post.pieces, projectTitle: post.project_title, templateName: first?.template_name ?? null, templateNotes: template?.notes ?? null,
     wordsOnPicture: first?.text ?? null, examples: await captionExamples(), steer: steer?.trim() || null, previous: post.caption || null,
     endsOnApp: endsOnApp(post.images),
   })
@@ -311,7 +326,8 @@ export async function publishPost(postId: string): Promise<Result> {
   const post = await claim(postId, 'posting', ['ready'])
   if (!post) return { error: 'That post is busy or already posted' }
   try {
-    const { mediaId, permalink } = await publishToInstagram(post.images.map((s) => s.url), post.caption)
+    const film = filmOf(post)
+    const { mediaId, permalink } = await publishToInstagram(post.images.map((s) => s.url), post.caption, film ? { videoUrl: film } : undefined)
     await updatePost(postId, { status: 'posted', ig_media_id: mediaId, ig_permalink: permalink, posted_at: now(), error: null })
     return {}
   } catch (err) {

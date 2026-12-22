@@ -4,7 +4,8 @@ import InstagramClient from './InstagramClient'
 
 export const dynamic = 'force-dynamic'
 
-// INSTAGRAM STUDIO — a template + an outfit photo from a project → a post for @myraassistant.
+// INSTAGRAM STUDIO — a template + an outfit photo from a project → a post for @myraassistant;
+// and VIDEOS: an idea → a theme of outfits (an Outfit Review project) → a film of it.
 export default async function InstagramStudioPage({ searchParams }: { searchParams: { instagram_error?: string; instagram_connected?: string } }) {
   const [state, photos] = await Promise.all([loadState(), listProjectPhotos()])
   return (
@@ -14,8 +15,8 @@ export default async function InstagramStudioPage({ searchParams }: { searchPara
         <h1 className="text-[28px] tracking-[0.045em] text-[#4A4E57]">INSTAGRAM</h1>
         <p className="mt-3 max-w-[760px] text-[12px] tracking-[0.04em] text-[#6B6B6B] leading-relaxed">
           THEMES brings in ideas for posts every morning; press one and MYRA composes outfits around it. Or choose a template and an outfit photo:
-          MYRA remakes the template with that outfit and writes the caption. Any draft can be given a cover, chosen from five. Nothing goes to
-          Instagram until you press POST.
+          MYRA remakes the template with that outfit and writes the caption. Any draft can be given a cover, chosen from five. Under VIDEOS, a theme
+          or an icon becomes a short film. Nothing goes to Instagram until you press POST.
         </p>
       </div>
       <InstagramClient

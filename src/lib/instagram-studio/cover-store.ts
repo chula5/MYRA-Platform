@@ -91,6 +91,8 @@ const coverImage = (cover: PostCover, url: string): PostImage => ({ url, templat
 export async function setCover(postId: string, cover: PostCover): Promise<Result> {
   if (!cover.title) return { error: 'A cover needs its title' }
   if (!isCloudinaryUrl(cover.photo)) return { error: 'Choose a picture for the cover first' }
+  // A video is one film: Instagram takes its cover from the film itself.
+  if ((await getPost(postId))?.images.some((s) => !!s.video_url)) return { error: 'That post is a video, so it has no cover slide' }
   const post = await claim(postId)
   if (!post) return { error: 'That post is busy or already posted' }
   const rest = post.images[0]?.cover ? post.images.slice(1) : post.images
