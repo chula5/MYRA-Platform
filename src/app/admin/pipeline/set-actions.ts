@@ -13,7 +13,6 @@
 import { createAdminClient } from '@/lib/supabase-server'
 import { getItem, getReadyAndLiveItems, type ItemWithBrand } from '@/lib/admin-queries'
 import {
-  generateCandidates,
   deriveSlotScores,
   deriveOutfitLevelScores,
   slotForItemType,
@@ -28,7 +27,8 @@ import {
   isExcluded,
   confidenceGate,
 } from '@/lib/pipeline'
-import { evaluateHouseStyle } from '@/lib/house-style'
+import { evaluateHouseStyle, statementKind } from '@/lib/house-style'
+import { generateCandidatesAtPricePoint } from '@/lib/review-compose'
 import { isUnique, isSecondHand } from '@/lib/second-hand'
 import { toHouseItem, loadLearnedMaterialPairs, recordHouseRejections } from '@/lib/house-style-store'
 import {
@@ -80,6 +80,18 @@ function steerLibrary(library: ItemWithBrand[], preset: DirectionPreset): ItemWi
   const hasShoe = out.some((it) => slotForItemType(it.item_type) === 'shoe')
   return hasShoe ? out : library.filter((it: any) => slotForItemType(it.item_type) !== 'outerwear' || preset.wantOuterwear)
 }
+
+// How far down each slot's shortlist a direction looks, pass by pass: the
+// first is the composer as it always was, the later ones run only for a
+// direction that found no variant. Optional slots stay at 4 so the widest pass
+// is 12³ × 5² combinations at most, the Composer page's own ceiling.
+const SET_POOLS: { perSlot?: number; candidates: number }[] = [
+  { candidates: 8 },
+  { perSlot: 8, candidates: 16 },
+  { perSlot: 12, candidates: 24 },
+]
+const SET_OPTIONAL_POOL = 4
+const SET_STATEMENT_RESERVE = 2
 
 interface BuiltVariant {
   direction: string
@@ -177,6 +189,7 @@ export async function composeStylingSet(
       softSkipPairs: hardSkipPairs(model),
     }
     const heroSlot = slotForItemType(hero.item_type)
+    const heroPlain = statementKind(toHouseItem(hero, heroSlot)) == null
     const excludedCombos = new Set((opts?.excludeItemCombos ?? []).map((c) => [...c].sort().join('|')))
 
     const accepted: BuiltVariant[] = []
@@ -189,6 +202,7 @@ export async function composeStylingSet(
     const target = Math.min(opts?.targetSize ?? SET_TARGET_SIZE, DIRECTION_PRESETS.length)
     const wanted = Math.max(0, target - acceptedShapes.length)
     const rejectionHits: import('@/lib/house-style').RuleHit[] = []
+    const refused = new Set<string>()
 
     // ONE PASS over the directions, against whichever library we're using.
     // Pulled out so the unique-fallback below reads as one decision rather than
@@ -200,84 +214,108 @@ export async function composeStylingSet(
         if (acceptedShapes.some((v) => v.direction === preset.key)) continue
 
         const steered = steerLibrary(pool, preset)
-        const raw = generateCandidates({
-          anchor: hero,
-          library: steered,
-          maxCandidates: 8,
-          learnedBlend: blendStrength(model),
-          learnedBonus: (items) => learnedBonus(model, [toFeature(hero), ...items.map((x) => toFeature(x.item))]),
-          houseGate: (items) => {
-            const v = evaluateHouseStyle(
-              [toHouseItem(hero, heroSlot), ...items.map((x) => toHouseItem(x.item, x.slot))],
+        // Held to her price point and the brand families by the gate every
+        // composer on this generator shares (lib/review-compose). At one price
+        // point the four best pieces of a slot are no longer enough for every
+        // direction (twelve heroes gave 11 variants where the old, mismatched
+        // shortlists gave 22), so a direction left with no variant looks
+        // further down the same priced shortlists, as the Composer page does.
+        // The price is never widened, only how many pieces at it are tried.
+        for (const width of SET_POOLS) {
+          const before = accepted.length
+          const raw = generateCandidatesAtPricePoint({
+            anchor: hero,
+            library: steered,
+            maxCandidates: width.candidates,
+            ...(width.perSlot ? {
+              perSlotPool: width.perSlot,
+              optionalPerSlotPool: SET_OPTIONAL_POOL,
+              // The constitution wants one statement piece, and a plain hero's
+              // shortlist of plain pieces at its price cannot give one.
+              statementReserve: heroPlain ? {
+                count: SET_STATEMENT_RESERVE,
+                isStatement: (item: ItemWithBrand, slot: Slot) => statementKind(toHouseItem(item, slot)) != null,
+              } : undefined,
+            } : {}),
+            learnedBlend: blendStrength(model),
+            learnedBonus: (items) => learnedBonus(model, [toFeature(hero), ...items.map((x) => toFeature(x.item))]),
+            houseGate: (items) => {
+              const v = evaluateHouseStyle(
+                [toHouseItem(hero, heroSlot), ...items.map((x) => toHouseItem(x.item, x.slot))],
+                houseOpts,
+              )
+              // Once per look and direction: a wider pass meets the first one's looks again.
+              const key = `${preset.key}:${items.map((x) => x.item.item_id).sort().join('|')}`
+              if (!v.pass && !refused.has(key)) rejectionHits.push(...v.violations)
+              refused.add(key)
+              return v.pass
+            },
+          })
+
+          for (const c of raw) {
+            const comboKey = c.items.map((x) => x.item.item_id).sort().join('|')
+            if (excludedCombos.has(comboKey)) continue
+
+            const allEntries = [{ item: hero, slot: heroSlot }, ...c.items]
+            const hv = evaluateHouseStyle(
+              allEntries.map((e) => toHouseItem(e.item, e.slot)),
               houseOpts,
             )
-            if (!v.pass) rejectionHits.push(...v.violations)
-            return v.pass
-          },
-        })
+            if (!hv.pass) continue
 
-        for (const c of raw) {
-          const comboKey = c.items.map((x) => x.item.item_id).sort().join('|')
-          if (excludedCombos.has(comboKey)) continue
+            // Statement-consistency across the set.
+            const stmtIsHero = hv.statement?.itemId === heroItemId
+            if (heroIsStatement === true && !stmtIsHero) continue
+            if (heroIsStatement === false && stmtIsHero) continue
 
-          const allEntries = [{ item: hero, slot: heroSlot }, ...c.items]
-          const hv = evaluateHouseStyle(
-            allEntries.map((e) => toHouseItem(e.item, e.slot)),
-            houseOpts,
-          )
-          if (!hv.pass) continue
+            const occasion = deriveOccasionScores(allEntries)
+            // Direction fit: the derived occasion must land in the preset's window
+            // (loose — one step of slack either side).
+            if (occasion.time_of_day < preset.targetTimeOfDay[0] - 1 || occasion.time_of_day > preset.targetTimeOfDay[1] + 1) continue
 
-          // Statement-consistency across the set.
-          const stmtIsHero = hv.statement?.itemId === heroItemId
-          if (heroIsStatement === true && !stmtIsHero) continue
-          if (heroIsStatement === false && stmtIsHero) continue
+            const shape = asSetVariant(preset.key, c.items, occasion, hv.statement?.itemId ?? null)
+            if (!isDistinctFromAll(shape, acceptedShapes).ok) continue
 
-          const occasion = deriveOccasionScores(allEntries)
-          // Direction fit: the derived occasion must land in the preset's window
-          // (loose — one step of slack either side).
-          if (occasion.time_of_day < preset.targetTimeOfDay[0] - 1 || occasion.time_of_day > preset.targetTimeOfDay[1] + 1) continue
+            const vector = vectorForCandidate(
+              allEntries,
+              occasion,
+              deriveOutfitLevelScores(hero, c.items),
+              deriveSlotScores(allEntries),
+            )
+            // The stylist's operating envelope — never compose outside it.
+            if (stylist && !withinVectorRange(vector, stylist.vector_range)) continue
 
-          const shape = asSetVariant(preset.key, c.items, occasion, hv.statement?.itemId ?? null)
-          if (!isDistinctFromAll(shape, acceptedShapes).ok) continue
+            const gate = confidenceGate({
+              vector,
+              approvedVectors,
+              items: allEntries.map((e) => toFeature(e.item)),
+              itemIds: allEntries.map((e) => e.item.item_id),
+              itemLabels: allEntries.map((e) => [e.item.brand?.name, e.item.product_name].filter(Boolean).join(' ')),
+              slotByItemId: Object.fromEntries(allEntries.map((e) => [e.item.item_id, e.slot])),
+              band: formalityBand(allEntries.map((e) => e.item)),
+              constraints,
+              model,
+            })
+            const confidence = gate.confidence - hv.penaltyTotal
 
-          const vector = vectorForCandidate(
-            allEntries,
-            occasion,
-            deriveOutfitLevelScores(hero, c.items),
-            deriveSlotScores(allEntries),
-          )
-          // The stylist's operating envelope — never compose outside it.
-          if (stylist && !withinVectorRange(vector, stylist.vector_range)) continue
-
-          const gate = confidenceGate({
-            vector,
-            approvedVectors,
-            items: allEntries.map((e) => toFeature(e.item)),
-            itemIds: allEntries.map((e) => e.item.item_id),
-            itemLabels: allEntries.map((e) => [e.item.brand?.name, e.item.product_name].filter(Boolean).join(' ')),
-            slotByItemId: Object.fromEntries(allEntries.map((e) => [e.item.item_id, e.slot])),
-            band: formalityBand(allEntries.map((e) => e.item)),
-            constraints,
-            model,
-          })
-          const confidence = gate.confidence - hv.penaltyTotal
-
-          accepted.push({
-            direction: preset.key,
-            items: c.items,
-            baseScore: c.score,
-            vector,
-            occasion,
-            confidence,
-            similarity: gate.similarity,
-            lane: confidence >= config.fast_lane_threshold ? 'fast' : 'standard',
-            reasons: [...gate.reasons, ...hv.penalties.map((p) => p.message)],
-            statementItemId: hv.statement?.itemId ?? null,
-            setVariant: shape,
-          })
-          acceptedShapes.push(shape)
-          if (heroIsStatement === null) heroIsStatement = stmtIsHero
-          break // one variant per direction
+            accepted.push({
+              direction: preset.key,
+              items: c.items,
+              baseScore: c.score,
+              vector,
+              occasion,
+              confidence,
+              similarity: gate.similarity,
+              lane: confidence >= config.fast_lane_threshold ? 'fast' : 'standard',
+              reasons: [...gate.reasons, ...hv.penalties.map((p) => p.message)],
+              statementItemId: hv.statement?.itemId ?? null,
+              setVariant: shape,
+            })
+            acceptedShapes.push(shape)
+            if (heroIsStatement === null) heroIsStatement = stmtIsHero
+            break // one variant per direction
+          }
+          if (accepted.length > before) break
         }
       }
     }
