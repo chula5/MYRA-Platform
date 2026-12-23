@@ -3,13 +3,14 @@
 // INSTAGRAM STUDIO — choosing a post's COVER. Five options are drawn at once, one of each
 // layout (covers.ts), over the cover photographs taken for this post; she presses the one she
 // wants and it becomes the first slide. The words, the ink, where they sit and the logo can be
-// changed, and every option redraws. A cover photograph is the outfit taken again in one of
+// changed, and every option redraws. TITLE IDEAS writes eight titles from the looks and the
+// date (title-ideas.ts); pressing one puts it on all five. A cover photograph is the outfit taken again in one of
 // the cover rooms (a minute or two); until one is taken the options use the post's own photos.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 import type { StudioPost } from '@/lib/instagram-studio/types'
-import { COVER_KICKER_MAX, COVER_LAYOUTS, COVER_LIGHTS, COVER_SETS, COVER_TITLE_MAX, coverOptions, coverQuery, type CoverCrop, type CoverInk, type CoverPlace, type PostCover } from '@/lib/instagram-studio/covers'
+import { COVER_KICKER_MAX, COVER_LAYOUTS, COVER_LIGHTS, COVER_SETS, COVER_TITLE_MAX, TITLE_ANGLES, coverOptions, coverQuery, type CoverCrop, type CoverInk, type CoverPlace, type PostCover, type TitleIdea } from '@/lib/instagram-studio/covers'
 
 const COVER_API = '/api/admin/instagram/cover'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -66,6 +67,30 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
   const [room, setRoom] = useState<string>(COVER_SETS[0].id)
   const [taking, setTaking] = useState(0)
   const [error, setError] = useState<string | null>(null)
+
+  // Title ideas: written when she asks, never saved. Everything shown so far is sent back, so
+  // pressing again gives different ones.
+  const [ideas, setIdeas] = useState<TitleIdea[]>([])
+  const [steer, setSteer] = useState('')
+  const [writing, setWriting] = useState(false)
+  const [ideasError, setIdeasError] = useState<string | null>(null)
+  const shownIdeas = useRef<string[]>([])
+  const writeIdeas = useCallback(async () => {
+    setWriting(true)
+    setIdeasError(null)
+    try {
+      const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'titles', postId: post.post_id, steer, shown: shownIdeas.current }) })
+      const j = await r.json().catch(() => ({}))
+      const got: TitleIdea[] = Array.isArray(j?.ideas) ? j.ideas : []
+      if (got.length) { setIdeas(got); shownIdeas.current = [...shownIdeas.current, ...got.map((i) => i.title)].slice(-60) }
+      if (!r.ok || j?.error || !got.length) setIdeasError(j?.error || 'The ideas could not be written just now. Try again')
+    } catch {
+      setIdeasError('The ideas could not be reached just now. Try again')
+    } finally {
+      setWriting(false)
+    }
+  }, [API, post.post_id, steer])
+  const useIdea = (idea: TitleIdea) => { setTitle(idea.title); setKicker(idea.kicker ?? '') }
 
   useEffect(() => {
     let live = true
@@ -146,6 +171,30 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
               <input className={`${INPUT} mt-1`} value={kicker} maxLength={COVER_KICKER_MAX} onChange={(e) => setKicker(e.target.value.toUpperCase())} placeholder="None" />
             </label>
           </div>
+          {/* Title ideas */}
+          <div className="rounded-[10px] border border-[#E2E0DB] bg-white p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={BTN_DARK} disabled={writing} onClick={() => void writeIdeas()}>{writing ? 'WRITING THEM…' : ideas.length ? 'MORE IDEAS' : 'TITLE IDEAS'}</button>
+              <input className={`${INPUT} min-w-[180px] flex-1`} value={steer} maxLength={200} onChange={(e) => setSteer(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !writing) void writeIdeas() }} placeholder="Steer them if you like: about the corduroy, drier, for Christmas…" aria-label="Steer the title ideas" />
+            </div>
+            {!ideas.length && !ideasError && <p className="mt-2 text-[11px] leading-snug text-[#A8A8A4] normal-case">Eight titles written from the looks in this post, their pieces, what they were made for, the date and what the magazines are saying. Press one and all five covers take it.</p>}
+            {ideas.length > 0 && (
+              <div className={`mt-3 grid gap-2 sm:grid-cols-2 ${writing ? 'opacity-50' : ''}`}>
+                {ideas.map((idea) => {
+                  const on = title === idea.title
+                  return (
+                    <button key={idea.title} type="button" aria-pressed={on} onClick={() => useIdea(idea)} title="Put this on the five covers"
+                      className={`rounded-[8px] border px-3 py-2 text-left transition-colors ${on ? 'border-[#0A0A0A] bg-[#F2F2F0]' : 'border-[#E2E0DB] hover:border-[#0A0A0A]'}`}>
+                      <span className="block min-h-[14px] text-[10px] tracking-[0.16em] text-[#7C838B]">{idea.kicker ?? ''}</span>
+                      <span className="block text-[14px] font-semibold leading-tight tracking-[0.06em] text-[#0A0A0A]">{idea.title}</span>
+                      <span className="mt-1 block text-[10px] tracking-[0.04em] text-[#A8A8A4] normal-case">{TITLE_ANGLES.find((a) => a.id === idea.angle)?.label ?? ''}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {ideasError && <p className="mt-2 text-[12px] text-[#B83A3A] normal-case" role="alert">{ideasError}</p>}
+          </div>
           <div className="flex flex-wrap gap-x-6 gap-y-3">
             <div><span className={LABEL}>LETTERING</span>
               <div className="mt-1.5 flex gap-1.5">{(['auto', 'white', 'black'] as CoverInk[]).map((v) => <button key={v} type="button" className={CHIP(ink === v)} onClick={() => setInk(v)}>{v === 'auto' ? 'BEST FIT' : v.toUpperCase()}</button>)}</div>
@@ -154,7 +203,7 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
               <div className="mt-1.5 flex gap-1.5">{(['top', 'middle', 'low'] as CoverPlace[]).map((v) => <button key={v} type="button" className={CHIP(place === v)} onClick={() => setPlace(v)}>{v.toUpperCase()}</button>)}</div>
             </div>
             <div><span className={LABEL}>PICTURE</span>
-              <div className="mt-1.5 flex gap-1.5">{(['whole', 'close'] as CoverCrop[]).map((v) => <button key={v} type="button" className={CHIP(crop === v)} onClick={() => setCrop(v)}>{v === 'whole' ? 'WHOLE' : 'CLOSE CROP'}</button>)}</div>
+              <div className="mt-1.5 flex gap-1.5">{([['full', 'WHOLE OUTFIT', 'Head to toe: nothing of her is cut, the wall carried on at the sides'], ['whole', 'FILLS THE FRAME', 'The photograph edge to edge: a tall one loses its foot'], ['close', 'CLOSE CROP', 'Collar to hip']] as [CoverCrop, string, string][]).map(([v, l, why]) => <button key={v} type="button" title={why} className={CHIP(crop === v)} onClick={() => setCrop(v)}>{l}</button>)}</div>
             </div>
             <div><span className={LABEL}>MYRA LOGO</span>
               <div className="mt-1.5 flex gap-1.5">{([['fits', 'WHERE IT FITS'], ['all', 'ON ALL'], ['none', 'NONE']] as [Logo, string][]).map(([v, l]) => <button key={v} type="button" className={CHIP(logo === v)} onClick={() => setLogo(v)}>{l}</button>)}</div>

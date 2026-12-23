@@ -17,6 +17,7 @@ import { composeCover } from './cover-draw'
 import { composeLayout } from './layout-draw'
 import { cleanLayout, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type PostLayout } from './layouts'
 import { themeCaption } from './cover-store'
+import { piecesInPhotos } from './look-change'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
 import { writeCaption } from './caption'
 import { iconAbout, reelAbout } from './reel-words'
@@ -374,6 +375,51 @@ export async function setLayoutSlide(postId: string, index: number, raw: unknown
     return { error: wants }
   }
   post.images = post.images.map((s, i) => (i === index ? layoutImage(layout, s.url) : s))
+  return fillSlide(post, index)
+}
+
+/**
+ * One photograph on a ready template's slide, changed for another of a project's photographs
+ * (look-change.ts): the picture is drawn again with everything else as it was. The post's
+ * pieces follow: the look that left takes its pieces with it, the one that came brings its own.
+ */
+export async function setLayoutPhoto(postId: string, index: number, at: number, to: { lookId: string; url: string }): Promise<Result> {
+  const coming = await getLookPhoto(to.lookId, to.url)
+  if (!coming) return { error: 'That photograph is no longer one of the project\'s photographs' }
+  const post = await claim(postId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  const back = async (error: string): Promise<Result> => { await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' }); return { error } }
+  const was = post.images[index]?.layout
+  const def = was ? layoutDef(was.layout) : null
+  if (!was || !def || !was.photos[at]) return back('That photograph is no longer on the slide')
+  // A brand slide shows the brand's own pictures, not an outfit of hers.
+  if (isBrandLayout(was.layout)) return back('A brand slide keeps the brand\u2019s own pictures')
+  const old = was.photos[at]
+  if (old === to.url) return back('That is the photograph already there')
+  const photos = was.photos.map((u, i) => (i === at ? to.url : u))
+  // A layout that shows a look's pieces shows the new look's; one that names them names the new ones.
+  const layout = cleanLayout({
+    ...was, photos,
+    pieces: def.pieces && at === 0 ? layoutPicked(def, coming.pieces) : was.pieces,
+    captions: def.names && at === 0 ? [pieceLine(coming.pieces)] : was.captions,
+  })
+  const wants = layoutWants(layout)
+  if (wants) return back(wants)
+  // What the photograph that left was of goes with it, unless a photograph still on the post shows it too.
+  const staying = post.images.flatMap((s, i) => (s.layout ? (i === index ? photos : s.layout.photos) : []))
+  const shown = await piecesInPhotos([old, ...staying]).catch(() => new Map<string, string[]>())
+  const kept = new Set(staying.flatMap((u) => shown.get(u) ?? []))
+  const gone = new Set(staying.includes(old) ? [] : (shown.get(old) ?? []).filter((id) => !kept.has(id)))
+  const arriving = new Set(coming.pieces.map((p) => p.item_id))
+  const only = def.pieces === 1 ? layout.pieces[0]?.image : null
+  post.pieces = only
+    ? coming.pieces.filter((p) => p.image_url === only)
+    : [...post.pieces.filter((p) => !gone.has(p.item_id) || arriving.has(p.item_id)), ...coming.pieces].filter((p, i, all) => all.findIndex((x) => x.item_id === p.item_id) === i).slice(0, 30)
+  const first = index === 0 && at === 0
+  if (post.photo_url === old || first) post.photo_url = to.url
+  if (post.look_id && was.photos.length === 1) post.look_id = to.lookId
+  post.images = post.images.map((s, i) => (i === index ? layoutImage(layout, s.url) : s))
+  await updatePost(postId, { pieces: post.pieces, photo_url: post.photo_url, look_id: post.look_id })
   return fillSlide(post, index)
 }
 

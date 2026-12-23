@@ -148,7 +148,7 @@ function fetchPhoto(url: string): Promise<Buffer> {
 
 const svg = (inner: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${inner}</svg>`)
 
-/** The picture filling the cover, graded like the feed. `close` comes in on her top half. */
+/** The picture filling the cover, graded like the feed. `close` comes in on her top half; `full` keeps her head to toe. */
 async function photograph(sharp: Sharp, cover: PostCover, bytes?: Buffer): Promise<Buffer> {
   const src = sharp(bytes ?? (await fetchPhoto(cover.photo))).rotate()
   const meta = await src.metadata()
@@ -164,7 +164,17 @@ async function photograph(sharp: Sharp, cover: PostCover, bytes?: Buffer): Promi
     const top = Math.round(Math.min(Math.max(0, meta.height * 0.4 - ch / 2), meta.height - ch))
     img = src.extract({ left, top, width: Math.floor(cw), height: Math.floor(ch) })
   }
-  const filled = await img.resize(W, H, { fit: 'cover', position: 'centre' }).modulate({ saturation: 0.9 }).linear(0.95, 9).removeAlpha().toBuffer()
+  let framed = img.resize(W, H, { fit: 'cover', position: 'centre' })
+  if (cover.crop === 'full' && meta.width / meta.height < W / H) {
+    // A photograph taller than the cover: nothing of her is cut. It is fitted by its height
+    // and its own wall is carried on to the sides (its edge drawn out, which keeps a studio
+    // wall and the line of the floor level; mirroring left a crease where the light falls off).
+    const width = Math.round((H * meta.width) / meta.height)
+    const side = W - width
+    const tall = await src.resize(width, H, { fit: 'fill' }).toBuffer()
+    framed = sharp(tall).extend({ left: Math.floor(side / 2), right: Math.ceil(side / 2), extendWith: 'copy' })
+  }
+  const filled = await framed.modulate({ saturation: 0.9 }).linear(0.95, 9).removeAlpha().toBuffer()
   const grain = await sharp({ create: { width: W, height: H, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 11 } } }).greyscale().png().toBuffer()
   return sharp(filled).composite([{ input: grain, blend: 'soft-light' }]).png().toBuffer()
 }
