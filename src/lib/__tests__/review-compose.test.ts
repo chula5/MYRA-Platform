@@ -2,7 +2,10 @@
 // stylist's own: both blend in at their own confidence, and their skip-pairs
 // are pooled.
 import { describe, it, expect } from 'vitest'
-import { composeReviewLooks, reviewLibrary, partnerFits } from '@/lib/review-compose'
+import fs from 'node:fs'
+import path from 'node:path'
+import { composeReviewLooks, reviewLibrary, partnerFits, lookFits, generateCandidatesAtPricePoint } from '@/lib/review-compose'
+import { generateCandidates } from '@/lib/composer'
 import { emptyModel, type StyleModel } from '@/lib/style-brain'
 import { rulesForMember } from '@/lib/style-rules'
 import { lookVectorFromItems, VECTOR_DIM } from '@/lib/taste-vector'
@@ -241,5 +244,95 @@ describe('partnerFits — her price point beside the anchor', () => {
     const luxury = item('lux', 'blouse', 'brown', { price_gbp: 699, brand: { brand_id: 'b-lux', name: 'Brand lux', price_tier: 4 } })
     expect(partnerFits(luxury, 'top', highStreet, 'bottom')).toBe(false)
     expect(partnerFits(luxury, 'top', highStreet, 'bottom', 1)).toBe(true)
+  })
+})
+
+// The same rule for the composers still on the older generator (the admin
+// Composer page, the styling sets). Measured 2026-12-22 before this gate: an
+// £82 dress with £815 shoes and a £20 bag; 113 of 118 Composer looks and 20 of
+// 22 set looks over twelve anchors broke the price point.
+describe('generateCandidatesAtPricePoint — the older generator, held to her price point', () => {
+  const piece = (id: string, type: string, gbp: number | null, over: Record<string, unknown> = {}) => item(id, type, 'brown', { price_gbp: gbp, ...over })
+  const knit = piece('knit', 'knitwear', 300)
+  const idsOf = (looks: ReturnType<typeof generateCandidates>) => new Set(looks.flatMap((c) => c.items.map((x) => x.item.item_id)))
+  const level = [piece('trousers-level', 'trousers', 280), piece('flat-level', 'flat', 250), piece('tote-level', 'tote', 400)]
+
+  it('offers only partners at the anchor\'s price, where the generator alone took any', () => {
+    const library = [...level, piece('trousers-cheap', 'trousers', 40), piece('flat-dear', 'flat', 2000), piece('tote-cheap', 'tote', 20)]
+    const before = idsOf(generateCandidates({ anchor: knit, library, perSlotPool: 8 }))
+    expect(before.has('trousers-cheap') && before.has('flat-dear') && before.has('tote-cheap')).toBe(true)
+    const looks = generateCandidatesAtPricePoint({ anchor: knit, library, perSlotPool: 8 })
+    expect(looks.length).toBeGreaterThan(0)
+    expect([...idsOf(looks)].sort()).toEqual(['flat-level', 'tote-level', 'trousers-level'])
+    for (const c of looks) expect(lookFits(knit, 'top', c.items)).toBe(true)
+  })
+
+  it('reads the whole look: two partners each beside the anchor, far from each other, make no look', () => {
+    // £120 trousers and £825 boots (750 on the knit scale) each sit within 2.6× of a £300 knit, and 6× apart.
+    const trousers = piece('trousers-low', 'trousers', 120)
+    const boots = piece('boots-high', 'boot', 825)
+    expect(partnerFits(knit, 'top', trousers, 'bottom')).toBe(true)
+    expect(partnerFits(knit, 'top', boots, 'shoe')).toBe(true)
+    const look = [{ item: trousers, slot: 'bottom' }, { item: boots, slot: 'shoe' }]
+    expect(lookFits(knit, 'top', look)).toBe(false)
+    let refused = 0
+    expect(generateCandidatesAtPricePoint({ anchor: knit, library: [trousers, boots], onOffPricePoint: () => { refused++ } })).toEqual([])
+    expect(refused).toBe(1)
+    // Boots she already owns are hers: the look is not held to their price.
+    expect(lookFits(knit, 'top', look, (it) => it.item_id === 'boots-high')).toBe(true)
+  })
+
+  it('never loosens the price: an anchor with nothing at its price gets no look', () => {
+    const library = [piece('trousers-cheap', 'trousers', 40), piece('flat-level', 'flat', 250)]
+    expect(generateCandidates({ anchor: knit, library }).length).toBeGreaterThan(0)
+    expect(generateCandidatesAtPricePoint({ anchor: knit, library })).toEqual([])
+  })
+
+  it('does not offer a shop piece with no pound price, and leaves a piece she owns alone', () => {
+    const shoes = piece('flat-level', 'flat', 250)
+    expect(generateCandidatesAtPricePoint({ anchor: knit, library: [piece('trousers-unpriced', 'trousers', null), shoes] })).toEqual([])
+    const hers = piece('trousers-hers', 'trousers', null, { ownership: 'owned' })
+    const looks = generateCandidatesAtPricePoint({ anchor: knit, library: [hers, piece('trousers-hers-cheap', 'trousers', 15, { ownership: 'owned' }), shoes] })
+    expect([...idsOf(looks)].sort()).toEqual(['flat-level', 'trousers-hers', 'trousers-hers-cheap'])
+  })
+
+  it('keeps to the brand families, loosening them only for a top or bottom left with nothing', () => {
+    const meem = (id: string, type: string, gbp: number) => piece(id, type, gbp, { brand: { brand_id: 'b-meem', name: 'ME+EM', price_tier: 3 } })
+    const boden = (id: string, type: string, gbp: number) => piece(id, type, gbp, { brand: { brand_id: 'b-boden', name: 'Boden', price_tier: 3 } })
+    const blouse = meem('blouse', 'blouse', 200)
+    const shoes = meem('flat-meem', 'flat', 190)
+    // An in-family pair of trousers exists: the unfamilied pair never shows.
+    const both = generateCandidatesAtPricePoint({ anchor: blouse, library: [meem('trousers-meem', 'trousers', 190), boden('trousers-boden', 'trousers', 180), shoes] })
+    expect([...idsOf(both)].sort()).toEqual(['flat-meem', 'trousers-meem'])
+    // Only the unfamilied pair: a look beats none, at her price.
+    const loosened = generateCandidatesAtPricePoint({ anchor: blouse, library: [boden('trousers-boden', 'trousers', 180), boden('trousers-boden-cheap', 'trousers', 30), shoes] })
+    expect([...idsOf(loosened)].sort()).toEqual(['flat-meem', 'trousers-boden'])
+    // Shoes are a finish: the families are not loosened for them.
+    expect(generateCandidatesAtPricePoint({ anchor: blouse, library: [meem('trousers-meem', 'trousers', 190), boden('flat-boden', 'flat', 190)] })).toEqual([])
+  })
+
+  it('keeps the caller\'s own shortlist filter and house gate', () => {
+    const library = [...level, piece('trousers-b', 'trousers', 290)]
+    const filtered = generateCandidatesAtPricePoint({ anchor: knit, library, shortlistFilter: (it) => it.item_id !== 'trousers-level' })
+    expect(idsOf(filtered).has('trousers-level')).toBe(false)
+    expect(idsOf(filtered).has('trousers-b')).toBe(true)
+    expect(generateCandidatesAtPricePoint({ anchor: knit, library, houseGate: () => false })).toEqual([])
+  })
+
+  it('is the only way to the older generator: no composer calls generateCandidates directly', () => {
+    const src = path.resolve(__dirname, '../..')
+    const allowed = new Set(['lib/composer.ts', 'lib/review-compose.ts'])
+    const callers: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) { if (entry.name !== '__tests__' && entry.name !== 'node_modules') walk(full); continue }
+        if (!/\.tsx?$/.test(entry.name)) continue
+        const rel = path.relative(src, full).split(path.sep).join('/')
+        if (!allowed.has(rel) && /\bgenerateCandidates\s*\(/.test(fs.readFileSync(full, 'utf8'))) callers.push(rel)
+      }
+    }
+    walk(src)
+    expect(callers).toEqual([])
   })
 })

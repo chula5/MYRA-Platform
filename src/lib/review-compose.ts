@@ -27,14 +27,16 @@
 // constraints is the caller's job.
 
 import type { ItemWithBrand } from '@/lib/admin-queries'
-import { pairCompat, slotForItemType } from '@/lib/composer'
+import { generateCandidates, pairCompat, slotForItemType, slotPlanForAnchor, type ComposerCandidate, type Slot } from '@/lib/composer'
 import { evaluateHouseStyle, statementKind, type HouseVerdict, type RuleHit } from '@/lib/house-style'
 import { toHouseItem } from '@/lib/house-item'
 import { blendedScore, emptyModel, type FeatureItem, type StyleModel } from '@/lib/style-brain'
 import { formalityBand, hardSkipPairs, isExcluded, itemNeedsScoring, type EjectionConstraints } from '@/lib/pipeline'
 import { judgeLook, type MemberRules } from '@/lib/style-rules'
-import { bracketSpreadViolation, familyFits } from '@/lib/brand-families'
+import { familyFits } from '@/lib/brand-families'
 import { pricePointViolation } from '@/lib/price-point'
+import { priceOfItem } from '@/lib/brand-affinity'
+import { isOwnedItem } from '@/lib/wardrobe/owned-items'
 
 // Anchor garments a review look is built around.
 export const REVIEW_DRESS = new Set(['mini_dress', 'midi_dress', 'maxi_dress', 'shirt_dress', 'slip_dress'])
@@ -77,6 +79,78 @@ export function partnerFits(anchor: ItemWithBrand, anchorSlot: string, it: ItemW
   if (strictness === 0 && (tierBandViolation([anchor.brand?.price_tier ?? null, it.brand?.price_tier ?? null]) || !familyFits(anchor.brand, it.brand, slot))) return false
   if (strictness < 2 && pricePointViolation([{ ...(anchor as any), slot: anchorSlot }, { ...(it as any), slot }])) return false
   return true
+}
+
+/**
+ * Is the whole look at one price point? Two pieces can each sit beside the
+ * anchor and still be far from each other (£120 trousers and £750 boots
+ * around a £300 knit), so the look is read as well as each partner. `hers`
+ * marks the pieces she already has (pinned, or from her wardrobe): they keep
+ * to the brand tiers and are not held to a price point or a bracket.
+ */
+export function lookFits(
+  anchor: ItemWithBrand,
+  anchorSlot: string,
+  items: { item: ItemWithBrand; slot: string }[],
+  hers?: (item: ItemWithBrand) => boolean,
+): boolean {
+  if (tierBandViolation([anchor.brand?.price_tier ?? null, ...items.map((i) => i.item.brand?.price_tier ?? null)])) return false
+  const held = hers ? items.filter((i) => !hers(i.item)) : items
+  return !pricePointViolation([{ ...(anchor as any), slot: anchorSlot }, ...held.map((i) => ({ ...(i.item as any), slot: i.slot }))])
+}
+
+type GenerateOpts = Parameters<typeof generateCandidates>[0]
+
+/**
+ * The older generator (lib/composer generateCandidates) held to the same two
+ * tests. The admin Composer page and the styling sets are built on it and had
+ * neither until 2026-12-22: over twelve anchors, 113 of 118 Composer looks and
+ * 20 of 22 set looks broke the price point (an £82 dress with £815 shoes and
+ * a £20 bag). Every composer on that generator calls this instead, and a test
+ * (review-compose.test) fails if one calls the generator directly. It lives
+ * here, not in lib/composer, because a browser page imports that file and
+ * the price rules read server code.
+ *
+ *  - A partner must pass partnerFits beside the anchor. A top or bottom the
+ *    brand families leave with nothing loosens the families, as in the
+ *    recipe; the price point is never loosened, so an anchor with nothing at
+ *    its price gets no look.
+ *  - The look as a whole must pass lookFits.
+ *  - A shop piece with no pound price is not offered, because the price point
+ *    cannot see it (the sentence composer does the same). An anchor with no
+ *    price is held by its brand's tier, family and bracket, and its partners
+ *    still sit at one price point with each other.
+ *  - A piece she owns is hers already and is held to none of this.
+ */
+export function generateCandidatesAtPricePoint(opts: GenerateOpts & {
+  /** Called for each combination refused for mixing price points, so an empty result can say why. */
+  onOffPricePoint?: () => void
+}): ComposerCandidate[] {
+  const { onOffPricePoint, ...generate } = opts
+  const { anchor, library, shortlistFilter, houseGate } = generate
+  const anchorSlot = slotForItemType(anchor.item_type)
+  const hers = (it: ItemWithBrand) => isOwnedItem(it as any)
+  const beside = (it: ItemWithBrand, slot: string, strictness: 0 | 1) =>
+    hers(it) || (priceOfItem(it as any).gbp != null && partnerFits(anchor, anchorSlot, it, slot, strictness))
+  const callerKeeps = (it: ItemWithBrand, slot: Slot) => !shortlistFilter || shortlistFilter(it, slot)
+
+  const skip = new Set([anchor.item_id, ...(generate.excludeItemIds ?? [])])
+  const loosened = new Set<string>()
+  for (const slot of slotPlanForAnchor(anchorSlot).required) {
+    if (FINISH_SLOTS.has(slot)) continue
+    const inFamily = library.some((it) =>
+      !skip.has(it.item_id) && slotForItemType(it.item_type) === slot && callerKeeps(it, slot) && beside(it, slot, 0))
+    if (!inFamily) loosened.add(slot)
+  }
+
+  return generateCandidates({
+    ...generate,
+    shortlistFilter: (it, slot) => callerKeeps(it, slot) && beside(it, slot, loosened.has(slot) ? 1 : 0),
+    houseGate: (items) => {
+      if (!lookFits(anchor, anchorSlot, items, hers)) { onOffPricePoint?.(); return false }
+      return !houseGate || houseGate(items)
+    },
+  })
 }
 
 /** The slots a review look fills for an anchor: the other garment, shoes, bag. */
@@ -313,7 +387,6 @@ function composeReviewLooksOnce(opts: ReviewComposeOpts): ReviewComposeResult {
   const cat = reviewAnchorKind(anchor.item_type)
   if (!cat) return { picks: [], rejectionHits: [] }
   const anchorSlot = slotForItemType(anchor.item_type)
-  const anchorTier = anchor.brand?.price_tier ?? null
   const pinned = opts.pinned ?? []
   const pinnedIds = new Set(pinned.map((p) => p.item.item_id))
   const library = pinnedIds.size ? opts.library.filter((it) => !pinnedIds.has(it.item_id)) : opts.library
@@ -448,10 +521,8 @@ function composeReviewLooksOnce(opts: ReviewComposeOpts): ReviewComposeResult {
   const scored = combos
     .map((combo) => combo.filter((c): c is { item: ItemWithBrand; slot: string } => c != null))
     .filter((items) => items.length > 0)
-    .filter((items) => !tierBandViolation([anchorTier, ...items.map((i) => i.item.brand?.price_tier ?? null)]))
-    // Pinned pieces are hers already — her wardrobe isn't held to a bracket.
-    .filter((items) => !bracketSpreadViolation([anchor.brand, ...items.filter((i) => !pinnedIds.has(i.item.item_id)).map((i) => i.item.brand)]))
-    .filter((items) => !pricePointViolation([{ ...(anchor as any), slot: anchorSlot }, ...items.filter((i) => !pinnedIds.has(i.item.item_id)).map((i) => ({ ...(i.item as any), slot: i.slot }))]))
+    // Pinned pieces are hers already — her wardrobe isn't held to a bracket or a price point.
+    .filter((items) => lookFits(anchor, anchorSlot, items, (it) => pinnedIds.has(it.item_id)))
     .map((items) => ({ items, judged: judge(items) }))
     .filter(({ judged }) => judged.pass)
     .filter(({ items }) => !lookGate || lookGate([anchor, ...items.map((i) => i.item)]))

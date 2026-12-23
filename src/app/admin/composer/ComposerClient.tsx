@@ -629,7 +629,9 @@ export default function ComposerClient({
             </div>
           ) : (
             <p className="text-[10px] tracking-[0.09em] text-[#A8A8A4] mt-2">
-              ADD MORE READY/LIVE ITEMS OR PICK A DIFFERENT ANCHOR.
+              {rejections?.offPricePoint
+                ? `${rejections.offPricePoint.toLocaleString()} LOOKS MIXED PRICE POINTS AND WERE NOT SHOWN. NOTHING ELSE IN THE LIBRARY SITS AT THIS ANCHOR'S PRICE.`
+                : 'ADD MORE READY/LIVE ITEMS OR PICK A DIFFERENT ANCHOR.'}
             </p>
           )}
         </div>

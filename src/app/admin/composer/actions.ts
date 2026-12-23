@@ -6,7 +6,6 @@
 import { createAdminClient } from '@/lib/supabase-server'
 import { getItem, getReadyAndLiveItems, type ItemWithBrand } from '@/lib/admin-queries'
 import {
-  generateCandidates,
   deriveSlotScores,
   deriveOutfitLevelScores,
   slotForItemType,
@@ -44,6 +43,7 @@ import {
   vectorForCandidate,
 } from '@/lib/pipeline-store'
 import { isCloudinaryUrl, persistImageToCloudinary } from '@/lib/cloudinary-persist'
+import { generateCandidatesAtPricePoint } from '@/lib/review-compose'
 
 // Map a library item to the Style Brain's feature shape.
 function toFeature(it: ItemWithBrand): FeatureItem {
@@ -86,6 +86,7 @@ export interface HouseRejectionSummary {
   total: number
   byCode: { code: string; rule: string; count: number; message: string }[]
   tried: number         // distinct combinations put to the house rules
+  offPricePoint?: number // combinations refused before that for mixing price points
   passed: number        // of those, how many the rules let through
   widestPool: number    // widest per-slot shortlist reached (4 = no widening)
 }
@@ -210,14 +211,20 @@ export async function composeForAnchor(
     }
     const anchorIsStatement = statementKind(anchorHouse) != null
 
-    let raw: ReturnType<typeof generateCandidates> = []
+    // Her price point and the brand families, by the gate every composer on
+    // this generator shares (lib/review-compose): partners at the anchor's
+    // price, the look at one price point, no shop piece without a pound price.
+    let offPricePoint = 0
+    let raw: ReturnType<typeof generateCandidatesAtPricePoint> = []
     let widestPool = COMPOSE_POOLS[0]
     for (let i = 0; i < COMPOSE_POOLS.length; i++) {
       const size = COMPOSE_POOLS[i]
       widestPool = size
-      const looks = generateCandidates({
+      offPricePoint = 0
+      const looks = generateCandidatesAtPricePoint({
         anchor,
         library: pool,
+        onOffPricePoint: () => { offPricePoint++ },
         learnedBlend: blendStrength(model),
         learnedBonus: (items) => learnedBonus(model, [toFeature(anchor), ...items.map((x) => toFeature(x.item))]),
         houseGate,
@@ -249,6 +256,7 @@ export async function composeForAnchor(
     const houseRejections: HouseRejectionSummary = {
       total: rejectionHits.length,
       tried: counted.size,
+      offPricePoint,
       passed,
       widestPool,
       byCode: [...rejByCode.entries()]
