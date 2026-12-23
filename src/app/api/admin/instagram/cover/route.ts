@@ -4,7 +4,8 @@
 //   GET ?for=<post>          the cover photographs taken for that post or its project
 //   POST take                take a cover photograph (a minute or two)
 //   POST set                 this cover becomes the post's first slide
-// Every POST answers with the studio's fresh state, like the main route.
+//   POST titles              ideas for the cover's title, from the looks and the date; saves nothing
+// take and set answer with the studio's fresh state, like the main route.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { isAdminRequest } from '@/lib/admin-request'
@@ -14,6 +15,7 @@ import { cleanCover, coverFromQuery } from '@/lib/instagram-studio/covers'
 import { listCoverPhotos, setCover, takeCoverPhoto } from '@/lib/instagram-studio/cover-store'
 import { seedreamHere } from '@/lib/instagram-studio/cover-shot'
 import { loadState } from '@/lib/instagram-studio/store'
+import { suggestTitles } from '@/lib/instagram-studio/title-ideas'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -50,6 +52,8 @@ export async function POST(req: NextRequest) {
       const result = await setCover(postId, cleanCover(body?.cover))
       return NextResponse.json({ ...(await loadState()), error: result.error })
     }
+    case 'titles':
+      return NextResponse.json(await suggestTitles({ postId, steer: str(body?.steer), shown: Array.isArray(body?.shown) ? body.shown.filter((t: unknown) => typeof t === 'string') : [] }))
     default: return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
   }
 }

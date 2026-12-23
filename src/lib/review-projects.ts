@@ -445,6 +445,53 @@ export async function reshootReviewLook(lookId: string): Promise<{ error?: strin
   return {}
 }
 
+/**
+ * A picked look, adjusted: other pieces, so another draft and another photograph. The new
+ * draft is made the way a pick makes one (approveCandidate), filed under the same Outfit
+ * Project; the draft it replaces is archived (unless it has been published since), so the look she
+ * turned away from is not left standing. Her adjustment is her yes, as a pick of her own is; `by: 'myra'` makes it a
+ * draft that teaches nothing until she keeps it.
+ */
+export async function restyleReviewLook(lookId: string, items: ReviewItem[], by: 'chloe' | 'myra' = 'chloe'): Promise<{ look?: ReviewProjectLook; error?: string }> {
+  const admin = createAdminClient() as any
+  const { data: l } = await admin.from('review_project_look').select('*').eq('look_id', lookId).maybeSingle()
+  if (!l) return { error: 'That look has gone' }
+  const look = rowToLook(l)
+  if (look.decision !== 'picked' || !look.outfit_id) return { error: 'Only a look that has been picked can be adjusted here' }
+  if (look.shoot_status === 'queued' || look.shoot_status === 'running') return { error: 'Its photograph is being taken. Adjust it once that has landed' }
+  const seen = new Set<string>([look.anchor_item_id])
+  const clean: ReviewItem[] = items
+    .filter((i) => i && typeof i.item_id === 'string' && typeof i.slot === 'string' && !seen.has(i.item_id) && !!seen.add(i.item_id))
+    .map((i) => ({
+      slot: i.slot, item_id: i.item_id, product_name: String(i.product_name ?? ''), brand_name: i.brand_name ?? null,
+      image_url: String(i.image_url ?? ''), price: String(i.price ?? ''), compat: Number(i.compat ?? 0),
+      stock_status: i.stock_status ?? null, stock_sizes: i.stock_sizes ?? null,
+    }))
+  if (clean.length === 0) return { error: 'A look needs at least one piece beside the one it is built around' }
+  const was = look.items.map((i) => i.item_id).sort().join(',')
+  if (clean.map((i) => i.item_id).sort().join(',') === was) return { error: 'Nothing was changed. For another photograph of the same pieces, take it again' }
+  const { data: p } = await admin.from('review_project').select('*').eq('project_id', look.project_id).maybeSingle()
+  if (!p) return { error: 'Its project has gone' }
+  const adminProjectId = await ensureAdminProject(admin, rowToProject(p))
+  const re = await rescoreCandidate(look.anchor_item_id, clean.map((i) => ({ itemId: i.item_id, slot: i.slot as Slot })))
+  if (re.itemCompat) for (const it of clean) if (typeof re.itemCompat[it.item_id] === 'number') it.compat = Number(re.itemCompat[it.item_id].toFixed(3))
+  const score = typeof re.score === 'number' ? re.score : look.score
+  const res = await approveCandidate(
+    look.anchor_item_id, clean.map((i) => i.item_id), clean.map((i) => i.slot as Slot),
+    { autoShoot: false, source: 'review', score: score ?? undefined, projectId: adminProjectId, recordDecision: by === 'chloe' },
+  )
+  if (res.error || !res.outfitId) return { error: res.error ?? 'Could not make the outfit' }
+  const { data: updated, error } = await admin.from('review_project_look')
+    .update({ items: clean, score, outfit_id: res.outfitId, shoot_status: 'queued', shoot_url: null, shoot_error: null, picked_at: nowIso(), picked_by: by === 'myra' ? 'myra' : null, confirmed_at: null })
+    .eq('look_id', lookId).select('*').single()
+  if (error) return { error: migrationError(error.message) }
+  // Only now that the look points at its new draft is the old one retired, and only while it
+  // is still a draft: an outfit that has since been published stays where members see it.
+  await admin.from('outfit').update({ status: 'archived' }).eq('outfit_id', look.outfit_id).eq('status', 'draft')
+  kickReviewProjectsDrain()
+  return { look: rowToLook(updated) }
+}
+
 // ── The brief → asks ───────────────────────────────────────────────────────
 
 // What the composer's sentence reader knows, for the brief reader's prompt.

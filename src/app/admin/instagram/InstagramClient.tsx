@@ -18,8 +18,9 @@ import VideosTab from './reels/VideosTab'
 import ThemesTab from './ThemesTab'
 import CoverPicker from './CoverPicker'
 import BrandsTab from './BrandsTab'
+import SlidePhotos from './SlidePhotos'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
-import { LIVE_LAYOUTS, PHONE_SCREENS, cleanLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type PostLayout } from '@/lib/instagram-studio/layouts'
+import { LIVE_LAYOUTS, PHONE_SCREENS, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type PostLayout } from '@/lib/instagram-studio/layouts'
 
 const API = '/api/admin/instagram'
 /** A ready template is chosen by "layout:<id>"; one of her own by its template_id. */
@@ -381,7 +382,7 @@ function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave:
 
 // ─── a post ──────────────────────────────────────────────────────────────────
 
-function PostCard({ post, templates, connection, act, projectPhotos }: { post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[] }) {
+function PostCard({ post, templates, connection, act, projectPhotos, groups }: { post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[]; groups: ProjectPhotoGroup[] }) {
   const posted = post.status === 'posted'
   const busy = post.status === 'generating' || post.status === 'posting'
   const locked = posted || busy
@@ -404,6 +405,8 @@ function PostCard({ post, templates, connection, act, projectPhotos }: { post: S
   // The app slide being added ('new') or changed (its place in the carousel); null when closed.
   const [appEditor, setAppEditor] = useState<number | 'new' | null>(null)
   const [layoutAt, setLayoutAt] = useState<number | null>(null)
+  // The slide whose photographs are being changed (SlidePhotos); null when closed.
+  const [photosAt, setPhotosAt] = useState<number | null>(null)
   const endsOnApp = !!post.images[post.images.length - 1]?.app?.button
   const [coverOpen, setCoverOpen] = useState(false)
   const hasCover = !!post.images[0]?.cover
@@ -450,6 +453,7 @@ function PostCard({ post, templates, connection, act, projectPhotos }: { post: S
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                   {!locked && s.app && <button type="button" className={LINK} onClick={() => setAppEditor(appEditor === i ? null : i)}>CHANGE</button>}
                   {!locked && s.layout && s.layout.layout !== 'shop-look' && <button type="button" className={LINK} onClick={() => setLayoutAt(layoutAt === i ? null : i)}>{s.layout.layout === 'phone' ? 'CHANGE' : 'CHANGE THE WORDS'}</button>}
+                  {!locked && s.layout && s.layout.photos.length > 0 && !isBrandLayout(s.layout.layout) && <button type="button" className={LINK} onClick={() => setPhotosAt(photosAt === i ? null : i)}>{s.layout.photos.length > 1 ? 'CHANGE AN OUTFIT' : 'CHANGE THE OUTFIT'}</button>}
                   {!locked && s.cover && <button type="button" className={LINK} onClick={() => setCoverOpen(!coverOpen)}>CHANGE</button>}
                   {!locked && !s.video_url && (s.template_id || ((s.app || s.cover || s.layout) && !s.url)) && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
                   {s.video_url ? <a className={LINK} href={downloadUrl(s.video_url)}>DOWNLOAD VIDEO</a> : s.url && <a className={LINK} href={downloadUrl(s.url)}>DOWNLOAD</a>}
@@ -476,6 +480,9 @@ function PostCard({ post, templates, connection, act, projectPhotos }: { post: S
             <div className="mt-3"><button type="button" className={hasCover ? BTN_LINE : BTN_DARK} onClick={() => setCoverOpen(true)}>{hasCover ? 'CHANGE THE COVER' : 'ADD A COVER · 5 OPTIONS'}</button></div>
           )}
           {!locked && coverOpen && <CoverPicker post={post} projectPhotos={projectPhotos} act={act} close={() => setCoverOpen(false)} />}
+          {!locked && photosAt !== null && post.images[photosAt]?.layout && (
+            <SlidePhotos key={`${photosAt}-${post.images[photosAt].url}`} post={post} index={photosAt} groups={groups} act={act} close={() => setPhotosAt(null)} />
+          )}
           {!locked && layoutAt !== null && post.images[layoutAt]?.layout && (
             <LayoutEditor key={layoutAt} initial={cleanLayout(post.images[layoutAt].layout)} close={() => setLayoutAt(null)}
               onSave={(layout) => { void act({ action: 'setLayout', postId: post.post_id, index: layoutAt, layout }, { slow: true }); setLayoutAt(null) }} />
@@ -746,7 +753,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (
         <div className="space-y-6">
-          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} />)}
+          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
         </div>
       ) : (
         <p className="py-20 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">{working ? 'MAKING YOUR FIRST POST…' : 'NO POSTS YET. MAKE ONE FROM A THEME, OR FROM A TEMPLATE AND AN OUTFIT PHOTO.'}</p>
