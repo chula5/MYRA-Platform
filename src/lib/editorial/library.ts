@@ -13,6 +13,13 @@
 //   so each looks the same every time she appears. Her rules: a real range of
 //   ethnicities including much deeper skin tones, ages 24 to 52, and UK sizes
 //   6 to 10 ONLY (10 is the ceiling).
+// - EVERY model reads as a real, naturally beautiful agency model (Chloe,
+//   2026-12-21 and 24). Two of the first faces had hair "not done at all" and
+//   several looked tired; the first remake overcorrected into carved
+//   cheekbones and read as AI. So: each description says how her hair is DONE
+//   and names no bone structure, and each face picture is an agency digital:
+//   soft natural face, rested skin, neat hair, plain daylight. A new model
+//   must meet the same bar before her key goes into FACES_MADE.
 // - A model whose face picture has not been made yet is skipped by the picker
 //   (see FACES_MADE), so the list can run ahead of the pictures.
 
@@ -133,33 +140,33 @@ export const SCENES: EditorialScene[] = [
 ]
 
 export const MODELS: EditorialModel[] = [
-  { key: 'm01', age: 27, size: 8, text: 'a Nigerian woman in her late 20s with deep brown skin, high cheekbones and very short cropped natural hair' },
-  { key: 'm02', age: 30, size: 6, text: 'a Korean woman around 30 with fair skin and a sleek chin-length black bob tucked behind her ears' },
-  { key: 'm03', age: 33, size: 10, text: 'an Indian woman in her early 30s with warm brown skin and long dark hair pulled back into a low bun with a centre parting' },
-  { key: 'm04', age: 25, size: 10, text: 'a Brazilian woman of mixed heritage in her mid 20s with light brown skin, freckles and shoulder-length dark curly hair' },
-  { key: 'm05', age: 38, size: 10, text: 'a Scandinavian woman in her late 30s with pale skin, fine lines at the eyes and straight ash-blonde hair tucked behind her ears' },
-  { key: 'm06', age: 24, size: 8, text: 'an Ethiopian woman in her mid 20s with deep bronze skin and long fine braids pulled back off her face' },
-  { key: 'm07', age: 35, size: 10, text: 'a Lebanese woman in her mid 30s with olive skin, strong brows and dark wavy shoulder-length hair' },
-  { key: 'm08', age: 28, size: 8, text: 'a Japanese woman in her late 20s with light skin and long straight black hair with a centre parting' },
-  { key: 'm09', age: 43, size: 8, text: 'an Irish woman in her early 40s with fair freckled skin and auburn hair in a low ponytail' },
-  { key: 'm10', age: 32, size: 10, text: 'an Afro-Caribbean woman in her early 30s with medium-deep brown skin and hair slicked back into a tight bun' },
-  { key: 'm11', age: 29, size: 10, text: 'a Mexican woman in her late 20s with tan skin and dark brown hair in a centre-parted low bun' },
-  { key: 'm12', age: 52, size: 10, text: 'a woman of mixed Black and European heritage in her early 50s with light brown skin, natural lines on her face and short tight natural curls with some grey in them' },
+  { key: 'm01', age: 27, size: 8, text: 'a Nigerian woman in her late 20s with deep brown skin and very short natural hair cropped close and sharply shaped' },
+  { key: 'm02', age: 30, size: 6, text: 'a Korean woman around 30 with fair skin and a sleek, glossy chin-length black bob tucked behind her ears' },
+  { key: 'm03', age: 33, size: 10, text: 'an Indian woman in her early 30s with warm brown skin and long dark hair smoothed back into a sleek low bun with a clean centre parting' },
+  { key: 'm04', age: 25, size: 10, text: 'a Brazilian woman of mixed heritage in her mid 20s with light brown skin, freckles and shoulder-length dark curls, defined and glossy' },
+  { key: 'm05', age: 38, size: 10, text: 'a Scandinavian woman in her late 30s with pale skin and straight ash-blonde hair, smooth and glossy, tucked behind her ears' },
+  { key: 'm06', age: 24, size: 8, text: 'an Ethiopian woman in her mid 20s with deep bronze skin and long fine braids pulled neatly back off her face' },
+  { key: 'm07', age: 35, size: 10, text: 'a Lebanese woman in her mid 30s with olive skin, strong brows and dark shoulder-length hair in smooth polished waves' },
+  { key: 'm08', age: 28, size: 8, text: 'a Japanese woman in her late 20s with light skin and long straight glossy black hair with a clean centre parting' },
+  { key: 'm09', age: 43, size: 8, text: 'an Irish woman in her early 40s with fair freckled skin and auburn hair in a sleek low ponytail' },
+  { key: 'm10', age: 32, size: 10, text: 'an Afro-Caribbean woman in her early 30s with medium-deep brown skin and hair slicked back into a tight polished bun' },
+  { key: 'm11', age: 29, size: 10, text: 'a Mexican woman in her late 20s with tan skin and dark brown hair in a sleek centre-parted low bun' },
+  { key: 'm12', age: 52, size: 10, text: 'a woman of mixed Black and European heritage in her early 50s with light brown skin and short natural curls with silver in them, neatly shaped' },
   { key: 'm13', age: 26, size: 8, text: 'a South Sudanese woman in her mid 20s with very deep ebony-black skin, a long neck and a closely shaved head' },
-  { key: 'm14', age: 34, size: 8, text: 'a Senegalese woman in her mid 30s with very dark deep-brown skin and a short rounded natural afro' },
-  { key: 'm15', age: 45, size: 10, text: 'a Ghanaian woman in her mid 40s with dark brown skin, natural lines at her eyes and shoulder-length twists pulled back off her face' },
-  { key: 'm16', age: 31, size: 10, text: 'a Tamil Sri Lankan woman in her early 30s with deep dark-brown skin and long black hair in a low plait' },
-  { key: 'm17', age: 29, size: 6, text: 'a Jamaican woman in her late 20s with dark brown skin and natural hair gathered in a high puff' },
-  { key: 'm18', age: 52, size: 8, text: 'a Kenyan woman in her early 50s with very dark skin, natural lines on her face and very short grey natural hair' },
-  { key: 'm19', age: 38, size: 10, text: 'a Black British woman of Nigerian heritage in her late 30s with dark deep-brown skin and long locs tied back' },
-  { key: 'm20', age: 36, size: 8, text: 'a Filipina woman in her mid 30s with tan skin and long dark hair worn loose behind her shoulders' },
-  { key: 'm21', age: 47, size: 10, text: 'a Chinese woman in her late 40s with light skin, fine lines at her eyes and shoulder-length black hair' },
-  { key: 'm22', age: 40, size: 8, text: 'a Persian woman around 40 with olive skin, strong dark brows and dark hair in a low bun' },
-  { key: 'm23', age: 29, size: 8, text: 'a Swedish woman in her late 20s with fair skin and long straight pale-blonde hair with a centre parting' },
-  { key: 'm24', age: 44, size: 10, text: 'a Danish woman in her mid 40s with fair skin, fine lines at her eyes and a dark-blonde chin-length bob' },
-  { key: 'm25', age: 33, size: 8, text: 'a French woman in her early 30s with fair skin and shoulder-length brunette hair with a soft loose fringe' },
-  { key: 'm26', age: 48, size: 10, text: 'a French woman in her late 40s with light skin, natural lines on her face and collar-length dark-blonde hair tucked behind her ears' },
-  { key: 'm27', age: 36, size: 6, text: 'a Norwegian woman in her mid 30s with pale freckled skin and strawberry-blonde hair in a low knot' },
+  { key: 'm14', age: 34, size: 8, text: 'a Senegalese woman in her mid 30s with very dark deep-brown skin and a short rounded natural afro, neatly shaped' },
+  { key: 'm15', age: 45, size: 10, text: 'a Ghanaian woman in her mid 40s with dark brown skin and shoulder-length twists pulled neatly back off her face' },
+  { key: 'm16', age: 31, size: 10, text: 'a Tamil Sri Lankan woman in her early 30s with deep dark-brown skin and long black hair smoothed into a sleek low plait' },
+  { key: 'm17', age: 29, size: 6, text: 'a Jamaican woman in her late 20s with dark brown skin and natural hair gathered into a neat high puff, edges smooth' },
+  { key: 'm18', age: 52, size: 8, text: 'a Kenyan woman in her early 50s with very dark skin and very short silver-grey natural hair, sharply cropped' },
+  { key: 'm19', age: 38, size: 10, text: 'a Black British woman of Nigerian heritage in her late 30s with dark deep-brown skin and long neat locs tied smoothly back' },
+  { key: 'm20', age: 36, size: 8, text: 'a Filipina woman in her mid 30s with tan skin and long dark hair, smooth and glossy, worn behind her shoulders' },
+  { key: 'm21', age: 47, size: 10, text: 'a Chinese woman in her late 40s with light skin and sleek shoulder-length black hair' },
+  { key: 'm22', age: 40, size: 8, text: 'a Persian woman around 40 with olive skin, strong dark brows and dark hair in a sleek low bun' },
+  { key: 'm23', age: 29, size: 8, text: 'a Swedish woman in her late 20s with fair skin and long straight pale-blonde hair, smooth and glossy, with a clean centre parting' },
+  { key: 'm24', age: 44, size: 10, text: 'a Danish woman in her mid 40s with fair skin and a dark-blonde chin-length bob, blow-dried smooth and sharp' },
+  { key: 'm25', age: 33, size: 8, text: 'a French woman in her early 30s with fair skin and shoulder-length brunette hair, blow-dried smooth, with a soft polished fringe' },
+  { key: 'm26', age: 48, size: 10, text: 'a French woman in her late 40s with light skin and a sleek collar-length dark-blonde bob, blow-dried smooth and tucked neatly behind her ears' },
+  { key: 'm27', age: 36, size: 6, text: 'a Norwegian woman in her mid 30s with pale freckled skin and long strawberry-blonde hair worn down with a centre parting, blow-dried smooth, glossy and full' },
 ]
 
 /**
