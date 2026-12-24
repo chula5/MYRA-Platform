@@ -355,6 +355,8 @@ export async function getHiggsfieldJob(
 export async function generateHiggsfieldShootForOutfit(
   outfitId: string,
   poseKey = 'E5',
+  /** `sheet`: one plain near-white set, still and front on, for outfits that are shown side by side. */
+  opts: { sheet?: boolean; /** Something to put right from an earlier take. */ notes?: string } = {},
 ): Promise<{ imageUrl?: string; error?: string }> {
   const outfit = await getOutfit(outfitId)
   if (!outfit) return { error: 'Outfit not found' }
@@ -386,11 +388,11 @@ export async function generateHiggsfieldShootForOutfit(
   let refs = buildReferenceUrls(combo, items)
   let run: { model?: string; params?: string[]; maxRefs?: number } = {}
   if (studioEditorialOn()) {
-    const cast = nextStudioCast(items)
+    const cast = nextStudioCast(items, opts.sheet)
     const files = studioCastFiles(cast)
     const pictured = items.filter((i) => i.image_url).slice(0, 5)
-    prompt = buildEditorialPrompt(cast, pictured)
-    refs = [files.face, ...pictured.map((i) => toHiggsfieldJpg(i.image_url as string)), files.scene]
+    prompt = buildEditorialPrompt(cast, pictured, opts.notes)
+    refs = [files.face, ...pictured.map((i) => toHiggsfieldJpg(i.image_url as string)), ...(files.scene ? [files.scene] : [])]
     run = STUDIO_EDITORIAL_MODEL
     console.log('[editorial studio]', outfitId, cast.scene.key, cast.model.key)
   }
@@ -403,7 +405,9 @@ export async function generateHiggsfieldShootForOutfit(
   // image that misrepresents the clothes is brand-damaging.
   if (res.imageUrl) {
     try {
-      const { checkRenderFidelity, logRenderCheck } = await import('@/app/admin/ai/render-fidelity')
+      const { checkRenderFidelity, fidelityHolds, logRenderCheck } = await import('@/app/admin/ai/render-fidelity')
+      // Look sheets are held to the same bar as members' pictures, not to a perfect score.
+      const holds = (f: Parameters<typeof fidelityHolds>[0]) => (opts.sheet ? fidelityHolds(f) : f.passed)
       const fidelityItems = items
         .filter((i): i is typeof i & { image_url: string } => !!i.image_url)
         .map((i) => ({ label: [i.brand_name, i.product_name].filter(Boolean).join(' — ') || String(i.item_type), image_url: i.image_url }))
@@ -411,15 +415,15 @@ export async function generateHiggsfieldShootForOutfit(
       await logRenderCheck({ outfitId, imageUrl: res.imageUrl, attempt: 1, result: first })
       // A check that never ran is not a pass, and not worth paying for a second picture.
       if (first.error) return { error: `The pieces could not be checked (${first.error}), so the picture was not used` }
-      if (!first.passed) {
+      if (!holds(first)) {
         const retryPrompt = first.correctiveNotes
           ? `${prompt}\n\nMANDATORY CORRECTIONS — the previous render misrepresented the clothes: ${first.correctiveNotes}`
           : prompt
         const retry = await generateHiggsfieldShoot(outfitId, retryPrompt, refs, run)
         if (retry.imageUrl) {
           const second = await checkRenderFidelity(retry.imageUrl, fidelityItems)
-          await logRenderCheck({ outfitId, imageUrl: retry.imageUrl, attempt: 2, result: second, needsReview: !second.passed })
-          if (second.passed) {
+          await logRenderCheck({ outfitId, imageUrl: retry.imageUrl, attempt: 2, result: second, needsReview: !holds(second) })
+          if (holds(second)) {
             res = retry
           } else {
             return { error: 'Render misrepresented the clothes twice — flagged for your review (previous display image kept)' }

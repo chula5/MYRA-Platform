@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LIVE_LAYOUTS, cleanLayout, layoutFewest, layoutTakes, layoutWants, layoutsFor, piecesInWays, sharedPiece, waysTitle, wornWith } from '../instagram-studio/layouts'
+import { byLabel } from '@/lib/instagram-studio/ways-themes'
 
 const p = (item_id: string, slot: string, name: string, brand: string | null = null) => ({ item_id, slot, name, brand, price: '£10', image_url: `https://res.cloudinary.com/x/${item_id}.jpg` })
 const skirt = p('s', 'bottom', 'Braylin - Camel', 'Munthe'), belt = p('b', 'accessory', 'Leather Belt')
@@ -27,11 +28,19 @@ describe('3 ways', () => {
   })
   it('every 3 ways template takes exactly three, and is not offered for any three photographs', () => {
     const ways = LIVE_LAYOUTS.filter((l) => l.ways)
-    expect(ways).toHaveLength(5)
+    expect(ways.map((l) => l.id).sort()).toEqual(['ways-row', 'ways-sheet'])
     for (const d of ways) {
       expect([layoutFewest(d, 'logo'), layoutTakes(d, 10)]).toEqual([3, 3])
       expect(layoutWants(cleanLayout({ layout: d.id, photos: ['https://res.cloudinary.com/x/a.jpg'] }))).toBeNull()
     }
     expect(layoutsFor(3).some((l) => l.ways)).toBe(false)
+  })
+})
+
+describe('whose pieces lead the 3 WAYS posts', () => {
+  const by = (...names: string[]) => names.map((name) => ({ brand: { name } }))
+  it('her labels in her order, then labels with no post yet, then the rest', () => {
+    const order = byLabel(by('Cinq à Sept', 'ME+EM', 'Tibi', 'JACQUES WEI', 'Liberowe', 'Marni'), new Set(['cinq à sept'])).map((i) => i.brand.name)
+    expect(order).toEqual(['Liberowe', 'JACQUES WEI', 'Marni', 'ME+EM', 'Tibi', 'Cinq à Sept'])
   })
 })

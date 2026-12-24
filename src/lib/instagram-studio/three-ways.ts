@@ -25,7 +25,7 @@ import type { PhotoPiece } from '@/lib/review-photos'
 import { createLayoutPost } from './store'
 import { waysTitle } from './layouts'
 import { findPieces } from './ways-search'
-import { WAYS_LAYOUTS, WAYS_MOST, WAYS_PLAIN, chosenLook, madeWith, type WaysFound, type WaysLayout, type WaysLook, type WaysPost, type WaysUndo, type WaysRun, type WaysState } from './ways-themes'
+import { WAYS_LAYOUTS, WAYS_MOST, WAYS_PLAIN, byLabel, chosenLook, madeWith, type WaysFound, type WaysLayout, type WaysLook, type WaysPost, type WaysUndo, type WaysRun, type WaysState } from './ways-themes'
 
 const db = () => createAdminClient() as any
 const RUNS = 12
@@ -62,7 +62,8 @@ async function heroesFor(ask: string, count: number): Promise<{ ids: string[]; e
   const found = [res.anchor.item_id, ...(res.anchorAlternatives ?? []).map((a) => a.item_id)]
     .map((id) => row.get(id) as any)
     .filter((i) => i && heroable(i) && !used.has(i.item_id))
-  const order = newestFirst(found)
+  const featured = new Set(Array.from(used).map((id) => String((row.get(id) as any)?.brand?.name ?? '').toLowerCase()).filter(Boolean))
+  const order = byLabel(newestFirst(found), featured)
   const brands = new Set<string>(), first: any[] = [], rest: any[] = []
   for (const i of order) { const b = String(i.brand?.name ?? i.item_id); (brands.has(b) ? rest : first).push(i); brands.add(b) }
   const ids = [...first, ...rest].slice(0, count).map((i) => String(i.item_id))

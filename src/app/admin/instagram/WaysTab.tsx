@@ -208,6 +208,9 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
 
   return (
     <div className="space-y-10">
+      {/* What is finished comes first: she opens this tab to schedule. */}
+      {waysPosts.length > 0 && <SchedulePanel posts={waysPosts} title="READY TO SCHEDULE" large />}
+
       <section>
         <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">1 · THE PIECE</h2>
         <p className="mt-1 text-[13px] text-[#0A0A0A] normal-case">Type a brand, a piece or a type of piece, or choose a theme. MYRA styles each piece three ways.</p>
@@ -351,8 +354,6 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
         />
       )}
       {busy && <div role="status" className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#0A0A0A] px-5 py-3 text-[11px] tracking-[0.12em] text-white">{busy}</div>}
-
-      {waysPosts.length > 0 && <div><h2 className="mb-4 text-[14px] tracking-[0.1em] text-[#0A0A0A]">5 · THE POSTS</h2><SchedulePanel posts={waysPosts} /></div>}
     </div>
   )
 }

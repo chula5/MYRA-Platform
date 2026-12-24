@@ -654,8 +654,6 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   const [pieceIds, setPieceIds] = useState<string[]>([])
   const [text, setText] = useState('')
   const [endWithApp, setEndWithApp] = useState(false)
-  /** 3 ways: a numbered slide for each outfit after the first. */
-  const [eachWay, setEachWay] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [slow, setSlow] = useState(0)
   const [uploading, setUploading] = useState(false)
@@ -723,8 +721,6 @@ export default function InstagramClient({ initial, groups, photosError, notice }
     setTemplateId(id)
     const def = layoutOf(id)
     if (def) { const s = startLayout(def.id); setWords({ title: s.title, kicker: s.kicker ?? '', captions: s.captions, screen: s.screen }) }
-    // The look sheet says it all on one slide; the others open a carousel.
-    setEachWay(id !== 'layout:ways-sheet')
     setPieceIds([])
     setPicked((p) => p.slice(0, def ? layoutTakes(def, CAROUSEL_LIMIT - (endWithApp ? 1 : 0)) : 1))
   }
@@ -750,7 +746,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   function generate() {
     if (ready) {
       if (picked.length < needs || apart) return
-      void act({ action: 'createLayout', layout: { layout: ready.id, ...words }, photos: picked.slice(0, mostPhotos).map((p) => ({ lookId: p.photo.lookId, url: p.photo.url })), pieceIds, endWithApp, eachWay: !!ready.ways && !ready.each && eachWay }, { slow: true })
+      void act({ action: 'createLayout', layout: { layout: ready.id, ...words }, photos: picked.slice(0, mostPhotos).map((p) => ({ lookId: p.photo.lookId, url: p.photo.url })), pieceIds, endWithApp, eachWay: false }, { slow: true })
       setPicked([])
       setPieceIds([])
       setTab('posts')
@@ -853,13 +849,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
                 <p className="min-w-0 text-[12px] tracking-[0.06em] text-[#4A4E57]">
                   {ready ? ready.label.toUpperCase() : template ? template.name.toUpperCase() : 'CHOOSE A TEMPLATE'} <span className="text-[#A8A8A4]">+</span> {picked.length > 1 ? `${picked.length} PHOTOS` : photo ? `${photo.title.toUpperCase()} · ${photo.photo.pieces.length} PIECES` : needs ? 'CHOOSE AN OUTFIT PHOTO' : 'NO PHOTO NEEDED'}{needs > picked.length && picked.length > 0 && <span className="text-[#B83A3A]"> · {needs - picked.length} MORE TO CHOOSE</span>}{apart && <span className="text-[#B83A3A]"> · THESE OUTFITS SHARE NO PIECE</span>}
                 </p>
-                {ready?.ways && !ready.each && (
-                  <label className="ml-auto flex items-center gap-2 text-[12px] text-[#4A4E57]">
-                    <input type="checkbox" checked={eachWay} onChange={(e) => setEachWay(e.target.checked)} />
-                    <span>Then a slide for each outfit</span>
-                  </label>
-                )}
-                <label className={`${ready?.ways && !ready.each ? '' : 'ml-auto '}flex items-center gap-2 text-[12px] text-[#4A4E57]`}>
+                <label className="ml-auto flex items-center gap-2 text-[12px] text-[#4A4E57]">
                   <input type="checkbox" checked={endWithApp} onChange={(e) => setEndWithApp(e.target.checked)} />
                   <span>End with the app slide</span>
                 </label>

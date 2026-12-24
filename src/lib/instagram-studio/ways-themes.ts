@@ -35,6 +35,17 @@ export const WAYS_THEMES: WaysTheme[] = [
   { id: 'long-coat', title: 'THE LONG COAT', ask: 'long coat', occasions: ['The office', 'Country weekend', 'The theatre'] },
 ]
 
+/** The labels her posts lead with, in her order (2026-12-24: "do Liberowe, jacques wei, dries, marni, items first and then do ME&Em"). */
+export const WAYS_LABELS = ['Liberowe', 'Jacques Wei', 'Dries Van Noten', 'Marni', 'ME+EM']
+
+/** Pieces from her labels first, then labels that have not had a post, then the rest; in each, the order they came. */
+export function byLabel<T extends { brand?: { name?: string | null } | null }>(items: T[], featured: Set<string>): T[] {
+  const key = (s?: string | null) => String(s ?? '').toLowerCase()
+  const lead = WAYS_LABELS.map(key)
+  const rank = (i: T) => { const k = key(i.brand?.name), at = lead.indexOf(k); return at >= 0 ? at : featured.has(k) ? lead.length + 1 : lead.length }
+  return items.map((i, n) => ({ i, n, r: rank(i) })).sort((a, b) => a.r - b.r || a.n - b.n).map((x) => x.i)
+}
+
 /** The most posts one press starts. */
 export const WAYS_MOST = 6
 
@@ -74,8 +85,8 @@ export interface WaysFound extends PhotoPiece { styled: boolean }
 /** What puts a change back: the pieces an outfit had, or which outfits go and which return. */
 export interface WaysUndo { lookId?: string; items?: ReviewItem[]; drop?: string[]; bring?: string[] }
 
-/** The templates a post can be made in. */
-export const WAYS_LAYOUTS = ['ways-sheet', 'ways-row', 'ways-wall', 'ways-paper', 'ways-one'] as const
+/** The templates a post can be made in. The look sheet is hers ("I only want this one mainly"). */
+export const WAYS_LAYOUTS = ['ways-sheet', 'ways-row'] as const
 export type WaysLayout = (typeof WAYS_LAYOUTS)[number]
 
 /** The post these photographs are already in; in this template, when one is named. */

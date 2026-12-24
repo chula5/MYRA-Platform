@@ -21,7 +21,7 @@ const WEEK: [number, string][] = [[1, 'MON'], [2, 'TUE'], [3, 'WED'], [4, 'THU']
 const when = (d: Date) => `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} · ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
 const nameOf = (p: StudioPost) => p.images.map((s) => s.layout?.title || s.cover?.title || '').find(Boolean) || p.project_title || 'Post'
 
-export default function SchedulePanel({ posts }: { posts: StudioPost[] }) {
+export default function SchedulePanel({ posts, title = 'SCHEDULE', large = false }: { posts: StudioPost[]; title?: string; /** Big enough to judge a post by. */ large?: boolean }) {
   const [times, setTimes] = useState<Record<string, string> | null>(null)
   const [blocked, setBlocked] = useState<string | null>(null)
   const [setup, setSetup] = useState<string | null>(null)
@@ -59,7 +59,7 @@ export default function SchedulePanel({ posts }: { posts: StudioPost[] }) {
     <section className="rounded-[14px] border border-[#E2E0DB] bg-white p-5" aria-label="Schedule">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">SCHEDULE</h2>
+          <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">{title}</h2>
           <p className="mt-1 max-w-[760px] text-[13px] text-[#0A0A0A] normal-case">Click the posts in the order they should go up, then choose the days and times. Each one goes to Instagram by itself, within {15} minutes of its time.</p>
         </div>
         <div className="flex gap-4">
@@ -70,7 +70,7 @@ export default function SchedulePanel({ posts }: { posts: StudioPost[] }) {
       {(setup || blocked) && <p className="mt-3 text-[13px] text-[#B83A3A] normal-case">{setup ?? `${blocked}. You can set times now, but nothing will go up until it is connected.`}</p>}
       {error && <p className="mt-3 text-[13px] text-[#B83A3A] normal-case" role="alert">{error}</p>}
 
-      <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
+      <div className={`mt-4 grid gap-4 ${large ? 'grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(130px,1fr))]'}`}>
         {[...set, ...waiting].map((p) => {
           const n = going.indexOf(p.post_id), slot = n >= 0 ? slots[n] : null, has = times?.[p.post_id]
           return (
@@ -78,7 +78,7 @@ export default function SchedulePanel({ posts }: { posts: StudioPost[] }) {
               <button type="button" aria-pressed={n >= 0} onClick={() => toggle(p.post_id)} title={nameOf(p)}
                 className={`relative block w-full overflow-hidden rounded-[10px] bg-[#F2F2F0] ring-offset-2 ${n >= 0 ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={thumbUrl(p.images.find((s) => s.url)!.url, 400)} alt={nameOf(p)} className="aspect-[4/5] w-full object-cover" />
+                <img src={thumbUrl(p.images.find((s) => s.url)!.url, large ? 900 : 400)} alt={nameOf(p)} className="aspect-[4/5] w-full object-cover" />
                 {n >= 0 && <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#0A0A0A] text-[11px] text-white">{n + 1}</span>}
               </button>
               <p className="mt-1.5 truncate text-[11px] tracking-[0.06em] text-[#0A0A0A]">{nameOf(p)}</p>
