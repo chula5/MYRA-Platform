@@ -516,10 +516,13 @@ const OCCASION_ASKS: { test: RegExp; asks: string[]; occasion: string }[] = [
  * four asks in the composer's vocabulary, with the occasion kept for the
  * constitution; without an API, the occasion table above.
  */
-export async function expandBrief(brief: string, knownBrands: string[]): Promise<{ asks: string[]; occasion: string | null; notes: string[] }> {
+export async function expandBrief(brief: string, knownBrands: string[], opts: { split?: boolean } = {}): Promise<{ asks: string[]; occasion: string | null; notes: string[] }> {
   const text = brief.trim()
   const parses = (s: string) => parseOutfitAsk(s, knownBrands).pieces.length > 0
-  if (parses(text)) return { asks: [text], occasion: null, notes: [] }
+  // `split`: the brief read as one outfit found nothing ("satin and silk coats"
+  // is two kinds of coat, not a satin piece worn with a silk coat), so it is
+  // read again as a list of things to feature.
+  if (!opts.split && parses(text)) return { asks: [text], occasion: null, notes: [] }
   const notes: string[] = []
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (apiKey) {
@@ -527,8 +530,12 @@ export async function expandBrief(brief: string, knownBrands: string[]): Promise
       const client = new Anthropic({ apiKey })
       const response = await client.messages.create({
         model: 'claude-haiku-5-5',
-        max_tokens: 400,
-        system: `You turn a fashion content brief into three or four short outfit asks a deterministic composer can read. Each ask names one or two garments from this list — ${TYPE_WORDS} — optionally with a colour or one of these cloths: ${CLOTH_WORDS}. Plain words, no brands, no adjectives the list does not have. Different asks should lead with different garments so the content has range. Reply with JSON only: {"asks": ["…", "…", "…"], "occasion": "two or three words for the occasion, or null"}.`,
+        // Thinking off and room to spare: with thinking on, the 400 tokens this
+        // call once had were spent before the answer began, and every occasion
+        // brief fell back to the table below ("could not read the brief").
+        max_tokens: 1000,
+        thinking: { type: 'disabled' },
+        system: `You turn a fashion content brief into three or four short outfit asks a deterministic composer can read. Each ask names one or two garments from this list — ${TYPE_WORDS} — optionally with a colour or one of these cloths: ${CLOTH_WORDS}. Plain words, no brands, no adjectives the list does not have. When the brief itself names garments, every ask leads with one of those garments and no other; otherwise different asks should lead with different garments so the content has range. Reply with JSON only: {"asks": ["…", "…", "…"], "occasion": "two or three words for the occasion, or null"}.`,
         messages: [{ role: 'user', content: `Brief: ${text}` }],
       })
       const raw = response.content.filter((b) => b.type === 'text').map((b: any) => b.text).join('\n')
@@ -651,12 +658,30 @@ async function planProject(project: ReviewProject): Promise<{ plan: PlanStep[]; 
     return { plan: planned.anchorIds.map((anchorId) => ({ anchorId, ask: null, occasion: null })), notes: planned.notes, error: planned.error }
   }
   const brands = Array.from(new Set(library.map((i) => i.brand?.name).filter(Boolean) as string[]))
-  const { asks, occasion, notes } = await expandBrief(project.brief ?? '', brands)
-  if (asks.length === 0) return { plan: [], notes, error: notes[0] ?? 'Nothing to compose' }
-  const perAsk = Math.max(1, Math.ceil(project.target_anchors / asks.length))
+  const brief = (project.brief ?? '').trim()
+  const read = await expandBrief(brief, brands)
+  const notes = read.notes
+  if (read.asks.length === 0) return { plan: [], notes, error: notes[0] ?? 'Nothing to compose' }
+  const rowOf = new Map(library.map((i) => [i.item_id, i]))
+  let plan = await anchorsForAsks(read.asks, read.occasion, project.target_anchors, rowOf, notes)
+  if (plan.length === 0 && read.asks.length === 1 && read.asks[0] === brief) {
+    const again = await expandBrief(brief, brands, { split: true })
+    const fresh = again.asks.filter((a) => a !== brief)
+    if (fresh.length) {
+      notes.push(...again.notes)
+      plan = await anchorsForAsks(fresh, again.occasion, project.target_anchors, rowOf, notes)
+    }
+  }
+  if (plan.length === 0) return { plan, notes, error: 'Nothing in the library matches that brief' }
+  notes.push('Newest arrivals first; marked-down and archive pieces last')
+  return { plan: plan.slice(0, project.target_anchors), notes }
+}
+
+/** The anchors each ask finds, shared evenly between the asks, the newest matches leading. */
+async function anchorsForAsks(asks: string[], occasion: string | null, target: number, rowOf: Map<string, unknown>, notes: string[]): Promise<PlanStep[]> {
+  const perAsk = Math.max(1, Math.ceil(target / asks.length))
   const plan: PlanStep[] = []
   const seen = new Set<string>()
-  const rowOf = new Map(library.map((i) => [i.item_id, i]))
   for (const ask of asks) {
     // Three times as many matches as are needed, so the newest of them can lead.
     const res = await composeFromAsk(ask, null, { surface: 'review', alternatives: perAsk * NEWEST_OF - 1 })
@@ -671,9 +696,7 @@ async function planProject(project: ReviewProject): Promise<{ plan: PlanStep[]; 
     }
     notes.push(`“${ask}” → ${added} anchor${added === 1 ? '' : 's'}`)
   }
-  if (plan.length === 0) return { plan, notes, error: 'Nothing in the library matches that brief' }
-  notes.push('Newest arrivals first; marked-down and archive pieces last')
-  return { plan: plan.slice(0, project.target_anchors), notes }
+  return plan
 }
 
 /**

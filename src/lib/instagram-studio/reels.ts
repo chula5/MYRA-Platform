@@ -131,7 +131,7 @@ export async function getReelFrames(projectId: string): Promise<{ title?: string
 export async function startTheme(brief: string, title?: string | null): Promise<{ project_id?: string; error?: string }> {
   const text = brief.replace(/\s+/g, ' ').trim().slice(0, 200)
   if (!text) return { error: 'Say what the theme is, e.g. fur jackets' }
-  const res = await createReviewProject({ brief: text, kind: 'looks', targetAnchors: THEME_ANCHORS, title: title?.trim() || null })
+  const res = await createReviewProject({ brief: text, kind: 'looks', targetAnchors: THEME_ANCHORS, title: title?.trim() || null, autoPick: true })
   return res.error || !res.project ? { error: res.error ?? 'The theme could not be started' } : { project_id: res.project.project_id }
 }
 
