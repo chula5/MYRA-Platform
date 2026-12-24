@@ -1,4 +1,5 @@
 import { listProjectPhotos } from '@/lib/review-photos'
+import { listMadePhotos } from '@/lib/instagram-studio/made-outfits'
 import { loadState } from '@/lib/instagram-studio/store'
 import InstagramClient from './InstagramClient'
 
@@ -7,7 +8,7 @@ export const dynamic = 'force-dynamic'
 // INSTAGRAM STUDIO — a template + an outfit photo from a project → a post for @myraassistant;
 // and VIDEOS: an idea → a theme of outfits (an Outfit Review project) → a film of it.
 export default async function InstagramStudioPage({ searchParams }: { searchParams: { instagram_error?: string; instagram_connected?: string } }) {
-  const [state, photos] = await Promise.all([loadState(), listProjectPhotos()])
+  const [state, photos, made] = await Promise.all([loadState(), listProjectPhotos(), listMadePhotos().catch((err) => { console.error('[instagram-studio] made photos', err); return [] })])
   return (
     <div>
       <div className="mb-6">
@@ -22,7 +23,7 @@ export default async function InstagramStudioPage({ searchParams }: { searchPara
       </div>
       <InstagramClient
         initial={state}
-        groups={photos.groups}
+        groups={[...photos.groups, ...made]}
         photosError={photos.error ?? null}
         notice={{ error: searchParams.instagram_error ?? null, connected: searchParams.instagram_connected === '1' }}
       />

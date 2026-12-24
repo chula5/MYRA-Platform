@@ -93,7 +93,7 @@ function Pictures({ s, change, close }: { s: Slide; change: (l: Partial<PostLayo
       <p className="mt-4 text-[13px] normal-case text-[#4A4E57]">{def.photos === 1 ? 'Choose the picture' : `Choose up to ${def.photos} pictures, in order`}</p>
       {row(all, (p) => s.l.photos.indexOf(p.url), (p) => photo(p.url))}
       {def.pieces > 0 && <>
-        <p className="mt-5 text-[13px] normal-case text-[#4A4E57]">Choose up to {def.pieces} pieces to lay on top. One photographed alone on a plain ground cuts out cleanly</p>
+        <p className="mt-5 text-[13px] normal-case text-[#4A4E57]">Choose up to {def.pieces} pieces to lay on top. One photographed alone on a plain ground cuts out cleanly. Any that MYRA does not have yet are added when you make the post</p>
         {row(cuts, (p) => s.l.pieces.findIndex((x) => x.image === p.url), cut)}
       </>}
       {!got && !error && brand && <p className="mt-3 text-[13px] normal-case text-[#6B6B6B]">Reading their shop…</p>}
@@ -125,11 +125,13 @@ function AddBrand({ add, full }: { add: (name: string) => void; full: boolean })
 }
 
 /** `first`: a slide style chosen on MAKE A POST; the tab opens on a post of her own with it. */
-export default function BrandsTab({ make, first }: { first?: LayoutId | null; make: (body: { title: string; slides: PostLayout[]; endWithApp: boolean }) => void }) {
+export default function BrandsTab({ make, first }: { first?: LayoutId | null; make: (body: { title: string; slides: PostLayout[]; endWithApp: boolean }) => Promise<void> }) {
   const [slides, setSlides] = useState<Slide[]>(() => (first ? [cover('YOU NEED TO KNOW', '5 NICHE BRANDS')] : []))
   const [from, setFrom] = useState<string | null>(first ? 'own' : null)
   const [open, setOpen] = useState<string | null>(null)
   const [endWithApp, setEndWithApp] = useState(false)
+  // Her slides stay on the page until the post is made: a sold-out piece is changed, not started over.
+  const [making, setMaking] = useState(false)
   const most = CAROUSEL_LIMIT - (endWithApp ? 1 : 0)
   const change = (key: string, l: Partial<PostLayout>) => setSlides((all) => all.map((s) => (s.key === key ? { ...s, l: cleanLayout({ ...s.l, ...l }) } : s)))
   const move = (i: number, by: number) => setSlides((all) => { const next = all.slice(); [next[i], next[i + by]] = [next[i + by], next[i]]; return next })
@@ -191,7 +193,7 @@ export default function BrandsTab({ make, first }: { first?: LayoutId | null; ma
           <AddBrand full={slides.length >= most} add={(name) => { const s = slide(first && first !== 'brand-cover' ? first : 'brand-name', name); setSlides((all) => [...all, s]); setOpen(s.key) }} />
           <span className="text-[13px] normal-case text-[#4A4E57]">{slides.length} {slides.length === 1 ? 'slide' : 'slides'}{wants ? <span className="text-[#B83A3A]"> · {wants}</span> : null}</span>
           <label className="ml-auto flex items-center gap-2 text-[13px] normal-case text-[#4A4E57]"><input type="checkbox" checked={endWithApp} onChange={(e) => setEndWithApp(e.target.checked)} />End with the app slide</label>
-          <button type="button" className={DARK} disabled={!!wants || slides.length < 2 || slides.length > most} onClick={() => make({ title, slides: slides.map((s) => s.l), endWithApp })}>MAKE THE POST</button>
+          <button type="button" className={DARK} disabled={making || !!wants || slides.length < 2 || slides.length > most} onClick={() => { setMaking(true); void make({ title, slides: slides.map((s) => s.l), endWithApp }).finally(() => setMaking(false)) }}>{making ? 'ADDING PIECES TO MYRA…' : 'MAKE THE POST'}</button>
         </div>
       </>}
     </div>

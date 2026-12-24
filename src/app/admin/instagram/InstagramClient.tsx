@@ -21,6 +21,8 @@ import SchedulePanel from './SchedulePanel'
 import CoverPicker from './CoverPicker'
 import BrandsTab from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
+import AskBar from './AskBar'
+import PostChat from './PostChat'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
 import { BRAND_LAYOUTS, LIVE_LAYOUTS, piecesInWays, sharedPiece, waysTitle, wornWith, PHONE_SCREENS, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
 
@@ -217,7 +219,7 @@ function Photos({ groups, chosen, choose, error, most }: { groups: ProjectPhotoG
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-[14px] tracking-[0.1em] text-[#4A4E57]">2 · OUTFIT PHOTO</h2>
-          <p className="mt-1 text-[12px] text-[#6B6B6B]">Every photo from your Outfit Review projects. Its pieces come with it.{most > 1 ? ` Choose up to ${most}, in the order you want them.` : ''}</p>
+          <p className="mt-1 text-[12px] text-[#6B6B6B]">Every photo of an outfit you said yes to, in a project, on the Review cards or in the Composer. Its pieces come with it.{most > 1 ? ` Choose up to ${most}, in the order you want them.` : ''}</p>
         </div>
         <input className={`${INPUT} max-w-[320px]`} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by project, brand or piece" aria-label="Filter the photos" />
       </div>
@@ -441,7 +443,7 @@ function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave:
 
 // ─── a post ──────────────────────────────────────────────────────────────────
 
-function PostCard({ post, templates, connection, act, projectPhotos, groups }: { post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[]; groups: ProjectPhotoGroup[] }) {
+function PostCard({ post, templates, connection, act, projectPhotos, groups, onState }: { onState: (json: any) => void; post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[]; groups: ProjectPhotoGroup[] }) {
   const posted = post.status === 'posted'
   const busy = post.status === 'generating' || post.status === 'posting'
   const locked = posted || busy
@@ -554,6 +556,8 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups }: {
             <AppSlideEditor key={appEditor} initial={{ ...DEFAULT_APP_SLIDE, ...post.images[appEditor].app! }} saveLabel="SAVE THE SLIDE" close={() => setAppEditor(null)}
               onSave={(app) => { void act({ action: 'setApp', postId: post.post_id, index: appEditor, app }, { slow: true }); setAppEditor(null) }} />
           )}
+
+          {!posted && !film && <PostChat post={post} busy={busy} act={act} onState={onState} />}
 
           {ownOutfit && (
             <div className="mt-5 flex items-center gap-3">
@@ -756,6 +760,8 @@ export default function InstagramClient({ initial, groups, photosError, notice }
     <div className={tab === 'make' && (template || ready || photo) ? 'pb-56' : ''}>
       <ConnectionStrip connection={state.connection} notice={notice} act={act} />
 
+      <AskBar act={act} onKept={() => setTab('posts')} />
+
       <div className="mb-8 flex gap-8 border-b border-[#E2E0DB]">
         <button type="button" className={TAB(tab === 'themes')} onClick={() => setTab('themes')}>THEMES</button>
         <button type="button" className={TAB(tab === 'ways')} onClick={() => setTab('ways')}>3 WAYS</button>
@@ -854,13 +860,13 @@ export default function InstagramClient({ initial, groups, photosError, notice }
           )}
         </>
       ) : tab === 'brands' ? (
-        <BrandsTab first={brandFirst} make={(body) => { void act({ action: 'createBrands', ...body }, { slow: true }); setTab('posts') }} />
+        <BrandsTab first={brandFirst} make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
       ) : tab === 'videos' ? (
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (
         <div className="space-y-6">
           <SchedulePanel posts={state.posts} />
-          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
+          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} onState={take} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
         </div>
       ) : (
         <p className="py-20 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">{working ? 'MAKING YOUR FIRST POST…' : 'NO POSTS YET. MAKE ONE FROM A THEME, OR FROM A TEMPLATE AND AN OUTFIT PHOTO.'}</p>
