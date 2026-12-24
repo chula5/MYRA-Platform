@@ -480,7 +480,7 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
   const cannotPost = connection.blocked ?? (unfinished ? 'One picture is not made yet' : !post.images.length ? 'There is no picture yet' : draft.length > CAPTION_LIMIT ? 'The caption is too long' : null)
 
   return (
-    <article className="rounded-[14px] border border-[#E2E0DB] bg-white p-5">
+    <article id={`post-${post.post_id}`} className="scroll-mt-6 rounded-[14px] border border-[#E2E0DB] bg-white p-5">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
         <p className="text-[12px] tracking-[0.1em] text-[#4A4E57]">
           {(post.project_title ?? 'OUTFIT').toUpperCase()} <span className="text-[#A8A8A4]">· {day(post.created_at)}</span>
@@ -878,7 +878,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (
         <div className="space-y-6">
-          <SchedulePanel posts={state.posts} />
+          <SchedulePanel posts={state.posts} refresh={reread} canEdit />
           {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} onState={take} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
         </div>
       ) : (

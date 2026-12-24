@@ -4,10 +4,12 @@
 // what times, and each gets its slot. Shown over all the drafts on POSTS, and over the 3 ways
 // ones on their own tab. The times are hers (this computer's clock).
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
-import type { StudioPost } from '@/lib/instagram-studio/types'
+import type { AccountMedia, StudioPost } from '@/lib/instagram-studio/types'
+import { gridOf } from '@/lib/instagram-studio/grid'
 import { dayValue, spreadTimes } from '@/lib/instagram-studio/schedule-plan'
+import GridPanel from './GridPanel'
 
 const API = '/api/admin/instagram/schedule'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -21,7 +23,50 @@ const WEEK: [number, string][] = [[1, 'MON'], [2, 'TUE'], [3, 'WED'], [4, 'THU']
 const when = (d: Date) => `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} · ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
 const nameOf = (p: StudioPost) => p.images.map((s) => s.layout?.title || s.cover?.title || '').find(Boolean) || p.project_title || 'Post'
 
-export default function SchedulePanel({ posts }: { posts: StudioPost[] }) {
+/** What is inside a post: every slide in order, then its caption. */
+function Inside({ post, chosen, toggle, close, edit }: { post: StudioPost; chosen: boolean; toggle: () => void; close: () => void; edit?: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [post.post_id])
+  const film = post.images.find((s) => s.video_url)
+  return (
+    <div ref={box} className="col-span-full min-w-0 scroll-my-6 rounded-[12px] bg-[#F5F5F3] p-4" role="region" aria-label={`Inside ${nameOf(post)}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[13px] tracking-[0.08em] text-[#0A0A0A]">{nameOf(post)} · {film ? 'VIDEO' : `${post.images.length} SLIDE${post.images.length === 1 ? '' : 'S'}`}</p>
+        <div className="flex items-center gap-4">
+          {edit && <button type="button" className={LINK} onClick={edit}>EDIT THIS POST</button>}
+          <button type="button" className={LINK} onClick={close}>CLOSE</button>
+          <button type="button" className={BTN_DARK} onClick={toggle}>{chosen ? 'TAKE OUT' : 'CHOOSE THIS POST'}</button>
+        </div>
+      </div>
+      <div data-lenis-prevent className="mt-3 flex gap-3 overflow-x-auto pb-2">
+        {post.images.map((s, i) => (
+          <div key={`${i}-${s.url}`} className="w-[240px] flex-shrink-0 2xl:w-[300px]">
+            <div className={`overflow-hidden rounded-[10px] bg-white ${s.video_url ? 'aspect-[9/16]' : 'aspect-[4/5]'}`}>
+              {s.video_url ? <video src={s.video_url} poster={s.url || undefined} controls loop muted playsInline preload="metadata" className="h-full w-full object-contain" />
+                // eslint-disable-next-line @next/next/no-img-element
+                : s.url ? <img src={thumbUrl(s.url, 800)} alt={`Slide ${i + 1}`} className="h-full w-full object-contain" />
+                : <span className="flex h-full items-center justify-center text-[11px] tracking-[0.12em] text-[#0A0A0A]">NOT MADE YET</span>}
+            </div>
+            <p className="mt-1.5 text-[11px] text-[#0A0A0A]">{i + 1} OF {post.images.length}</p>
+          </div>
+        ))}
+      </div>
+      {post.caption && <p className="mt-2 max-w-[760px] whitespace-pre-line text-[13px] leading-relaxed text-[#0A0A0A] normal-case">{post.caption}</p>}
+    </div>
+  )
+}
+
+export default function SchedulePanel({ posts, all, refresh, canEdit }: {
+  posts: StudioPost[]
+  /** Every post in the studio, for the grid, when `posts` is only some of them. */
+  all?: StudioPost[]
+  /** Read the studio's posts again: one has gone up by itself. */
+  refresh?: () => Promise<void> | void
+  /** The posts' own cards are on this page, to edit them. */
+  canEdit?: boolean
+}) {
+  const [account, setAccount] = useState<AccountMedia[] | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
   const [times, setTimes] = useState<Record<string, string> | null>(null)
   const [blocked, setBlocked] = useState<string | null>(null)
   const [setup, setSetup] = useState<string | null>(null)
@@ -32,8 +77,30 @@ export default function SchedulePanel({ posts }: { posts: StudioPost[] }) {
   const [at, setAt] = useState<string[]>(['18:00'])
   const [days, setDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6])
 
-  const take = useCallback((j: any) => { if (j?.times) { setTimes(j.times); setBlocked(j.blocked ?? null); setSetup(j.setup ?? null) } }, [])
-  useEffect(() => { void fetch(API, { cache: 'no-store' }).then((r) => r.json()).then(take).catch(() => setTimes({})) }, [take])
+  const latest = useRef<Record<string, string>>({})
+  const again = useRef(refresh)
+  again.current = refresh
+  const take = useCallback((j: any) => {
+    if (!j?.times) { setTimes((t) => t ?? {}); return }
+    latest.current = j.times
+    setTimes(j.times); setBlocked(j.blocked ?? null); setSetup(j.setup ?? null)
+    // One failed read of the profile does not empty the grid.
+    setAccount((a) => j.account ?? (j.blocked ? null : a))
+  }, [])
+  const load = useCallback(async () => {
+    const due = Object.values(latest.current).some((t) => new Date(t).getTime() <= Date.now())
+    try { take(await (await fetch(API, { cache: 'no-store' })).json()) } catch { setTimes((t) => t ?? {}) }
+    if (due) await again.current?.()
+  }, [take])
+  // Read again when a post goes up from here, every minute, and on coming back to the page.
+  const postedCount = (all ?? posts).filter((p) => p.status === 'posted').length
+  useEffect(() => { void load() }, [load, postedCount])
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') void load() }
+    const t = setInterval(look, 60_000)
+    document.addEventListener('visibilitychange', look)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', look) }
+  }, [load])
   const send = async (body: Record<string, unknown>) => {
     setBusy(true); setError(null)
     try {
@@ -54,13 +121,19 @@ export default function SchedulePanel({ posts }: { posts: StudioPost[] }) {
   const waiting = ready.filter((p) => !times?.[p.post_id])
   const set = ready.filter((p) => times?.[p.post_id]).sort((a, b) => times![a.post_id].localeCompare(times![b.post_id]))
 
+  // The grid as it would be with the times she is choosing now, before they are saved.
+  const planned: Record<string, string> = { ...times }
+  going.forEach((id, i) => { if (slots[i]) planned[id] = slots[i].toISOString() })
+  const tiles = gridOf(all ?? posts, planned, account)
+
   if (!ready.length) return null
   return (
-    <section className="rounded-[14px] border border-[#E2E0DB] bg-white p-5" aria-label="Schedule">
+    <section className="rounded-[14px] border border-[#E2E0DB] bg-white p-5 xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-8 2xl:grid-cols-[minmax(0,1fr)_440px]" aria-label="Schedule">
+      <div className="min-w-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">SCHEDULE</h2>
-          <p className="mt-1 max-w-[760px] text-[13px] text-[#0A0A0A] normal-case">Click the posts in the order they should go up, then choose the days and times. Each one goes to Instagram by itself, within {15} minutes of its time.</p>
+          <p className="mt-1 max-w-[760px] text-[13px] text-[#0A0A0A] normal-case">Click a post to see inside it. Press its circle to choose it, in the order they should go up, then set the days and times. Each one goes to Instagram by itself, within {15} minutes of its time.</p>
         </div>
         <div className="flex gap-4">
           {waiting.length > 0 && <button type="button" className={LINK} onClick={() => setChosen(waiting.map((p) => p.post_id))}>CHOOSE ALL {waiting.length}</button>}
@@ -70,21 +143,27 @@ export default function SchedulePanel({ posts }: { posts: StudioPost[] }) {
       {(setup || blocked) && <p className="mt-3 text-[13px] text-[#B83A3A] normal-case">{setup ?? `${blocked}. You can set times now, but nothing will go up until it is connected.`}</p>}
       {error && <p className="mt-3 text-[13px] text-[#B83A3A] normal-case" role="alert">{error}</p>}
 
-      <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
+      <div className="mt-4 grid grid-flow-row-dense grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
         {[...set, ...waiting].map((p) => {
           const n = going.indexOf(p.post_id), slot = n >= 0 ? slots[n] : null, has = times?.[p.post_id]
           return (
-            <div key={p.post_id} className="min-w-0">
-              <button type="button" aria-pressed={n >= 0} onClick={() => toggle(p.post_id)} title={nameOf(p)}
+            <Fragment key={p.post_id}>
+            <div className="relative min-w-0">
+              <button type="button" aria-expanded={opened === p.post_id} aria-label={`See inside ${nameOf(p)}`} onClick={() => setOpened(opened === p.post_id ? null : p.post_id)} title={nameOf(p)}
                 className={`relative block w-full overflow-hidden rounded-[10px] bg-[#F2F2F0] ring-offset-2 ${n >= 0 ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={thumbUrl(p.images.find((s) => s.url)!.url, 400)} alt={nameOf(p)} className="aspect-[4/5] w-full object-cover" />
-                {n >= 0 && <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#0A0A0A] text-[11px] text-white">{n + 1}</span>}
+              </button>
+              <button type="button" aria-pressed={n >= 0} aria-label={`${n >= 0 ? 'Take out' : 'Choose'} ${nameOf(p)}`} onClick={() => toggle(p.post_id)} className="absolute right-0 top-0 p-2">
+                <span className={`flex h-7 w-7 items-center justify-center rounded-full border text-[12px] ${n >= 0 ? 'border-white bg-[#0A0A0A] text-white' : 'border-[#0A0A0A] bg-white/90 text-[#0A0A0A] hover:bg-white'}`}>{n >= 0 ? n + 1 : '+'}</span>
               </button>
               <p className="mt-1.5 truncate text-[11px] tracking-[0.06em] text-[#0A0A0A]">{nameOf(p)}</p>
               <p className={`text-[11px] ${slot || has ? 'text-[#0A0A0A]' : 'text-[#0A0A0A]'}`}>{slot ? when(slot) : has ? when(new Date(has)) : 'NO TIME YET'}</p>
               {has && <button type="button" className={LINK} disabled={busy} onClick={() => void send({ action: 'clear', postIds: [p.post_id] })}>TAKE OFF</button>}
             </div>
+            {opened === p.post_id && <Inside post={p} chosen={n >= 0} toggle={() => toggle(p.post_id)} close={() => setOpened(null)}
+              edit={canEdit ? () => document.getElementById(`post-${p.post_id}`)?.scrollIntoView({ behavior: 'smooth' }) : undefined} />}
+            </Fragment>
           )
         })}
       </div>
@@ -117,6 +196,10 @@ export default function SchedulePanel({ posts }: { posts: StudioPost[] }) {
           </div>
         </div>
       )}
+      </div>
+      <div className="mt-8 xl:mt-0">
+        <GridPanel tiles={tiles} chosen={going} opened={opened} open={setOpened} connected={!!account} loading={times === null} />
+      </div>
     </section>
   )
 }
