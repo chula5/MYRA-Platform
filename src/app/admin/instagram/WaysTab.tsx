@@ -352,7 +352,7 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
       )}
       {busy && <div role="status" className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#0A0A0A] px-5 py-3 text-[11px] tracking-[0.12em] text-white">{busy}</div>}
 
-      {waysPosts.length > 0 && <div><h2 className="mb-4 text-[14px] tracking-[0.1em] text-[#0A0A0A]">5 · THE POSTS</h2><SchedulePanel posts={waysPosts} /></div>}
+      {waysPosts.length > 0 && <div><h2 className="mb-4 text-[14px] tracking-[0.1em] text-[#0A0A0A]">5 · THE POSTS</h2><SchedulePanel posts={waysPosts} all={posts} refresh={onPosted} /></div>}
     </div>
   )
 }

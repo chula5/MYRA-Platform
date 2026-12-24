@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COVER_LAYOUTS, COVER_LIGHTS, COVER_PROMPT_LIMIT, COVER_SETS, cleanCover, coverFromQuery, coverOptions, coverQuery, coverShotPrompt, halves, lineBreaks } from '@/lib/instagram-studio/covers'
+import { isCoverPicture, isDrawnSlide, COVER_LAYOUTS, COVER_LIGHTS, COVER_PROMPT_LIMIT, COVER_SETS, cleanCover, coverFromQuery, coverOptions, coverQuery, coverShotPrompt, halves, lineBreaks } from '@/lib/instagram-studio/covers'
 
 describe('cover titles', () => {
   it('parts a title as evenly as its words allow', () => {
@@ -21,18 +21,34 @@ describe('cover titles', () => {
 describe('cover choices', () => {
   it('makes anything that arrives drawable', () => {
     const c = cleanCover({ layout: 'nonsense', photo: 'javascript:alert(1)', title: '  fur   season ', ink: 'pink', logo: 'yes' })
-    expect(c).toEqual({ layout: 'centre', photo: '', title: 'fur season', kicker: null, logo: false, ink: 'auto', place: 'middle', crop: 'whole' })
+    expect(c).toEqual({ layout: 'label', photo: '', title: 'fur season', kicker: null, logo: false, ink: 'auto', place: 'middle', crop: 'full' })
+  })
+  it('opens a cover saved under the old five as the template lockup nearest it', () => {
+    expect(['centre', 'split', 'tiers', 'corner', 'across'].map((layout) => cleanCover({ layout, title: 'X' }).layout)).toEqual(['middle', 'headline', 'headline', 'label', 'across'])
+  })
+  it('never takes a slide that already has words as the picture behind', () => {
+    // Her LEARN THE NAME cover (2026-12-24) was set over the post's own drawn brand cover.
+    expect(isCoverPicture('https://res.cloudinary.com/x/image/upload/v1/instagram-posts/brand-cover-1-1797980824437.jpg')).toBe(false)
+    expect(isCoverPicture('https://res.cloudinary.com/x/image/upload/v1/instagram-posts/6187a49f-cover-1798117795112.jpg')).toBe(false)
+    expect(isDrawnSlide('https://res.cloudinary.com/x/image/upload/v1/instagram-posts/app-1798.jpg')).toBe(true)
+    // A photograph: an outfit take, a cover photograph, a theme post's plain slide, a brand's own picture.
+    expect(isCoverPicture('https://res.cloudinary.com/x/image/upload/v1/higgsfield-shoots/shoot-1.png')).toBe(true)
+    expect(isCoverPicture('https://res.cloudinary.com/x/image/upload/v1/instagram-covers/cover-wood-1.jpg')).toBe(true)
+    expect(isCoverPicture('https://res.cloudinary.com/x/image/upload/v1/instagram-posts/theme-ab12-3.jpg')).toBe(true)
+    expect(isCoverPicture('https://cdn.shopify.com/s/files/1/0552/files/look.jpg')).toBe(true)
+    expect(isCoverPicture('https://example.com/a.jpg')).toBe(false)
+    expect(isCoverPicture(null)).toBe(false)
   })
   it('survives the trip through an address', () => {
-    const c = cleanCover({ layout: 'tiers', photo: 'https://res.cloudinary.com/x/a.jpg', title: 'FUR SEASON', kicker: 'THE EDIT', logo: true, ink: 'black', place: 'low', crop: 'close' })
+    const c = cleanCover({ layout: 'across', photo: 'https://res.cloudinary.com/x/a.jpg', title: 'FUR SEASON', kicker: 'THE EDIT', logo: true, ink: 'black', place: 'low', crop: 'close' })
     expect(coverFromQuery(new URLSearchParams(coverQuery(c)))).toEqual(c)
   })
   it('offers one of each layout, spread over the pictures there are', () => {
     const options = coverOptions({ title: 'FUR SEASON', kicker: 'THE EDIT', ink: 'auto', place: 'middle', crop: 'whole' }, ['https://a/1.jpg', 'https://a/2.jpg'])
     expect(options.map((o) => o.layout)).toEqual(COVER_LAYOUTS.map((l) => l.id))
     expect(options.map((o) => o.photo)).toEqual(['https://a/1.jpg', 'https://a/2.jpg', 'https://a/1.jpg', 'https://a/2.jpg', 'https://a/1.jpg'])
-    // The logo only where the layout has a place made for it, unless she says otherwise.
-    expect(options.filter((o) => o.logo).map((o) => o.layout)).toEqual(['tiers'])
+    // The logo where the template the lockup comes from carries one, unless she says otherwise.
+    expect(options.filter((o) => o.logo).map((o) => o.layout)).toEqual(['label', 'headline', 'across'])
     expect(coverOptions({ title: 'X', kicker: null, ink: 'auto', place: 'middle', crop: 'whole', logo: false }, ['https://a/1.jpg']).some((o) => o.logo)).toBe(false)
     expect(coverOptions({ title: 'X', kicker: null, ink: 'auto', place: 'middle', crop: 'whole' }, [])).toEqual([])
   })

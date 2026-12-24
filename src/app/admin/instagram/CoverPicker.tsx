@@ -2,7 +2,8 @@
 
 // INSTAGRAM STUDIO — choosing a post's COVER. Five options are drawn at once, one of each
 // layout (covers.ts), over the cover photographs taken for this post; she presses the one she
-// wants and it becomes the first slide. The words, the ink, where they sit and the logo can be
+// wants and it becomes the first slide. The lettering is the templates' own (layout-draw.ts), so a
+// cover reads as the same hand as the slides after it; the words, the crop and the logo can be
 // changed, and every option redraws. TITLE IDEAS writes eight titles from the looks and the
 // date (title-ideas.ts); pressing one puts it on all five. A cover photograph is the outfit taken again in one of
 // the cover rooms (a minute or two); until one is taken the options use the post's own photos.
@@ -10,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 import type { StudioPost } from '@/lib/instagram-studio/types'
-import { COVER_KICKER_MAX, COVER_LAYOUTS, COVER_LIGHTS, COVER_SETS, COVER_TITLE_MAX, TITLE_ANGLES, coverOptions, coverQuery, type CoverCrop, type CoverInk, type CoverPlace, type PostCover, type TitleIdea } from '@/lib/instagram-studio/covers'
+import { COVER_KICKER_MAX, COVER_LAYOUTS, COVER_LIGHTS, COVER_SETS, COVER_TITLE_MAX, TITLE_ANGLES, coverOptions, coverQuery, isCoverPicture, type CoverCrop, type PostCover, type TitleIdea } from '@/lib/instagram-studio/covers'
 
 const COVER_API = '/api/admin/instagram/cover'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -44,26 +45,28 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
   const current = post.images[0]?.cover ?? null
   const [title, setTitle] = useState(current?.title ?? coverWords(post.project_title))
   const [kicker, setKicker] = useState(current?.kicker ?? 'THE EDIT')
-  const [ink, setInk] = useState<CoverInk>(current?.ink ?? 'auto')
-  const [place, setPlace] = useState<CoverPlace>(current?.place ?? 'middle')
-  const [crop, setCrop] = useState<CoverCrop>(current?.crop ?? 'whole')
+  const [crop, setCrop] = useState<CoverCrop>(current?.crop ?? 'full')
   const [logo, setLogo] = useState<Logo>('fits')
 
   // The post's own photographs: what a cover photograph is taken from, and what the options
   // use until one has been taken.
+  // Never a slide that already has words on it (a cover, a template slide): the photograph
+  // under that slide is offered in its place, so lettering is never set over lettering.
   const own = useMemo(() => {
-    const all = [post.photo_url, ...projectPhotos].filter(isOurs)
-    const list = Array.from(new Set(all))
-    return list.length ? list : post.images.filter((s) => s.url && !s.cover && !s.app).map((s) => s.url).filter(isOurs)
+    const plain = post.images.filter((s) => s.url && !s.cover && !s.layout && !s.app).map((s) => s.url)
+    const under = post.images.flatMap((s) => (s.cover ? [s.cover.photo] : s.layout?.photos ?? []))
+    return Array.from(new Set([post.photo_url, ...projectPhotos, ...plain, ...under].filter(isCoverPicture)))
   }, [post.photo_url, post.images, projectPhotos])
+  // A cover photograph is taken from one of MYRA's own outfit photographs, not a brand's picture.
+  const ours = useMemo(() => own.filter(isOurs), [own])
 
   const [taken, setTaken] = useState<CoverPhoto[]>([])
   // The options wait for the list of cover photographs, so they are drawn once, over the right pictures.
   const [listed, setListed] = useState(false)
   // Whether Seedream can be reached from here: on the live site only once its two keys are in.
   const [noSeedream, setNoSeedream] = useState(false)
-  const [picked, setPicked] = useState<string | null>(current?.photo ?? null)
-  const [source, setSource] = useState<string | null>(own[0] ?? null)
+  const [picked, setPicked] = useState<string | null>(isCoverPicture(current?.photo) ? current.photo : null)
+  const [source, setSource] = useState<string | null>(ours[0] ?? null)
   const [room, setRoom] = useState<string>(COVER_SETS[0].id)
   const [taking, setTaking] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -119,9 +122,9 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
   // One picture chosen: all five over it. None chosen: the five spread over what there is.
   const behind = picked ? [picked] : taken.length ? taken.map((t) => t.url) : own
   const options = useMemo(
-    () => coverOptions({ title: title.trim(), kicker: kicker.trim() || null, ink, place, crop, logo: logo === 'fits' ? null : logo === 'all' }, behind),
+    () => coverOptions({ title: title.trim(), kicker: kicker.trim() || null, ink: 'auto', place: 'middle', crop, logo: logo === 'fits' ? null : logo === 'all' }, behind),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [title, kicker, ink, place, crop, logo, behind.join('|')],
+    [title, kicker, crop, logo, behind.join('|')],
   )
   const shown = useSettled(options, 500)
   const use = (cover: PostCover) => { void act({ action: 'set', postId: post.post_id, cover }, { slow: true, path: API }); close() }
@@ -196,12 +199,6 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
             {ideasError && <p className="mt-2 text-[12px] text-[#B83A3A] normal-case" role="alert">{ideasError}</p>}
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-3">
-            <div><span className={LABEL}>LETTERING</span>
-              <div className="mt-1.5 flex gap-1.5">{(['auto', 'white', 'black'] as CoverInk[]).map((v) => <button key={v} type="button" className={CHIP(ink === v)} onClick={() => setInk(v)}>{v === 'auto' ? 'BEST FIT' : v.toUpperCase()}</button>)}</div>
-            </div>
-            <div><span className={LABEL}>WORDS SIT</span>
-              <div className="mt-1.5 flex gap-1.5">{(['top', 'middle', 'low'] as CoverPlace[]).map((v) => <button key={v} type="button" className={CHIP(place === v)} onClick={() => setPlace(v)}>{v.toUpperCase()}</button>)}</div>
-            </div>
             <div><span className={LABEL}>PICTURE</span>
               <div className="mt-1.5 flex gap-1.5">{([['full', 'WHOLE OUTFIT', 'Head to toe: nothing of her is cut, the wall carried on at the sides'], ['whole', 'FILLS THE FRAME', 'The photograph edge to edge: a tall one loses its foot'], ['close', 'CLOSE CROP', 'Collar to hip']] as [CoverCrop, string, string][]).map(([v, l, why]) => <button key={v} type="button" title={why} className={CHIP(crop === v)} onClick={() => setCrop(v)}>{l}</button>)}</div>
             </div>
@@ -224,12 +221,12 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
               ))}
             </div>
           </div>
-          {own.length > 0 && (
+          {ours.length > 0 && (
             <div className="rounded-[10px] border border-[#E2E0DB] bg-white p-3">
               <span className={LABEL}>TAKE A COVER PHOTOGRAPH · THE SAME OUTFIT, IN A ROOM WORTH A COVER</span>
-              {own.length > 1 && (
+              {ours.length > 1 && (
                 <div data-lenis-prevent className="mt-2 flex gap-2 overflow-x-auto pb-1">
-                  {own.map((u) => (
+                  {ours.map((u) => (
                     <button key={u} type="button" aria-pressed={source === u} title="Take the cover from this outfit" onClick={() => setSource(u)} className={TILE(source === u)}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={thumbUrl(u, 160)} alt="" loading="lazy" className="h-[60px] w-[48px] object-cover" />

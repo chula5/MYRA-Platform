@@ -7,7 +7,8 @@
 
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase-server'
-import { getConnection } from './publish'
+import { getConnection, recentAccountMedia } from './publish'
+import type { AccountMedia } from './types'
 import { publishPost } from './store'
 import { LATE_MS } from './schedule-plan'
 
@@ -15,16 +16,18 @@ const db = () => createAdminClient() as any
 export const SCHEDULE_SETUP = 'Scheduling needs its one database change first (0136_instagram_schedule.sql)'
 const said = (m: string) => (/scheduled_for/i.test(m) ? SCHEDULE_SETUP : m)
 
-export interface ScheduleState { times: Record<string, string>; blocked: string | null; setup?: string; error?: string }
+/** `account`: what is on the profile now, for the grid; null when it cannot be read. */
+export interface ScheduleState { times: Record<string, string>; blocked: string | null; account: AccountMedia[] | null; setup?: string; error?: string }
 
 export async function loadSchedule(): Promise<ScheduleState> {
-  const [{ data, error }, connection] = await Promise.all([
+  const [{ data, error }, connection, account] = await Promise.all([
     db().from('instagram_post').select('post_id, scheduled_for').not('scheduled_for', 'is', null).neq('status', 'posted'),
     getConnection().catch(() => null),
+    recentAccountMedia(),
   ])
   const blocked = connection?.blocked ?? null
-  if (error) return { times: {}, blocked, setup: said(error.message) }
-  return { times: Object.fromEntries(((data ?? []) as any[]).map((p) => [String(p.post_id), String(p.scheduled_for)])), blocked }
+  if (error) return { times: {}, blocked, account, setup: said(error.message) }
+  return { times: Object.fromEntries(((data ?? []) as any[]).map((p) => [String(p.post_id), String(p.scheduled_for)])), blocked, account }
 }
 
 export async function schedulePosts(items: { postId: string; at: string }[]): Promise<{ error?: string; set: number }> {

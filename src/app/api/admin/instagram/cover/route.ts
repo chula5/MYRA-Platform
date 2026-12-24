@@ -9,9 +9,8 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { isAdminRequest } from '@/lib/admin-request'
-import { isCloudinaryUrl } from '@/lib/cloudinary-persist'
 import { composeCover } from '@/lib/instagram-studio/cover-draw'
-import { cleanCover, coverFromQuery } from '@/lib/instagram-studio/covers'
+import { cleanCover, coverFromQuery, isCoverPicture, isDrawnSlide } from '@/lib/instagram-studio/covers'
 import { listCoverPhotos, setCover, takeCoverPhoto } from '@/lib/instagram-studio/cover-store'
 import { seedreamHere } from '@/lib/instagram-studio/cover-shot'
 import { loadState } from '@/lib/instagram-studio/store'
@@ -28,8 +27,8 @@ export async function GET(req: NextRequest) {
   if (postId) return NextResponse.json({ photos: await listCoverPhotos(postId), seedream: seedreamHere() })
   try {
     const cover = coverFromQuery(q)
-    // Only MYRA's own pictures are ever fetched for a cover.
-    if (!isCloudinaryUrl(cover.photo)) return NextResponse.json({ error: 'Choose a picture for the cover first' }, { status: 400 })
+    // Only MYRA's own pictures, or a brand's from its shop, are ever fetched for a cover: never a slide that has words.
+    if (!isCoverPicture(cover.photo)) return NextResponse.json({ error: isDrawnSlide(cover.photo) ? 'That picture already has words on it. Choose a photograph' : 'Choose a picture for the cover first' }, { status: 400 })
     const jpeg = await composeCover(cover)
     return new NextResponse(new Uint8Array(jpeg), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=600' } })
   } catch (err) {
