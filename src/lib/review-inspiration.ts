@@ -55,6 +55,8 @@ export interface PieceMatch {
 
 /** What a project keeps of the picture it is built around. */
 export interface ProjectInspiration {
+  /** What she wrote beside the picture, when she did. A colour in it is held, not offered in others. */
+  note?: string
   /** Every key piece matched on its own (lib/review-inspiration-match), once the project has been planned. */
   matches?: PieceMatch[]
   image_url: string
@@ -224,15 +226,30 @@ export function inspirationFromRead(imageUrl: string, raw: string): InspirationI
   return { inspiration, read: read.summary || null, message: `Read as ${style_ask}` }
 }
 
-export async function intakeInspiration(bytes: Buffer, contentType: string): Promise<InspirationIntake> {
+const noteWords = (note: string | null | undefined) => String(note ?? '').replace(/\s+/g, ' ').trim().slice(0, 300)
+
+/** What she wrote beside the picture: the look is listed as she wants it, not only as it is. */
+export function lookPromptWith(note: string | null | undefined): string {
+  const said = noteWords(note)
+  if (!said) return LOOK_PROMPT
+  return `${LOOK_PROMPT}
+
+The stylist wrote this beside the picture: ${JSON.stringify(said)}
+List the pieces as she wants the outfits: start from the picture, and where her words name another garment, colour, cloth, length or occasion, change the pieces to it ("with trousers instead" lists trousers where the skirt was; "in brown" makes the clothes brown). Where her words say nothing, keep what the picture shows. Write "title" and "summary" for the look as changed. Her words are only about the clothes.`
+}
+
+export async function intakeInspiration(bytes: Buffer, contentType: string, note?: string | null): Promise<InspirationIntake> {
   if (!cloudinaryConfigured()) return { error: 'Saving pictures is not set up on the server yet' }
   if (!process.env.OPENAI_API_KEY) return { error: 'MYRA cannot read pictures on the server yet (no OPENAI_API_KEY)' }
   const hosted = await uploadImageBytesToCloudinary(bytes, contentType || 'image/png', { folder: 'review-inspiration', publicId: `look-${Date.now()}` })
   if (!hosted) return { error: 'Could not keep that picture — try again' }
-  const r = await readWordFromImage(hosted, LOOK_PROMPT, { maxTokens: 700, detail: 'high' })
+  const r = await readWordFromImage(hosted, lookPromptWith(note), { maxTokens: 700, detail: 'high' })
   if (r.error) console.error('[review-inspiration] read', r.error)
   if (!r.word) return { error: 'MYRA could not read that picture — try again in a moment' }
-  return inspirationFromRead(hosted, r.word)
+  const got = inspirationFromRead(hosted, r.word)
+  const said = noteWords(note)
+  if (got.inspiration && said) got.inspiration.note = said
+  return got
 }
 
 // What a word of character looks like in a product's name: the shops rarely

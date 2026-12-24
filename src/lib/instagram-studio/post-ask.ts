@@ -26,7 +26,7 @@ const READER = `Chloe runs MYRA, a styling service. She types, quickly and with 
 - "kicker": a small line of one to three words above the title, in capitals.
 Reply with JSON only: {"subject":"…","titles":["…","…","…","…"],"kicker":"…"}`
 
-async function readAsk(text: string): Promise<{ subject: string; titles: string[]; kicker: string }> {
+export async function readAsk(text: string): Promise<{ subject: string; titles: string[]; kicker: string }> {
   const subject = plainSubject(text) || text
   const fallback = { subject, titles: [subject.toUpperCase().slice(0, 40)], kicker: 'THE EDIT' }
   const apiKey = process.env.ANTHROPIC_API_KEY

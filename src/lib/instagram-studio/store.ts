@@ -15,7 +15,7 @@ import { recreateTemplate } from './image'
 import { composeAppSlide } from './app-slide'
 import { composeCover } from './cover-draw'
 import { composeLayout } from './layout-draw'
-import { cleanLayout, sharedPiece, waysTitle, wornWith, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type LayoutPiece, type PostLayout } from './layouts'
+import { cleanLayout, sharedPiece, waysTitle, wornWith, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, slideForMore, layoutWants, layoutWords, pieceLine, type LayoutPiece, type PostLayout } from './layouts'
 import { themeCaption } from './cover-store'
 import { piecesInPhotos } from './look-change'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
@@ -467,6 +467,51 @@ export async function setLayoutPhoto(postId: string, index: number, at: number, 
   post.images = post.images.map((s, i) => (i === index ? layoutImage(layout, s.url) : s))
   await updatePost(postId, { pieces: post.pieces, photo_url: post.photo_url, look_id: post.look_id, caption: post.caption })
   return fillSlide(post, index)
+}
+
+/**
+ * Several outfits already made and photographed, added to a post she has: a slide each, drawn like
+ * the slides of one look it already has, before the download slide. Her caption is left as it is;
+ * the pieces join the post's, so REWRITE knows about them.
+ */
+export async function addLooks(postId: string, chosen: { lookId: string; url: string }[]): Promise<Result> {
+  if (!chosen.length) return { error: 'Choose the outfits first' }
+  const looks = await Promise.all(chosen.map((c) => getLookPhoto(c.lookId, c.url)))
+  if (looks.some((l) => !l)) return { error: 'One of those photographs is no longer there. Choose again' }
+  const film = await getPost(postId)
+  if (film && filmOf(film)) return { error: A_VIDEO }
+  const post = await claim(postId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  const back = async (error: string): Promise<Result> => { await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' }); return { error } }
+  const on = new Set(post.images.flatMap((s) => s.layout?.photos ?? []))
+  const fresh = chosen.map((c, i) => ({ url: c.url, pieces: looks[i]!.pieces })).filter((c, i, all) => !on.has(c.url) && all.findIndex((x) => x.url === c.url) === i)
+  if (!fresh.length) return back(chosen.length === 1 ? 'That outfit is already on the post' : 'Those outfits are already on the post')
+  const room = CAROUSEL_LIMIT - post.images.length
+  if (fresh.length > room) return back(room <= 0 ? `The post is full: Instagram takes ${CAROUSEL_LIMIT} pictures` : `There is room for ${room} more on this post. Choose fewer, or remove a slide first`)
+  const like = slideForMore(post.images.map((s) => s.layout))
+  const def = layoutDef(like.layout)!
+  const count = post.images.filter((s) => s.layout?.layout === like.layout).length
+  const layouts = fresh.map((c, i) => cleanLayout({
+    ...like, photos: [c.url], pieces: def.pieces ? layoutPicked(def, c.pieces) : [], captions: def.names ? [pieceLine(c.pieces)] : like.captions,
+    ...(def.numbered && /^look \d+$/i.test(like.title) ? { title: `LOOK ${count + i + 1}` } : {}),
+  }))
+  try {
+    const drawn = await Promise.all(layouts.map(async (layout, i) => {
+      const url = await uploadImageBytesToCloudinary(await composeLayout(layout), 'image/jpeg', { folder: 'instagram-posts', publicId: `${layout.layout}-added-${i + 1}-${Date.now()}` })
+      if (!url) throw new Error('The slides were drawn but could not be saved')
+      return layoutImage(layout, url)
+    }))
+    const at = endsOnApp(post.images) ? post.images.length - 1 : post.images.length
+    const images = [...post.images.slice(0, at), ...drawn, ...post.images.slice(at)]
+    // A picture recreated in one of her own templates is of the one look, and is taken again from it.
+    const recreated = post.images.some((s) => s.template_id)
+    const pieces = recreated ? post.pieces : [...post.pieces, ...fresh.flatMap((c) => c.pieces)].filter((p, i, all) => all.findIndex((x) => x.item_id === p.item_id) === i).slice(0, 30)
+    await updatePost(postId, { images, pieces, ...(recreated ? {} : { look_id: null }), status: images.every((s) => s.url) ? 'ready' : 'failed' })
+    return {}
+  } catch (err) {
+    console.error('[instagram-studio] add looks', err)
+    return back(said(err, 'The slides could not be drawn'))
+  }
 }
 
 /** Another take of one slide; the old picture stays until the new one lands. */

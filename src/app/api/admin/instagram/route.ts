@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isAdminRequest } from '@/lib/admin-request'
 import {
-  addAppSlide, addSlide, createBrandPost, createLayoutPost, createPost, deletePost, deleteTemplate, loadState, moveSlide, publishPost, removeSlide, retakeSlide, rewriteCaption, saveCaption, setAppSlide, setLayoutPhoto, setLayoutSlide, updateTemplate,
+  addAppSlide, addLooks, addSlide, createBrandPost, createLayoutPost, createPost, deletePost, deleteTemplate, loadState, moveSlide, publishPost, removeSlide, retakeSlide, rewriteCaption, saveCaption, setAppSlide, setLayoutPhoto, setLayoutSlide, updateTemplate,
 } from '@/lib/instagram-studio/store'
 import { disconnectHouseAccount } from '@/lib/instagram-studio/publish'
 import { cleanAppSlide } from '@/lib/instagram-studio/app-views'
@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
     case 'createBrands': result = await createBrandPost({ title: str(body?.title), slides: Array.isArray(body?.slides) ? body.slides : [], endWithApp: body?.endWithApp === true }); break
     case 'setLayout': result = await setLayoutSlide(postId, index, body?.layout); break
     case 'setLayoutPhoto': result = await setLayoutPhoto(postId, index, Number.isInteger(body?.at) ? Number(body.at) : -1, { lookId: str(body?.lookId), url: str(body?.url) }); break
+    case 'addLooks': result = await addLooks(postId, (Array.isArray(body?.photos) ? body.photos : []).map((p: any) => ({ lookId: str(p?.lookId), url: str(p?.url) })).filter((p: { lookId: string; url: string }) => p.lookId && p.url).slice(0, 20)); break
     case 'retake': result = await retakeSlide(postId, index); break
     case 'removeSlide': result = await removeSlide(postId, index); break
     case 'moveSlide': result = await moveSlide(postId, index, body?.by === -1 ? -1 : 1); break

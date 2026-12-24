@@ -1896,7 +1896,11 @@ export async function checkWatchedBrand(watchedIn: WatchedBrandRow): Promise<Bra
   // skips took out a wide-leg jean. Anything two points clear of the brand's
   // min score always queues; the queue-time learning can still fold it away.
   const vetoed = (p: ScannedProduct) => shouldSuppress(p, watched.name) && p.score < watched.min_score + 2
-  const candidates = inStock.filter((p) => !vetoed(p))
+  // Nothing men's is queued, however quiet the shop is about it: a piece whose words say neither is
+  // looked at, and a man wearing it keeps it out (Chloe, 2026-12-24). Only what is about to queue is read.
+  const nearly = inStock.filter((p) => !vetoed(p))
+  try { await applyVisionGender(nearly) } catch (e) { console.error('[brand-watch]', watched.name, genderSkipNote(e)) }
+  const candidates = nearly.filter((p) => !p.menswear)
   const suppressed = new Set(inStock.filter((p) => vetoed(p)).map((p) => p.shopifyProductId))
   const signals = await fetchShopSignals(watched.base_url)
   const { queued, skippedSeason } = await queueProducts(admin, watched, candidates, signals)
