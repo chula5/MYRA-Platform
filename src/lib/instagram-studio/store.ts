@@ -7,6 +7,7 @@
 // change its slides, so two presses can never cross. Nothing here posts by itself: only
 // publishPost, behind her POST button, reaches Instagram.
 
+import { creditLook } from './caption-looks'
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase-server'
 import { uploadImageBytesToCloudinary } from '@/lib/cloudinary-persist'
@@ -415,11 +416,15 @@ export async function setLayoutPhoto(postId: string, index: number, at: number, 
   post.pieces = only
     ? coming.pieces.filter((p) => p.image_url === only)
     : [...post.pieces.filter((p) => !gone.has(p.item_id) || arriving.has(p.item_id)), ...coming.pieces].filter((p, i, all) => all.findIndex((x) => x.item_id === p.item_id) === i).slice(0, 30)
+  // The caption credits the look that is there now.
+  const before = post.images.slice(0, index).reduce((n, s) => n + (s.layout?.photos.length ?? 0), 0)
+  const allPhotos = post.images.reduce((n, s) => n + (s.layout?.photos.length ?? 0), 0)
+  post.caption = creditLook(post.caption, before + at, allPhotos, coming.pieces.map((p) => p.brand))
   const first = index === 0 && at === 0
   if (post.photo_url === old || first) post.photo_url = to.url
   if (post.look_id && was.photos.length === 1) post.look_id = to.lookId
   post.images = post.images.map((s, i) => (i === index ? layoutImage(layout, s.url) : s))
-  await updatePost(postId, { pieces: post.pieces, photo_url: post.photo_url, look_id: post.look_id })
+  await updatePost(postId, { pieces: post.pieces, photo_url: post.photo_url, look_id: post.look_id, caption: post.caption })
   return fillSlide(post, index)
 }
 

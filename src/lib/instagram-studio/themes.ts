@@ -22,7 +22,8 @@ import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
 import { createAdminClient } from '@/lib/supabase-server'
 import { createReviewProject } from '@/lib/review-projects'
-import type { StudioTheme, ThemeSource, ThemesState } from './theme-types'
+import { cleanStyleNote, writeStyleNote, type StyleNote } from '@/lib/style-note'
+import type { StudioTheme, ThemeMeta, ThemeSource, ThemesState } from './theme-types'
 
 export const THEMES_SETUP_HINT = 'Run migration 0134_instagram_covers_themes.sql in Supabase first'
 const missing = (msg: string) => /instagram_(theme|theme_source|cover_photo)|schema cache|does not exist/i.test(msg)
@@ -225,8 +226,9 @@ export async function pullThemes(): Promise<Result & { added?: number; read?: nu
   const { rows, read, error: suggestError } = await suggestThemes(((known ?? []) as { title: string }[]).map((k) => k.title))
   if (suggestError) return { error: suggestError }
   if (rows.length) {
-    const { error } = await db().from('instagram_theme').upsert(rows, { onConflict: 'key', ignoreDuplicates: true })
+    const { data: added, error } = await db().from('instagram_theme').upsert(rows, { onConflict: 'key', ignoreDuplicates: true }).select('theme_id')
     if (error) return { error: missing(error.message) ? THEMES_SETUP_HINT : error.message }
+    await writeNotes(((added ?? []) as { theme_id: string }[]).map((a) => a.theme_id))
   }
   return { added: rows.length, read }
 }
@@ -258,10 +260,54 @@ export async function addOwnTheme(idea: string): Promise<Result> {
 // ─── the list ────────────────────────────────────────────────────────────────
 
 const THEME_COLS = 'theme_id, title, kicker, brief, kind, angle, source, source_name, link, status, project_id, created_at'
+/** With the theme's meta; without it until migration 0135 has run. */
+async function readThemes(read: (cols: string) => PromiseLike<{ data: any; error: { message: string } | null }>): Promise<{ data: any; error: { message: string } | null }> {
+  const withMeta = await read(`${THEME_COLS}, meta`)
+  return withMeta.error && /meta/i.test(withMeta.error.message) ? read(THEME_COLS) : withMeta
+}
+
+// ─── the taste behind a theme (lib/style-note) ───────────────────────────────
+
+const keepStyle = async (theme: StudioTheme, style: StyleNote, hers: boolean): Promise<Result> => {
+  const meta: ThemeMeta = { ...(theme.meta ?? {}), style: { ...style, hers } }
+  const { error } = await db().from('instagram_theme').update({ meta, updated_at: now() }).eq('theme_id', theme.theme_id)
+  return error ? { error: /meta/i.test(error.message) ? 'Run migration 0135 (npm run migrate) first' : error.message } : {}
+}
+
+/** The theme's note, written now if it has none. */
+async function styleOf(theme: StudioTheme): Promise<StyleNote | null> {
+  const has = cleanStyleNote(theme.meta?.style)
+  if (has?.asks.length) return has
+  const made = await writeStyleNote(theme)
+  if (made) await keepStyle(theme, made, false)
+  return made
+}
+
+/** Notes for the day's new themes, a few at a time and for no longer than a request allows. */
+async function writeNotes(ids: string[]): Promise<void> {
+  if (!ids.length) return
+  const { data } = await readThemes((cols) => db().from('instagram_theme').select(cols).in('theme_id', ids))
+  const queue = (data ?? []) as StudioTheme[], until = Date.now() + 100_000
+  await Promise.all([0, 1, 2, 3].map(async () => {
+    for (let t = queue.shift(); t && Date.now() < until; t = queue.shift()) {
+      try { await styleOf(t) } catch (err) { console.error('[instagram-studio] style note', err) }
+    }
+  }))
+}
+
+/** Chloe's own words for what a theme is; or MYRA's again when she leaves them empty. */
+export async function setThemeStyle(themeId: string, text: string): Promise<Result> {
+  const { data: theme } = await readThemes((cols) => db().from('instagram_theme').select(cols).eq('theme_id', themeId).maybeSingle())
+  if (!theme) return { error: 'That theme is no longer there' }
+  const hers = tidy(text, 600)
+  const made = await writeStyleNote(theme, hers || null)
+  if (!made) return { error: 'The style could not be written just now. Try again' }
+  return keepStyle(theme, made, !!hers)
+}
 
 export async function loadThemes(): Promise<ThemesState> {
   const [themes, sources] = await Promise.all([
-    db().from('instagram_theme').select(THEME_COLS).in('status', ['new', 'made']).order('created_at', { ascending: false }).limit(240),
+    readThemes((cols) => db().from('instagram_theme').select(cols).in('status', ['new', 'made']).order('created_at', { ascending: false }).limit(240)),
     listSources().catch(() => [] as ThemeSource[]),
   ])
   if (themes.error) return { themes: [], sources, pulled_at: null, setup: missing(themes.error.message) ? THEMES_SETUP_HINT : themes.error.message }
@@ -293,15 +339,16 @@ export async function loadThemes(): Promise<ThemesState> {
 }
 
 /** The theme becomes an Outfit Review project, composed in the background. */
-export async function makeThemeProject(themeId: string): Promise<Result> {
-  const { data: theme } = await db().from('instagram_theme').select(THEME_COLS).eq('theme_id', themeId).maybeSingle()
+export async function makeThemeProject(themeId: string, again = false): Promise<Result> {
+  const { data: theme } = await readThemes((cols) => db().from('instagram_theme').select(cols).eq('theme_id', themeId).maybeSingle())
   if (!theme) return { error: 'That theme is no longer there' }
-  if (theme.project_id) {
+  // COMPOSE AGAIN starts a new project; the one before stays in Outfit Review.
+  if (theme.project_id && !again) {
     const { data: still } = await db().from('review_project').select('project_id').eq('project_id', theme.project_id).maybeSingle()
     if (still) return {}
   }
   const title = String(theme.title).toLowerCase().replace(/(^|\s)\S/g, (c: string) => c.toUpperCase())
-  const made = await createReviewProject({ brief: theme.brief, kind: theme.kind === 'three_ways' ? 'three_ways' : 'looks', title, targetAnchors: 8 })
+  const made = await createReviewProject({ brief: theme.brief, kind: theme.kind === 'three_ways' ? 'three_ways' : 'looks', title, targetAnchors: 8, style: await styleOf(theme) })
   if (!made.project) return { error: made.error ?? 'The project could not be started' }
   await db().from('instagram_theme').update({ status: 'made', project_id: made.project.project_id, updated_at: now() }).eq('theme_id', themeId)
   return {}

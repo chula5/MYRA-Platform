@@ -27,6 +27,9 @@ import { approveCandidate, recordSkipDecision, rescoreCandidate } from '@/app/ad
 import { generateHiggsfieldShootForOutfit } from '@/app/admin/projects/higgsfield-actions'
 import { parseOutfitAsk } from '@/lib/outfit-ask'
 import { reviewAnchorKind } from '@/lib/review-compose'
+import { CLOTH_WORDS, TYPE_WORDS } from '@/lib/ask-words'
+import { chooseByStyle, judgeByStyle, noteLine, noteOf, readableNotes, type StyleNote } from '@/lib/style-note'
+import { bagAsks, isBagBrief, occasionAsks, pickBagAnchors, separateAsks } from '@/lib/review-brief'
 import { slotForItemType, type Slot } from '@/lib/composer'
 import { siteUrl } from '@/lib/studio/email'
 import { askForLook, bySignature, strongestBySignature, spreadByColour, WAY_CLOSE, WAY_STYLE, type ProjectInspiration } from '@/lib/review-inspiration'
@@ -222,7 +225,8 @@ export async function getReviewProject(projectId: string): Promise<{ project?: R
   ])
   if (error || lErr) return { looks: [], error: migrationError((error ?? lErr)?.message) }
   if (!p) return { looks: [], error: 'Project not found' }
-  return { project: rowToProject(p), looks: ((looks ?? []) as any[]).map(rowToLook) }
+  const project = rowToProject(p)
+  return { project: { ...project, notes: readableNotes(project.notes) }, looks: ((looks ?? []) as any[]).map(rowToLook) }
 }
 
 // ── Creating ───────────────────────────────────────────────────────────────
@@ -244,6 +248,8 @@ export async function createReviewProject(input: {
   title?: string | null
   /** Create it paused and unkicked, for a caller that composes it itself (runReviewProjectNow). */
   hold?: boolean
+  /** What the project should look like (lib/style-note): chooses its pieces and judges its outfits. */
+  style?: StyleNote | null
   /** MYRA checks every anchor's looks, picks the best and sends it to Higgsfield. */
   autoPick?: boolean
 }): Promise<{ project?: ReviewProject; error?: string }> {
@@ -261,6 +267,7 @@ export async function createReviewProject(input: {
     anchor,
     target_anchors: target,
     status: input.hold ? 'paused' : 'queued',
+    ...(input.style ? { notes: [noteLine(input.style)] } : {}),
     // Only named when there is one, so the other kinds work before migration 0122.
     ...(inspiration ? { inspiration } : {}),
     // Likewise only named when asked for, so projects work before migration 0132.
@@ -495,19 +502,6 @@ export async function restyleReviewLook(lookId: string, items: ReviewItem[], by:
 // ── The brief → asks ───────────────────────────────────────────────────────
 
 // What the composer's sentence reader knows, for the brief reader's prompt.
-const TYPE_WORDS = 'coat, trench coat, jacket, blazer, gilet, cape, shirt, blouse, t-shirt, knitwear (jumper, cardigan), corset, bodysuit, trousers, jeans, shorts, skirt (mini, midi, maxi), mini dress, midi dress, maxi dress, shirt dress, slip dress, heels, flats, sandals, mules, boots, sneakers, tote, shoulder bag, clutch, crossbody bag'
-const CLOTH_WORDS = 'silk, satin, velvet, sequin, wool, cashmere, leather, suede, denim, linen, cotton, lace, tweed, faux fur, shearling, metallic'
-
-/** When the brief names no garment, colour, cloth or brand, these are the asks for the occasions she composes for most. */
-const OCCASION_ASKS: { test: RegExp; asks: string[]; occasion: string }[] = [
-  { test: /new year|nye|party|cocktail|night out|going out|celebrat/i, asks: ['sequin mini dress and heels', 'satin slip dress and heels', 'velvet blazer and black trousers', 'metallic skirt and a black top'], occasion: 'party' },
-  { test: /christmas|festive|xmas|december|lunch|dinner|supper/i, asks: ['velvet midi dress', 'knitwear and a midi skirt', 'silk blouse and tailored trousers', 'red dress and heels'], occasion: 'dinner' },
-  { test: /wedding|guest|ceremony/i, asks: ['midi dress and heels', 'maxi dress', 'silk skirt and a blouse'], occasion: 'wedding' },
-  { test: /work|office|meeting|desk|interview/i, asks: ['blazer and trousers', 'shirt and tailored trousers', 'knitwear and a midi skirt'], occasion: 'work' },
-  { test: /weekend|casual|brunch|everyday|school run|errands/i, asks: ['jeans and knitwear', 'trench coat and jeans', 'shirt and jeans'], occasion: 'weekend' },
-  { test: /holiday|beach|summer|vacation|resort/i, asks: ['linen trousers and a shirt', 'maxi dress and sandals', 'shorts and a blouse'], occasion: 'holiday' },
-  { test: /date|dinner date|evening/i, asks: ['slip dress and heels', 'silk blouse and a midi skirt', 'black dress and heels'], occasion: 'date night' },
-]
 
 /**
  * The asks a brief composes from. A brief that already names a piece ("fur
@@ -519,7 +513,11 @@ const OCCASION_ASKS: { test: RegExp; asks: string[]; occasion: string }[] = [
 export async function expandBrief(brief: string, knownBrands: string[]): Promise<{ asks: string[]; occasion: string | null; notes: string[] }> {
   const text = brief.trim()
   const parses = (s: string) => parseOutfitAsk(s, knownBrands).pieces.length > 0
-  if (parses(text)) return { asks: [text], occasion: null, notes: [] }
+  if (parses(text)) {
+    // "purple dresses and knitwear" is two sorts of outfit, not one that cannot be worn.
+    const asks = separateAsks(text, parseOutfitAsk(text, knownBrands).pieces)
+    return { asks, occasion: null, notes: asks.length > 1 ? [`Read “${text}” as: ${asks.join(' · ')}`] : [] }
+  }
   const notes: string[] = []
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (apiKey) {
@@ -527,8 +525,10 @@ export async function expandBrief(brief: string, knownBrands: string[]): Promise
       const client = new Anthropic({ apiKey })
       const response = await client.messages.create({
         model: 'claude-haiku-5-5',
-        max_tokens: 400,
-        system: `You turn a fashion content brief into three or four short outfit asks a deterministic composer can read. Each ask names one or two garments from this list — ${TYPE_WORDS} — optionally with a colour or one of these cloths: ${CLOTH_WORDS}. Plain words, no brands, no adjectives the list does not have. Different asks should lead with different garments so the content has range. Reply with JSON only: {"asks": ["…", "…", "…"], "occasion": "two or three words for the occasion, or null"}.`,
+        // Haiku thinks before it answers: at 400 the thinking alone used them up and the
+        // answer never came, so occasions fell to the table below (2026-12-24).
+        max_tokens: 4000,
+        system: `You turn a fashion content brief into three or four short outfit asks a deterministic composer can read. Each ask names one or two garments from this list — ${TYPE_WORDS} — optionally with a colour or one of these cloths: ${CLOTH_WORDS}. Plain words, no brands, no adjectives the list does not have. Different asks should lead with different garments so the content has range. Dress the exact occasion, its time of day and its weather in Britain: New Year's Day is 1 January, a daytime lunch or a walk (knitwear, coats, boots, jeans, tailored trousers), never the party the night before; après-ski is knitwear, shearling and boots; theatre is an evening indoors. Sequins and party dresses only for a party. Reply with JSON only: {"asks": ["…", "…", "…"], "occasion": "two or three words for the occasion, or null"}.`,
         messages: [{ role: 'user', content: `Brief: ${text}` }],
       })
       const raw = response.content.filter((b) => b.type === 'text').map((b: any) => b.text).join('\n')
@@ -548,7 +548,7 @@ export async function expandBrief(brief: string, knownBrands: string[]): Promise
       notes.push('Brief reader unavailable; using MYRA’s own occasion notes')
     }
   }
-  const table = OCCASION_ASKS.find((o) => o.test.test(text))
+  const table = occasionAsks(text)
   if (table) {
     notes.push(`Read “${text}” as: ${table.asks.join(' · ')}`)
     return { asks: table.asks, occasion: table.occasion, notes }
@@ -651,6 +651,24 @@ async function planProject(project: ReviewProject): Promise<{ plan: PlanStep[]; 
     return { plan: planned.anchorIds.map((anchorId) => ({ anchorId, ask: null, occasion: null })), notes: planned.notes, error: planned.error }
   }
   const brands = Array.from(new Set(library.map((i) => i.brand?.name).filter(Boolean) as string[]))
+  // A STYLE NOTE (lib/style-note): the pieces are chosen by looking at them beside what the
+  // theme really is. More than twice as many as are needed, since outfits that miss it are dropped.
+  const style = noteOf(project.notes)
+  if (style?.asks.length) {
+    const picked = await chooseByStyle(style, library as any, brands, Math.ceil(project.target_anchors * 2.5))
+    if (picked.steps.length >= 3) return { plan: picked.steps.map((s) => ({ ...s, occasion: null })), notes: picked.notes }
+    if (picked.notes.length) console.log('[review-projects] style', picked.notes.join(' · '))
+  }
+  // BAGS: the outfit is built around the bag, and the bag is worth a post: beads,
+  // velvet, fur, a print, before a plain black one (lib/review-brief).
+  const bagPiece = isBagBrief(project.brief ?? '', brands)
+  if (bagPiece) {
+    const bags = pickBagAnchors(library as any, bagPiece, project.target_anchors)
+    if (bags.length) {
+      const wear = bagAsks(project.brief ?? '')
+      return { plan: bags.map((b, i) => ({ anchorId: b.item_id, ask: wear[i % wear.length], occasion: null })), notes: [`“${project.brief}” → ${bags.length} bags, the most characterful first, each from its own label where there are enough`] }
+    }
+  }
   const { asks, occasion, notes } = await expandBrief(project.brief ?? '', brands)
   if (asks.length === 0) return { plan: [], notes, error: notes[0] ?? 'Nothing to compose' }
   const perAsk = Math.max(1, Math.ceil(project.target_anchors / asks.length))
@@ -840,7 +858,9 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
     const planned = await planProject(project)
     // Nothing is composed before there is a plan, so earlier notes are only a
     // failed read of the brief: a resumed project starts its notes again.
-    notes = planned.notes
+    // (its style note stays: it is what was asked for, not something found).
+    const style = noteOf(project.notes)
+    notes = [...(style ? [noteLine(style)] : []), ...planned.notes]
     if (planned.error || planned.plan.length === 0) {
       await beat({ status: 'failed', error: planned.error ?? 'Nothing to compose', notes, finished_at: nowIso() })
       return 'failed'
@@ -853,6 +873,13 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
   const own = await ownLabelTest(project).catch(() => null)
   let tried = project.anchors_tried
   let count = project.looks_count
+  const style = project.kind === 'looks' && !project.anchor_item_id ? noteOf(notes) : null
+  let missed = 0
+  const kept = new Set<number>()
+  if (style && tried > 0) {
+    const { data } = await admin.from('review_project_look').select('anchor_index').eq('project_id', project.project_id)
+    for (const l of (data ?? []) as any[]) kept.add(Number(l.anchor_index))
+  }
   const stillRunning = async () => {
     const { data: cur } = await admin.from('review_project').select('status').eq('project_id', project.project_id).maybeSingle()
     return !!cur && cur.status === 'running'
@@ -900,6 +927,8 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
   }
 
   for (let i = tried; i < steps.length; i++) {
+    // Spare pieces are only used when outfits were dropped for missing the style.
+    if (style && kept.size >= project.target_anchors) { await beat({ anchors_total: i }); break }
     // Her say first: paused or deleted while composing stops the run.
     if (!(await stillRunning())) return 'stopped'
     if (Date.now() > deadline - 5_000) {
@@ -908,6 +937,12 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
     }
     let looks: LookInsert[] = []
     try { looks = await composeStep(project, steps[i], i, avoid, own) } catch (err) { console.error('[review-projects] compose', project.project_id, i, err) }
+    if (style && looks.length) {
+      const right = await judgeByStyle(style, looks)
+      missed += looks.length - right.length
+      looks = right.slice(0, 4)
+      if (looks.length) kept.add(i)
+    }
     if (looks.length) {
       const { error } = await admin.from('review_project_look').insert(looks)
       if (error) console.error('[review-projects] insert looks', error)
@@ -931,7 +966,8 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
       if (picked === 'later') { await beat({ status: 'queued' }); return 'later' }
     }
   }
-  await beat({ status: 'done', finished_at: nowIso(), anchors_tried: tried, looks_count: count, error: count === 0 ? 'No brand-coherent looks for these anchors' : null })
+  if (missed) notes = [...notes, `${missed} outfit${missed === 1 ? '' : 's'} left out for missing the style`]
+  await beat({ status: 'done', finished_at: nowIso(), anchors_tried: tried, looks_count: count, notes, error: count === 0 ? (style ? 'None of the outfits were right for this style' : 'No brand-coherent looks for these anchors') : null })
   return 'done'
 }
 
