@@ -201,6 +201,9 @@ export function pickGenderCollections(collections: NewInCollection[]): { men: st
   return { men, women }
 }
 
+/** The piece's own address says it is hers, or for both, whatever section it hangs in (Lemaire puts women's jackets under Men). */
+export const saysHers = (handle: string) => /unisex|(^|-)wom[ae]n'?s?(-|$)|ballerina/i.test(handle)
+
 /**
  * The pieces a shop keeps in its Men section and in none of its Women ones. The Row, Fortela and
  * others never say it on the piece: no word, no tag, only where it hangs. Null when the shop
@@ -218,7 +221,7 @@ export async function fetchMensHandles(baseUrl: string, opts: { timeoutMs?: numb
   for (const h of short(men)) for (const p of await collectionProducts(base, h, timeoutMs, 4)) his.add(p)
   if (!his.size) return null
   for (const h of short(women)) for (const p of await collectionProducts(base, h, timeoutMs, 8)) hers.add(p)
-  return new Set(Array.from(his).filter((p) => !hers.has(p) && !/unisex/i.test(p)))
+  return new Set(Array.from(his).filter((p) => !hers.has(p) && !saysHers(p)))
 }
 
 /**
