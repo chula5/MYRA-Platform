@@ -4,7 +4,8 @@
 // out close together (lib/instagram-studio/series-plan says how a series is put together and
 // why). Unlike a run of five (./SeriesRun), each post has its own subject: its outfits come
 // from a different theme or Outfit Review project, and what ties them is the series itself,
-// its name and number printed on every cover.
+// its name and number printed on every cover. It is an option: the section stays closed
+// behind one button until she wants it, and no theme or post is asked to be part of one.
 //
 // MYRA suggests series from the calendar and from what there is to post, or plans one from a
 // sentence of hers. An open series shows every post as it will be drawn; she can change a
@@ -44,6 +45,8 @@ export default function SeriesIdeas({ api, layoutApi = '/api/admin/instagram/lay
   const [error, setError] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [passed, setPassed] = useState<string[]>([])
+  /** Closed until she asks for it: a series is an option, not the way every post is planned. */
+  const [shown0, setShown0] = useState(false)
 
   useEffect(() => { setAll(stored()); setLoaded(true) }, [])
   useEffect(() => { if (loaded) { try { window.localStorage.setItem(STORE, JSON.stringify(all)) } catch { /* private window */ } } }, [all, loaded])
@@ -77,6 +80,13 @@ export default function SeriesIdeas({ api, layoutApi = '/api/admin/instagram/lay
   const drop = (s: Kept) => { setPassed((p) => [...p, s.name].slice(-30)); setAll((was) => was.filter((x) => x.id !== s.id)); if (open === s.id) setOpen(null) }
   const shown = all.find((s) => s.id === open) ?? null
 
+  if (!shown0) return (
+    <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <button type="button" className={LINE} onClick={() => setShown0(true)}>{all.length ? `YOUR SERIES · ${all.length}` : 'PLAN A SERIES'}</button>
+      <span className="text-[12px] text-[#6B6B6B] normal-case">Optional: three to five posts around one idea, such as the lead up to New Year&rsquo;s Eve. Everything else here is posted one by one.</span>
+    </div>
+  )
+
   return (
     <section className="mt-8 rounded-[14px] border border-[#E2E0DB] bg-white p-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -86,7 +96,10 @@ export default function SeriesIdeas({ api, layoutApi = '/api/admin/instagram/lay
             One idea with a name, carried across three to five posts that go out close together: a countdown to a date, a week, a point of view. Each post takes its outfits from a different theme or project and is a different kind of post; the series&rsquo; name and number on every cover is what ties them together in the grid.
           </p>
         </div>
-        <button type="button" className={all.length ? LINE : DARK} disabled={busy !== null} onClick={() => void plan(false)}>{busy === 'suggest' ? 'PLANNING… ABOUT A MINUTE' : all.length ? 'OTHER SERIES' : 'SUGGEST SERIES'}</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={all.length ? LINE : DARK} disabled={busy !== null} onClick={() => void plan(false)}>{busy === 'suggest' ? 'PLANNING… ABOUT A MINUTE' : all.length ? 'OTHER SERIES' : 'SUGGEST SERIES'}</button>
+          <button type="button" className={SOFT} onClick={() => setShown0(false)}>HIDE</button>
+        </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <input className={`${INPUT} max-w-[560px]`} value={text} maxLength={240} onChange={(e) => setText(e.target.value)} aria-label="A series of your own" placeholder="A series of your own: e.g. the lead up to New Year's Eve, what the minimalist labels do best"

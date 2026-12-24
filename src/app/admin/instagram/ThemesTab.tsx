@@ -8,12 +8,12 @@
 // Each idea is shown as its cover would read. MAKE OUTFITS hands it to Outfit Review as a
 // project; once that project has photographs, MAKE THE POST drafts the carousel (the looks as
 // slides, a caption on the theme) and the cover is chosen from five on the POSTS tab.
-// PLAN 5 POSTS opens the theme as a run of five posts across a row of the grid (./SeriesRun).
-// SERIES (./SeriesArc) is the other way round: one idea with a name across several themes and projects.
+// SERIES (./SeriesArc) is there when she wants it and out of the way when she does not: one idea with a
+// name across several themes and projects. It is an option, never something a theme has to be part of
+// (Chloe, 2026-12-24: "just have the series as an option to do, not like for every post").
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { StudioTheme, ThemesState } from '@/lib/instagram-studio/theme-types'
-import SeriesRun, { type RunOf } from './SeriesRun'
 import SeriesIdeas from './SeriesArc'
 
 const THEMES_API = '/api/admin/instagram/themes'
@@ -77,7 +77,7 @@ const thumb = (url: string) => {
   return url
 }
 
-function ThemeCard({ theme, busy, send, sendPicture, onPosted, onRun }: { theme: StudioTheme; busy: boolean; send: (body: Record<string, unknown>) => Promise<any>; sendPicture: (themeId: string, file: File) => Promise<any>; onPosted: () => void; onRun: () => void }) {
+function ThemeCard({ theme, busy, send, sendPicture, onPosted }: { theme: StudioTheme; busy: boolean; send: (body: Record<string, unknown>) => Promise<any>; sendPicture: (themeId: string, file: File) => Promise<any>; onPosted: () => void }) {
   const ground = groundOf(theme.theme_id)
   const meta = theme.meta ?? null
   const fileRef = useRef<HTMLInputElement | null>(null)
@@ -132,13 +132,11 @@ function ThemeCard({ theme, busy, send, sendPicture, onPosted, onRun }: { theme:
               {!photos && !theme.progress?.picked && (theme.progress?.status === 'failed' || theme.progress?.status === 'done') && (
                 <button type="button" className={theme.progress.looks ? LINK : BTN_DARK} disabled={busy} onClick={() => void send({ action: 'make', themeId: theme.theme_id, again: true })}>{busy ? 'STARTING…' : 'COMPOSE AGAIN'}</button>
               )}
-              <button type="button" className={BTN_LINE} onClick={onRun}>PLAN 5 POSTS</button>
               <a className={photos > 0 ? BTN_SOFT : BTN_LINE} href={`/admin/outfit-review/projects/${theme.project_id}`}>{photos > 0 ? 'OPEN THE PROJECT' : 'CHOOSE THE LOOKS'}</a>
             </>
           ) : (
             <>
               <button type="button" className={BTN_DARK} disabled={busy} onClick={() => void send({ action: 'make', themeId: theme.theme_id })}>{busy ? (meta?.format === 'icon' ? 'READING…' : 'STARTING…') : 'MAKE OUTFITS'}</button>
-              <button type="button" className={BTN_LINE} onClick={onRun}>PLAN 5 POSTS</button>
               <button type="button" className={LINK} disabled={busy} onClick={() => void send({ action: 'dismiss', themeId: theme.theme_id })}>NOT FOR ME</button>
               {meta?.format === 'icon' && meta.icon && (
                 <p className="basis-full text-[11px] leading-snug text-[#6B6B6B] normal-case">
@@ -165,8 +163,6 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
   const [filter, setFilter] = useState<string>('ALL')
   const [showSources, setShowSources] = useState(false)
   const [address, setAddress] = useState('')
-  /** The theme opened as a run of five posts. */
-  const [runFor, setRunFor] = useState<RunOf | null>(null)
 
   const take = useCallback((j: any) => { if (Array.isArray(j?.themes) && Array.isArray(j?.sources)) setState({ themes: j.themes, sources: j.sources, pulled_at: j.pulled_at ?? null, setup: j.setup, projects: Array.isArray(j.projects) ? j.projects : [] }) }, [])
   const reread = useCallback(async () => { try { const r = await fetch(API, { cache: 'no-store' }); if (r.ok) take(await r.json()) } catch { /* the next tick tries again */ } }, [API, take])
@@ -242,7 +238,7 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
         <div>
           <h2 className="text-[14px] tracking-[0.1em] text-[#4A4E57]">WHAT TO POST</h2>
           <p className="mt-1 max-w-[760px] text-[12px] text-[#6B6B6B] normal-case">
-            About forty ideas every morning, from {reading.length} magazines and fashion newsletters, the calendar and MYRA&rsquo;s own library: trends and occasions, labels to know, an icon&rsquo;s outfit to recreate, and new pieces styled three ways. Press MAKE OUTFITS on one and MYRA composes looks around it in Outfit Review. PLAN 5 POSTS lays a theme out as a run of five different posts across a row of the grid.
+            About forty ideas every morning, from {reading.length} magazines and fashion newsletters, the calendar and MYRA&rsquo;s own library: trends and occasions, labels to know, an icon&rsquo;s outfit to recreate, and new pieces styled three ways. Press MAKE OUTFITS on one and MYRA composes looks around it in Outfit Review.
             {state.pulled_at && <> New ideas last came in on {day(state.pulled_at).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())}.</>}
           </p>
         </div>
@@ -283,29 +279,12 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
 
       <SeriesIdeas api={API} layoutApi={layoutApi} onMade={onPosted} onThemes={take} />
 
-      {runFor && <SeriesRun key={runFor.themeId ?? runFor.projectId} of={runFor} api={API} layoutApi={layoutApi} close={() => setRunFor(null)} onMade={onPosted} onThemes={take} />}
 
       {made.length > 0 && (
         <section className="mt-10">
           <h3 className="mb-3 text-[12px] tracking-[0.12em] text-[#6B6B6B]">IN THE MAKING <span className="text-[#A8A8A4]">{made.length}</span></h3>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
-            {made.map((t) => <ThemeCard key={t.theme_id} theme={t} busy={busy === t.theme_id || busy === t.project_id} send={send} sendPicture={sendPicture} onPosted={onPosted} onRun={() => setRunFor({ themeId: t.theme_id, title: t.title })} />)}
-          </div>
-        </section>
-      )}
-
-      {(state.projects ?? []).length > 0 && (
-        <section className="mt-10">
-          <h3 className="text-[12px] tracking-[0.12em] text-[#6B6B6B]">ALREADY PHOTOGRAPHED <span className="text-[#A8A8A4]">{state.projects!.length}</span></h3>
-          <p className="mb-3 mt-1 text-[12px] text-[#6B6B6B] normal-case">Outfit Review projects with photographs. Any of them can be laid out as a run of five posts.</p>
-          <div className="flex flex-wrap gap-3">
-            {state.projects!.map((p) => (
-              <div key={p.projectId} className="flex w-[280px] flex-col gap-2 rounded-[12px] border border-[#E2E0DB] bg-white p-4">
-                <span className="text-[14px] leading-snug text-[#0A0A0A] normal-case">{p.title.length > 70 ? `${p.title.slice(0, 68)}…` : p.title}</span>
-                <span className="text-[11px] tracking-[0.1em] text-[#6B6B6B]">{p.photos} LOOKS PHOTOGRAPHED</span>
-                <button type="button" className={`${BTN_LINE} mt-auto self-start`} onClick={() => setRunFor({ projectId: p.projectId, title: p.title })}>PLAN 5 POSTS</button>
-              </div>
-            ))}
+            {made.map((t) => <ThemeCard key={t.theme_id} theme={t} busy={busy === t.theme_id || busy === t.project_id} send={send} sendPicture={sendPicture} onPosted={onPosted} />)}
           </div>
         </section>
       )}
@@ -322,7 +301,7 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
         </div>
         {!ideas.length && <p className="py-14 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">NO IDEAS WAITING. PRESS PULL NEW IDEAS NOW, OR TYPE ONE OF YOUR OWN.</p>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
-          {shown.map((t) => <ThemeCard key={t.theme_id} theme={t} busy={busy === t.theme_id} send={send} sendPicture={sendPicture} onPosted={onPosted} onRun={() => setRunFor({ themeId: t.theme_id, title: t.title })} />)}
+          {shown.map((t) => <ThemeCard key={t.theme_id} theme={t} busy={busy === t.theme_id} send={send} sendPicture={sendPicture} onPosted={onPosted} />)}
         </div>
       </section>
     </div>
