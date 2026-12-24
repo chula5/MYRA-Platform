@@ -148,9 +148,17 @@ function fetchPhoto(url: string): Promise<Buffer> {
 
 const svg = (inner: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${inner}</svg>`)
 
+/** WHOLE OUTFIT: the wall added above her head and the floor under her shoes, so the small line and the logo sit on neither. */
+const FULL_ROOM = { top: 84, bottom: 104 }
+/** How even an edge of the photograph must be (the spread of its tones, 0 to 255) to count as plain wall or floor. */
+const PLAIN_EDGE = 18
+
 /** The picture filling the cover, graded like the feed. `close` comes in on her top half; `full` keeps her head to toe. */
 async function photograph(sharp: Sharp, cover: PostCover, bytes?: Buffer): Promise<Buffer> {
-  const src = sharp(bytes ?? (await fetchPhoto(cover.photo))).rotate()
+  const input = bytes ?? (await fetchPhoto(cover.photo))
+  // A sharp pipeline is one picture: each cut or fit of the photograph starts from the file again.
+  const fresh = () => sharp(input).rotate()
+  const src = fresh()
   const meta = await src.metadata()
   if (!meta.width || !meta.height) throw new Error('The cover picture could not be read')
   let img = src
@@ -166,13 +174,27 @@ async function photograph(sharp: Sharp, cover: PostCover, bytes?: Buffer): Promi
   }
   let framed = img.resize(W, H, { fit: 'cover', position: 'centre' })
   if (cover.crop === 'full' && meta.width / meta.height < W / H) {
-    // A photograph taller than the cover: nothing of her is cut. It is fitted by its height
-    // and its own wall is carried on to the sides (its edge drawn out, which keeps a studio
-    // wall and the line of the floor level; mirroring left a crease where the light falls off).
-    const width = Math.round((H * meta.width) / meta.height)
+    // A photograph taller than the cover: nothing of her is cut. Her photograph is framed tight,
+    // head near the top edge and shoes at the bottom, which is where the small line and the logo
+    // go: so she is set a little smaller, with wall added above her and floor below (FULL_ROOM),
+    // and the words clear her head and her shoes. The photograph's own edges are drawn out to
+    // make the room, which keeps a studio wall and the line of the floor level (mirroring left
+    // a crease where the light falls off). An edge that is not plain wall or floor (a photograph
+    // that already cuts into her) is left where it is: drawn out, it would smear.
+    const plain = async (top: number) => {
+      const rows = Math.max(2, Math.round(meta.height! * 0.006))
+      // stats() reads the file as it came, not the strip cut from it: the strip is made first.
+      const strip = await fresh().extract({ left: 0, top: top ? meta.height! - rows : 0, width: meta.width!, height: rows }).png().toBuffer()
+      const { channels } = await sharp(strip).stats()
+      return channels.slice(0, 3).every((c) => c.stdev < PLAIN_EDGE)
+    }
+    const [wall, floor] = await Promise.all([plain(0), plain(1)])
+    const top = wall ? FULL_ROOM.top : 0, bottom = floor ? FULL_ROOM.bottom : 0
+    const height = H - top - bottom
+    const width = Math.min(W, Math.round((height * meta.width) / meta.height))
     const side = W - width
-    const tall = await src.resize(width, H, { fit: 'fill' }).toBuffer()
-    framed = sharp(tall).extend({ left: Math.floor(side / 2), right: Math.ceil(side / 2), extendWith: 'copy' })
+    const tall = await fresh().resize(width, height, { fit: 'fill' }).toBuffer()
+    framed = sharp(tall).extend({ top, bottom, left: Math.floor(side / 2), right: Math.ceil(side / 2), extendWith: 'copy' })
   }
   const filled = await framed.modulate({ saturation: 0.9 }).linear(0.95, 9).removeAlpha().toBuffer()
   const grain = await sharp({ create: { width: W, height: H, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 11 } } }).greyscale().png().toBuffer()

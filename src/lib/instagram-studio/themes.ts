@@ -11,27 +11,36 @@
 //              source's name and a link to its article. Never the source's sentences.
 //   CALENDAR   what the next few weeks call for (Christmas Day, New Year's Eve, the January
 //              reset…), from the same reading.
+//   LIBRARY    MYRA's own labels (YOU NEED TO KNOW) and the pieces that have just arrived
+//              (3 WAYS TO STYLE one of them), offered to the same reading (theme-read.ts).
+//   ICONS      a woman whose style is a reference and one outfit of hers (GET THE LOOK).
 //   OWN        an idea she types.
 // Instagram itself cannot be read: it gives no feed of another account's posts.
 //
 // A theme is the words for a cover (title + small line), the brief Outfit Review is given and
-// one line on why now. MAKE OUTFITS turns it into an Outfit Review project; from there its
-// photographs make the post. Nothing is composed until she presses.
+// one line on why now. MAKE OUTFITS turns it into an Outfit Review project: from the brief; or
+// built around the new piece, three ways; or looks led by each label's own pieces; or, for an
+// icon, from the outfit as described or from a picture of it that she drops in (composed in
+// its style, the picture itself never posted). Nothing is composed until she presses.
 
 import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
 import { createAdminClient } from '@/lib/supabase-server'
-import { createReviewProject } from '@/lib/review-projects'
+import { createReviewProject, type ProjectAnchor } from '@/lib/review-projects'
+import { intakeInspiration } from '@/lib/review-inspiration'
+import { getReadyAndLiveItems } from '@/lib/admin-queries'
 import { cleanStyleNote, writeStyleNote, type StyleNote } from '@/lib/style-note'
 import type { StudioTheme, ThemeMeta, ThemeSource, ThemesState } from './theme-types'
+import { KICKERS, READER, SHAPER, TITLE_MAX, fold, keyOf, libraryContext, parseThemes, readerMessage, rowsFromReply, tidy, type Headline, type LibraryContext, type LibraryItem, type ThemeRow } from './theme-read'
 
-export const THEMES_SETUP_HINT = 'Run migration 0134_instagram_covers_themes.sql in Supabase first'
-const missing = (msg: string) => /instagram_(theme|theme_source|cover_photo)|schema cache|does not exist/i.test(msg)
+export const THEMES_SETUP_HINT = 'Run migrations 0134_instagram_covers_themes.sql and 0135_instagram_theme_meta.sql in Supabase first'
+const missing = (msg: string) => /instagram_(theme|theme_source|cover_photo)|schema cache|does not exist|\bmeta\b/i.test(msg)
 const db = () => createAdminClient() as any
 const now = () => new Date().toISOString()
 type Result = { error?: string }
 
-const MODEL = 'claude-sonnet-5-5'
+// The titles are the whole point of a theme, so the reading gets the strongest writer.
+const MODEL = 'claude-opus-5-6'
 
 // ─── sources ─────────────────────────────────────────────────────────────────
 
@@ -82,7 +91,6 @@ export async function listSources(): Promise<ThemeSource[]> {
 const unescape = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ' ')
   .replace(/&amp;/g, '&').replace(/&#0?39;|&apos;|&#8217;|&#x2019;|&#8216;/g, '’').replace(/&quot;|&#8220;|&#8221;/g, '"').replace(/&#\d+;|&#x[0-9a-f]+;|&[a-z]+;/gi, ' ').replace(/\s+/g, ' ').trim()
 
-interface Headline { source: string; title: string; link: string }
 const HEADLINES_PER_FEED = 14
 
 /** A feed's newest headlines (RSS or Atom). Never throws: a feed that is down gives none. */
@@ -137,37 +145,6 @@ export async function setSource(feedUrl: string, on: boolean): Promise<Result> {
 
 // ─── reading ─────────────────────────────────────────────────────────────────
 
-const KICKERS = ['THE EDIT', 'TREND REPORT', 'HOW TO WEAR', '3 WAYS TO STYLE', 'OCCASION', 'THE COLOUR', 'NEW SEASON', 'THE DETAIL'] as const
-
-const READER = `You plan Instagram posts for MYRA, a private styling service that posts complete outfits made from its own library of womenswear (contemporary and designer labels). Each post is a carousel: a cover with a short title, then photographs of outfits on that theme.
-
-You are given today's date, this week's headlines from fashion magazines and fashion newsletters, and the themes already suggested. Find themes a woman could be dressed in this month, of these kinds:
-- a garment or cloth having a moment ("fur", "the barn jacket", "midi skirts", "suede")
-- a colour ("purple", "chocolate brown", "butter yellow")
-- a way of wearing something ("a knit over the shoulders", "tights with colour", "one skirt, three ways")
-- an occasion in the next three weeks, from the calendar as well as the headlines (in Britain): parties, Christmas Day, New Year's Eve, the cold, going back to work, a winter city break
-
-Skip: news about a named celebrity, royal or designer; red carpets; beauty, hair, fragrance; sales, discounts and gift guides; homeware; menswear; bridal; anything that is not something to wear. Several headlines about one trend are one theme. Never invent a trend the headlines do not carry; calendar themes need no headline. Nothing already suggested, and no near-duplicates of each other.
-
-For each theme:
-- "title": the words on the cover. Two to four words, at most 26 characters, capitals. A magazine coverline, not a label: FUR SEASON, MIDI SKIRTS ARE BACK, THE COLOUR IS PURPLE, GOLD FOR CHRISTMAS, AFTER MIDNIGHT, THE BARN JACKET. Your own words, never a headline's.
-- "kicker": the small line above it, one of: ${KICKERS.join(', ')}.
-- "brief": what the stylists are asked for, in plain words: one or two garments an outfit is built around, with a colour or cloth if that is the theme: "faux fur coats and jackets", "purple dresses and knitwear", "midi skirts", "gold and metallic party dresses". Garments only from: coat, trench coat, jacket, blazer, knitwear, cardigan, shirt, blouse, top, trousers, jeans, skirt, midi skirt, shorts, dress, midi dress, mini dress, maxi dress, slip dress, boots, heels, flats, trainers, bag. For an occasion, the occasion itself: "New Year's Eve party outfits".
-- "kind": "three_ways" when the post is one piece styled three ways, else "looks".
-- "angle": one line, at most 110 characters, on why now, plainly, in your own words. No hype, no exclamation marks, British spelling.
-- "headline": the number of the headline it rests on most, or 0 for a calendar theme.
-
-Reply with JSON only: {"themes":[{"title":"…","kicker":"…","brief":"…","kind":"looks","angle":"…","headline":3}]}. Up to 18 themes, strongest first, with at least 4 from the calendar. If nothing qualifies: {"themes":[]}.`
-
-const keyOf = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-const tidy = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
-
-function parseThemes(raw: string): any[] {
-  const first = raw.indexOf('{'), last = raw.lastIndexOf('}')
-  if (first === -1 || last <= first) return []
-  try { const t = JSON.parse(raw.slice(first, last + 1)).themes; return Array.isArray(t) ? t : [] } catch { return [] }
-}
-
 async function askClaude(system: string, user: string, maxTokens: number): Promise<string> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set on this server')
@@ -175,45 +152,29 @@ async function askClaude(system: string, user: string, maxTokens: number): Promi
   return response.content.filter((b) => b.type === 'text').map((b: any) => b.text).join('\n')
 }
 
-type ThemeRow = { key: string; title: string; brief: string; kicker: string; kind: 'looks' | 'three_ways'; angle: string | null; source: 'feed' | 'calendar'; source_name: string | null; link: string | null }
+/** The library as the reader needs it; empty when the database is too busy to give it. */
+async function readLibrary(headlines: Headline[]): Promise<LibraryContext> {
+  try { return libraryContext((await getReadyAndLiveItems({ allowStale: true })) as LibraryItem[], headlines) } catch (err) {
+    console.error('[instagram-studio] themes library', err)
+    return { brands: [], newPieces: [] }
+  }
+}
 
-/** What the feeds and the calendar suggest today, leaving out what has been suggested before. Reads only. */
-export async function suggestThemes(knownTitles: string[]): Promise<{ rows: ThemeRow[]; read: number; error?: string }> {
+/** What the feeds, the calendar and the library suggest today, leaving out what has been suggested before. Reads only. */
+export async function suggestThemes(known: { title: string; brief: string }[]): Promise<{ rows: ThemeRow[]; read: number; error?: string }> {
   const sources = (await listSources()).filter((s) => !s.off)
   const feeds = await Promise.all(sources.map(async (s) => ({ s, feed: await readFeed(s.feed_url) })))
   const headlines: Headline[] = feeds.flatMap(({ s, feed }) => feed.items.map((i) => ({ source: s.name, title: i.title, link: i.link })))
   if (headlines.length < 10) return { rows: [], read: headlines.length, error: 'The magazines could not be reached just now. Try again in a while' }
 
-  const seen = new Set(knownTitles.map(keyOf))
+  const library = await readLibrary(headlines)
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  const user = [
-    `Today is ${today}.`,
-    `Already suggested (do not repeat or rephrase):\n${knownTitles.slice(0, 200).join(', ') || 'nothing yet'}`,
-    `Headlines:\n${headlines.map((h, i) => `${i + 1}. [${h.source}] ${h.title}`).join('\n')}`,
-  ].join('\n\n')
-
   let themes: any[]
-  try { themes = parseThemes(await askClaude(READER, user, 8000)) } catch (err) {
+  try { themes = parseThemes(await askClaude(READER, readerMessage({ today, known, headlines, library }), 14000)) } catch (err) {
     console.error('[instagram-studio] themes', err)
     return { rows: [], read: headlines.length, error: err instanceof Error ? err.message : 'The themes could not be read' }
   }
-  const rows: ThemeRow[] = []
-  for (const t of themes) {
-    const title = tidy(t?.title, 40).toUpperCase(), brief = tidy(t?.brief, 140)
-    const key = keyOf(title)
-    if (!title || !brief || !key || seen.has(key)) continue
-    seen.add(key)
-    const from = headlines[Number(t?.headline) - 1]
-    const kicker = tidy(t?.kicker, 30).toUpperCase()
-    rows.push({
-      key, title, brief,
-      kicker: (KICKERS as readonly string[]).includes(kicker) ? kicker : 'THE EDIT',
-      kind: t?.kind === 'three_ways' ? 'three_ways' : 'looks',
-      angle: tidy(t?.angle, 160) || null,
-      source: from ? 'feed' : 'calendar', source_name: from?.source ?? null, link: from?.link ?? null,
-    })
-  }
-  return { rows, read: headlines.length }
+  return { rows: rowsFromReply(themes, { headlines, library, knownKeys: new Set(known.map((k) => keyOf(k.title))) }), read: headlines.length }
 }
 
 /**
@@ -221,9 +182,9 @@ export async function suggestThemes(knownTitles: string[]): Promise<{ rows: Them
  * dismissed or waiting) is never added twice.
  */
 export async function pullThemes(): Promise<Result & { added?: number; read?: number }> {
-  const { data: known, error: readError } = await db().from('instagram_theme').select('title').order('created_at', { ascending: false }).limit(400)
+  const { data: known, error: readError } = await db().from('instagram_theme').select('title, brief').order('created_at', { ascending: false }).limit(400)
   if (readError) return { error: missing(readError.message) ? THEMES_SETUP_HINT : readError.message }
-  const { rows, read, error: suggestError } = await suggestThemes(((known ?? []) as { title: string }[]).map((k) => k.title))
+  const { rows, read, error: suggestError } = await suggestThemes((known ?? []) as { title: string; brief: string }[])
   if (suggestError) return { error: suggestError }
   if (rows.length) {
     const { data: added, error } = await db().from('instagram_theme').upsert(rows, { onConflict: 'key', ignoreDuplicates: true }).select('theme_id')
@@ -233,26 +194,22 @@ export async function pullThemes(): Promise<Result & { added?: number; read?: nu
   return { added: rows.length, read }
 }
 
-const SHAPER = `Chloe has typed an idea for an Instagram post for MYRA, a styling service that posts complete outfits. Turn it into a theme.
-- "title": the words on the cover: two to four words, at most 26 characters, capitals, a magazine coverline in your own words (FUR SEASON, THE COLOUR IS PURPLE, MIDI SKIRTS ARE BACK). Keep her words where they already work.
-- "kicker": one of: ${KICKERS.join(', ')}.
-- "brief": what the stylists are asked for, plainly: one or two garments with a colour or cloth ("faux fur coats and jackets"), or the occasion itself ("New Year's Eve party outfits").
-- "kind": "three_ways" if she means one piece styled several ways, else "looks".
-Reply with JSON only: {"themes":[{"title":"…","kicker":"…","brief":"…","kind":"looks"}]}`
-
 /** An idea of her own, shaped into a theme (or kept as she typed it when that cannot be done). */
 export async function addOwnTheme(idea: string): Promise<Result> {
   const text = tidy(idea, 160)
   if (text.length < 3) return { error: 'Say what the post is about' }
   let shaped: any = null
   try { shaped = parseThemes(await askClaude(SHAPER, text, 2000))[0] ?? null } catch (err) { console.error('[instagram-studio] own theme', err) }
-  const title = (tidy(shaped?.title, 40) || text.slice(0, 40)).toUpperCase()
+  const title = (tidy(shaped?.title, TITLE_MAX + 8) || text.slice(0, 40)).toUpperCase()
   const kicker = tidy(shaped?.kicker, 30).toUpperCase()
+  const brief = tidy(shaped?.brief, 200) || text
+  const icon = tidy(shaped?.icon, 60)
+  const meta: ThemeMeta | null = icon ? { format: 'icon', icon, look: tidy(shaped?.look, 160) || brief } : null
   const { error } = await db().from('instagram_theme').upsert({
-    key: keyOf(title), title, brief: tidy(shaped?.brief, 140) || text,
-    kicker: (KICKERS as readonly string[]).includes(kicker) ? kicker : 'THE EDIT',
-    kind: shaped?.kind === 'three_ways' ? 'three_ways' : 'looks',
-    angle: null, source: 'own', status: 'new', updated_at: now(),
+    key: keyOf(title), title, brief,
+    kicker: meta ? 'GET THE LOOK' : (KICKERS as readonly string[]).includes(kicker) ? kicker : 'THE EDIT',
+    kind: !meta && shaped?.kind === 'three_ways' ? 'three_ways' : 'looks',
+    angle: null, source: 'own', status: 'new', updated_at: now(), meta,
   }, { onConflict: 'key' })
   return error ? { error: missing(error.message) ? THEMES_SETUP_HINT : error.message } : {}
 }
@@ -278,7 +235,10 @@ const keepStyle = async (theme: StudioTheme, style: StyleNote, hers: boolean): P
 async function styleOf(theme: StudioTheme): Promise<StyleNote | null> {
   const has = cleanStyleNote(theme.meta?.style)
   if (has?.asks.length) return has
-  const made = await writeStyleNote(theme)
+  const meta = theme.meta
+  // Labels and new pieces are led by named pieces, not by a note.
+  if (meta?.format === 'brand' || meta?.format === 'piece') return null
+  const made = await writeStyleNote(meta?.format === 'icon' ? { ...theme, brief: `${theme.brief}. The look to recreate: ${meta.icon}, ${meta.look}` } : theme)
   if (made) await keepStyle(theme, made, false)
   return made
 }
@@ -352,21 +312,108 @@ async function photographedProjects(themed: Set<string>): Promise<NonNullable<Th
     .sort((a, b) => b.photos - a.photos).slice(0, 24)
 }
 
-/** The theme becomes an Outfit Review project, composed in the background. MYRA PICKS is on, as
- *  it is on the Outfit Review form: the checks run, the best look per anchor is chosen and queued
- *  for its photo, so there are looks on a model to open rather than forty to read through. */
-export async function makeThemeProject(themeId: string, again = false): Promise<Result> {
-  const { data: theme } = await readThemes((cols) => db().from('instagram_theme').select(cols).eq('theme_id', themeId).maybeSingle())
+// ─── making the outfits ──────────────────────────────────────────────────────
+
+const titleCase = (title: string) => String(title).toLowerCase().replace(/(^|\s)\S/g, (c: string) => c.toUpperCase())
+
+/** The garment word the composer reads for a library type; null for what a look is not led by (shoes, bags, jewellery). */
+const askWord = (itemType: string): string | null => {
+  const t = itemType.toLowerCase()
+  if (/dress/.test(t)) return 'dress'
+  if (/coat|trench|cape/.test(t)) return 'coat'
+  if (/jacket|blazer/.test(t)) return 'jacket'
+  for (const w of ['knitwear', 'blouse', 'shirt', 'skirt', 'trousers', 'jeans']) if (t === w) return w
+  return null
+}
+
+/**
+ * The asks for a labels post: each label's own strongest garments ("Paloma Wool dress; Paloma
+ * Wool knitwear"), so every look is led by a piece of theirs. One label gets four, two or
+ * three get two each, more get one each.
+ */
+export function brandAsks(brands: string[], items: LibraryItem[]): string[] {
+  const perBrand = brands.length === 1 ? 4 : brands.length <= 3 ? 2 : 1
+  const asks: string[] = []
+  for (const brand of brands) {
+    const count = new Map<string, number>()
+    for (const it of items) {
+      if (!it.brand?.name || fold(it.brand.name) !== fold(brand) || it.stock_status === 'out_of_stock' || it.stock_status === 'unknown') continue
+      const word = askWord(String(it.item_type ?? ''))
+      if (word) count.set(word, (count.get(word) ?? 0) + 1)
+    }
+    const words = Array.from(count.entries()).sort((a, b) => b[1] - a[1]).slice(0, perBrand).map(([w]) => w)
+    for (const w of words) asks.push(`${brand} ${w}`)
+  }
+  return asks.slice(0, 6)
+}
+
+async function themeRow(themeId: string, again = false): Promise<{ theme?: StudioTheme; already?: boolean; error?: string }> {
+  const { data: theme, error } = await readThemes((cols) => db().from('instagram_theme').select(cols).eq('theme_id', themeId).maybeSingle())
+  if (error) return { error: missing(error.message) ? THEMES_SETUP_HINT : error.message }
   if (!theme) return { error: 'That theme is no longer there' }
   // COMPOSE AGAIN starts a new project; the one before stays in Outfit Review.
   if (theme.project_id && !again) {
     const { data: still } = await db().from('review_project').select('project_id').eq('project_id', theme.project_id).maybeSingle()
-    if (still) return {}
+    if (still) return { theme, already: true }
   }
-  const title = String(theme.title).toLowerCase().replace(/(^|\s)\S/g, (c: string) => c.toUpperCase())
-  const made = await createReviewProject({ brief: theme.brief, kind: theme.kind === 'three_ways' ? 'three_ways' : 'looks', title, targetAnchors: 8, style: await styleOf(theme), autoPick: true })
+  return { theme }
+}
+
+const filed = async (themeId: string, projectId: string) => { await db().from('instagram_theme').update({ status: 'made', project_id: projectId, updated_at: now() }).eq('theme_id', themeId) }
+
+/**
+ * The theme becomes an Outfit Review project, composed in the background: built around the
+ * new piece three ways, led by each label's own pieces, or from the brief and the theme's
+ * style note (for an icon, her outfit as described). MYRA PICKS is on, as it is on the Outfit
+ * Review form: the checks run, the best look per anchor is chosen and queued for its photo, so
+ * there are looks on a model to open rather than forty to read through. COMPOSE AGAIN (`again`)
+ * starts a new project; the one before stays in Outfit Review.
+ */
+export async function makeThemeProject(themeId: string, again = false): Promise<Result> {
+  const { theme, already, error } = await themeRow(themeId, again)
+  if (!theme) return { error }
+  if (already) return {}
+  const title = titleCase(theme.title)
+  const meta = theme.meta ?? null
+  let made: Awaited<ReturnType<typeof createReviewProject>>
+  if (meta?.format === 'piece' && meta.item) {
+    const piece = meta.item
+    const library = await getReadyAndLiveItems({ allowStale: true })
+    const it = library.find((i) => i.item_id === piece.item_id) as (LibraryItem & { stock_sizes?: string[] | null }) | undefined
+    if (!it || it.stock_status === 'out_of_stock') return { error: 'That piece has sold out or left the library since it was suggested. Press NOT FOR ME and pull new ideas' }
+    const anchor: ProjectAnchor = {
+      item_id: piece.item_id, product_name: it.product_name ?? piece.name, brand_name: it.brand?.name ?? piece.brand,
+      image_url: it.image_url ?? piece.image_url, item_type: String(it.item_type ?? piece.item_type), price: piece.price,
+      stock_status: it.stock_status ?? null, stock_sizes: it.stock_sizes ?? null,
+    }
+    made = await createReviewProject({ anchor, kind: 'three_ways', title, autoPick: true })
+  } else if (meta?.format === 'brand' && meta.brands?.length) {
+    // No style note here: it would choose the lead pieces itself, and these looks are led by the labels' own.
+    const asks = brandAsks(meta.brands, (await getReadyAndLiveItems({ allowStale: true })) as LibraryItem[])
+    if (!asks.length) return { error: 'Those labels have nothing in stock to build a look around just now' }
+    made = await createReviewProject({ brief: asks.join('; '), kind: 'looks', title, targetAnchors: 8, autoPick: true })
+  } else {
+    made = await createReviewProject({ brief: theme.brief, kind: theme.kind === 'three_ways' ? 'three_ways' : 'looks', title, targetAnchors: 8, style: await styleOf(theme), autoPick: true })
+  }
   if (!made.project) return { error: made.error ?? 'The project could not be started' }
-  await db().from('instagram_theme').update({ status: 'made', project_id: made.project.project_id, updated_at: now() }).eq('theme_id', themeId)
+  await filed(themeId, made.project.project_id)
+  return {}
+}
+
+/**
+ * An icon's look, from a picture of it: MYRA reads the outfit in the picture and composes in
+ * its style (the two closest, then the same idea across the library's colours). The picture
+ * is a styling reference kept with the project; it is never part of the post.
+ */
+export async function makeThemeFromPicture(themeId: string, bytes: Buffer, contentType: string): Promise<Result> {
+  const { theme, already, error } = await themeRow(themeId)
+  if (!theme) return { error }
+  if (already) return {}
+  const look = await intakeInspiration(bytes, contentType)
+  if (look.error || !look.inspiration) return { error: look.error ?? 'MYRA could not read an outfit in that picture. Try one that shows the whole look' }
+  const made = await createReviewProject({ inspiration: look.inspiration, title: titleCase(theme.title), autoPick: true })
+  if (!made.project) return { error: made.error ?? 'The project could not be started' }
+  await filed(themeId, made.project.project_id)
   return {}
 }
 

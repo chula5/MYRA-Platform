@@ -518,11 +518,23 @@ export async function restyleReviewLook(lookId: string, items: ReviewItem[], by:
  * coats", "midi skirt with a shirt") is one ask. One that names only an
  * occasion ("New Year's Eve party outfits") is read by Claude into three or
  * four asks in the composer's vocabulary, with the occasion kept for the
- * constitution; without an API, the occasion table above.
+ * constitution; without an API, the occasion table above. A brief may also
+ * spell its asks out itself (semicolons, an occasion before a colon).
  */
 export async function expandBrief(brief: string, knownBrands: string[], opts: { split?: boolean } = {}): Promise<{ asks: string[]; occasion: string | null; notes: string[] }> {
   const text = brief.trim()
   const parses = (s: string) => parseOutfitAsk(s, knownBrands).pieces.length > 0
+  // A brief that spells its asks out: several separated by semicolons ("Paloma Wool dress;
+  // Gimaguas knitwear"), each composed on its own; with an occasion in front of a colon
+  // ("New Year's Day lunch: knitwear and a midi skirt; velvet blazer and jeans"), kept for the
+  // constitution. The asks that cannot be read are left out.
+  const colon = text.indexOf(':')
+  const head = colon > 2 ? text.slice(0, colon).trim() : null
+  const list = (head ? text.slice(colon + 1) : text).split(/\s*;\s*/).map((p) => p.trim()).filter(Boolean)
+  if (head || list.length > 1) {
+    const asks = list.filter(parses).slice(0, 6)
+    if (asks.length) return { asks, occasion: head ? head.slice(0, 40) : null, notes: asks.length < list.length ? [`Left out what could not be read: ${list.filter((p) => !parses(p)).join(' · ')}`] : [] }
+  }
   // `split`: the brief read as one outfit found nothing ("satin and silk coats"
   // is two kinds of coat, not a satin piece worn with a silk coat), so it is
   // read again as a list of things to feature.
