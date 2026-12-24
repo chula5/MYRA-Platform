@@ -14,7 +14,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase-server'
 import { decryptSecret, encryptSecret, emailSecretsConfigured } from '@/lib/email/secrets'
 import { instagramConfigured, refreshInstagramToken, type InstagramGrant } from '@/lib/archival/instagram'
-import { CAPTION_LIMIT, CAROUSEL_LIMIT, type StudioConnection } from './types'
+import { CAPTION_LIMIT, CAROUSEL_LIMIT, type AccountMedia, type StudioConnection } from './types'
 
 const GRAPH = 'https://graph.instagram.com'
 export const HOUSE_USERNAME = (process.env.INSTAGRAM_POST_USERNAME || 'myraassistant').replace(/^@/, '').toLowerCase()
@@ -92,6 +92,30 @@ export async function recentAccountCaptions(max = 10): Promise<string[]> {
     return ((page.data ?? []) as any[]).map((m) => String(m.caption ?? '').trim()).filter(Boolean)
   } catch {
     return []
+  }
+}
+
+// Asked for at most once a minute: the schedule reads it again as posts go up.
+let mediaKept: { at: number; media: AccountMedia[] } | null = null
+
+/** The profile's own latest posts, newest first, for the grid. Null when they cannot be read. */
+export async function recentAccountMedia(max = 30): Promise<AccountMedia[] | null> {
+  try {
+    const account = await houseAccount()
+    if (!account) return null
+    if (mediaKept && Date.now() - mediaKept.at < 60_000) return mediaKept.media
+    const page = await graph(account.token, `me/media?fields=id,media_type,media_url,thumbnail_url,permalink,timestamp&limit=${max}`)
+    const media = ((page.data ?? []) as any[])
+      .map((m): AccountMedia => ({
+        id: String(m.id), url: String((m.media_type === 'VIDEO' ? m.thumbnail_url ?? '' : m.media_url ?? m.thumbnail_url) ?? ''),
+        permalink: m.permalink ?? null, timestamp: m.timestamp ?? null, carousel: m.media_type === 'CAROUSEL_ALBUM', video: m.media_type === 'VIDEO',
+      }))
+      .filter((m) => !!m.url)
+    mediaKept = { at: Date.now(), media }
+    return media
+  } catch (err) {
+    console.error('[instagram-studio] reading the profile', err instanceof Error ? err.message : err)
+    return null
   }
 }
 

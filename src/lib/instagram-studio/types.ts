@@ -48,6 +48,17 @@ export interface StudioPost {
   created_at: string
 }
 
+/** One post on the profile itself, read from Instagram for the grid. */
+export interface AccountMedia {
+  id: string
+  /** The cover: the picture, or a video's still. */
+  url: string
+  permalink: string | null
+  timestamp: string | null
+  carousel: boolean
+  video: boolean
+}
+
 export interface StudioConnection {
   /** The Instagram app's keys are on this server (INSTAGRAM_APP_ID and friends). */
   configured: boolean
