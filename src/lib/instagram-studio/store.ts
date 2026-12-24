@@ -7,7 +7,6 @@
 // change its slides, so two presses can never cross. Nothing here posts by itself: only
 // publishPost, behind her POST button, reaches Instagram.
 
-import { creditLook } from './caption-looks'
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase-server'
 import { uploadImageBytesToCloudinary } from '@/lib/cloudinary-persist'
@@ -20,7 +19,11 @@ import { cleanLayout, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, 
 import { themeCaption } from './cover-store'
 import { piecesInPhotos } from './look-change'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
+import { creditLook } from './caption-looks'
 import { writeCaption } from './caption'
+import { piecesForBrandPost, type PostPieces } from './brand-pieces'
+import { sameName, sameShopPicture } from './brand-piece-match'
+import type { PhotoPiece } from '@/lib/review-photos'
 import { iconAbout, reelAbout } from './reel-words'
 import { PublishError, getConnection, publishToInstagram, recentAccountCaptions } from './publish'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type PostImage, type StudioPost, type StudioState, type StudioTemplate } from './types'
@@ -340,6 +343,13 @@ export async function createBrandPost(input: { title: string; slides: unknown[];
     if (wants) return { error: l.title ? `${l.title}: ${wants.toLowerCase()}` : wants }
     if (![...l.photos, ...l.pieces.map((p) => p.image)].every(isPictureAddress)) return { error: `${l.title || 'A slide'}: choose one of the brand\u2019s own pictures` }
   }
+  // Every piece in the post is one people can buy from MYRA: found there, or added now.
+  const stock = await piecesForBrandPost(layouts).catch((err): PostPieces => { console.error('[instagram-studio] brand pieces', err); return { items: [], added: 0, error: 'The pieces could not be checked against MYRA. Try again' } })
+  if (stock.error) return { error: stock.error }
+  const pieces: PhotoPiece[] = stock.items.map((i) => ({
+    item_id: i.item_id, image_url: i.image_url ?? '', name: i.product_name, price: i.price_gbp ? `£${Math.round(i.price_gbp).toLocaleString('en-GB')}` : '', slot: i.item_type,
+    brand: layouts.flatMap((l) => l.pieces).find((p) => sameShopPicture(p.image, i.image_url) || sameName(p.name, i.product_name))?.brand ?? null,
+  }))
   const title = input.title.trim().slice(0, 80) || 'Brands'
   const images: PostImage[] = []
   try {
@@ -355,7 +365,7 @@ export async function createBrandPost(input: { title: string; slides: unknown[];
   }
   const brands = brandsOn(images) ?? []
   const caption = await writeCaption({ about: brandAbout(title, brands), pieces: [], projectTitle: null, templateName: null, templateNotes: null, wordsOnPicture: title, examples: await captionExamples(), endsOnApp: input.endWithApp })
-  const { error } = await db().from('instagram_post').insert({ project_title: title, photo_url: images[0].url, pieces: [], images, caption: caption || brands.map((b) => b.toUpperCase()).join('\n'), status: 'ready' })
+  const { error } = await db().from('instagram_post').insert({ project_title: title, photo_url: images[0].url, pieces, images, caption: caption || brands.map((b) => b.toUpperCase()).join('\n'), status: 'ready' })
   return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : {}
 }
 

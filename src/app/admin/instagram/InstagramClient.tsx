@@ -754,7 +754,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
           )}
         </>
       ) : tab === 'brands' ? (
-        <BrandsTab make={(body) => { void act({ action: 'createBrands', ...body }, { slow: true }); setTab('posts') }} />
+        <BrandsTab make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
       ) : tab === 'videos' ? (
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (

@@ -16,7 +16,9 @@ import { pairCompat, slotForItemType, deriveSlotScores, deriveOutfitLevelScores,
 import { parseOutfitAsk, rankForPiece, matchesPiece, slotOfPiece, descriptorScore, fold, type PieceSpec } from '@/lib/outfit-ask'
 import { loadStyleModel, recordStyleOffers } from '@/lib/style-brain-store'
 import { formalityBand, deriveOccasionScores, confidenceGate, hardSkipPairs, isExcluded } from '@/lib/pipeline'
-import { evaluateHouseStyle } from '@/lib/house-style'
+import { evaluateHouseStyle, statementKind } from '@/lib/house-style'
+import { passesStylingGate } from '@/lib/review-checks'
+import { mixedFillers, chooseVaried } from '@/lib/ask-variety'
 import { toHouseItem, loadLearnedMaterialPairs } from '@/lib/house-style-store'
 import { loadEjectionConstraints, loadApprovedVectors, loadPipelineConfig, vectorForCandidate } from '@/lib/pipeline-store'
 import { tierBandViolation, reviewFeature, partnerFits } from '@/lib/review-compose'
@@ -25,8 +27,19 @@ import { sellable } from '@/lib/stock-sellable'
 import { priceOfItem } from '@/lib/brand-affinity'
 
 const LOOKS = 6
-const FILLERS_PER_SLOT = 3
-const MAX_COMBOS = 4000
+// What MYRA adds to finish a look, per slot: one each for six looks that share
+// nothing (three made every look of an anchor the same two tops and the same
+// two trousers, 2026-12-24); four when she named three pieces or more, so the
+// combinations stay countable.
+const FILLERS_PER_SLOT = 6
+const FILLERS_PER_SLOT_BUSY = 4
+// Of those, how many are kept for a statement piece and for a quiet one where
+// the shelf has them: the house asks for exactly one statement in a look, and
+// six quiet options (or six loud ones) cannot make one.
+const FILLER_RESERVE = 2
+const MAX_COMBOS = 12000
+// How many of the best combinations are read against the house rules.
+const JUDGED = 600
 const MAX_USES_PER_PIECE = 2
 // Which of her pieces anchors a look built from nothing: the first garment she
 // named ("a fur jacket and trousers" is a look around the fur jacket); only when
@@ -131,10 +144,14 @@ function clashes(a: Slot, b: Slot): boolean {
   return pair.has('dress') && (pair.has('top') || pair.has('bottom'))
 }
 
-// The garment slots a look still needs once these are in it.
-function missingSlots(present: Slot[]): Slot[] {
+// The slots a look still needs once these are in it. In Outfit Review a look
+// is a whole outfit, so it is finished with a bag as well: MYRA PICKS turns
+// down a look with no bag (review-checks, READY), and a look that goes to a
+// model is photographed holding one.
+function missingSlots(present: Slot[], withBag = false): Slot[] {
   const have = new Set(present)
   const need: Slot[] = have.has('dress') ? ['shoe'] : ['top', 'bottom', 'shoe']
+  if (withBag) need.push('bag')
   return need.filter((s) => !have.has(s))
 }
 
@@ -300,7 +317,7 @@ export async function composeFromAsk(
 
     // Her pieces' options — fewer each the more pieces she named, so the
     // combinations stay small — then the slots a look still needs.
-    const k = ranked.length <= 2 ? 5 : ranked.length === 3 ? 4 : 3
+    const k = ranked.length <= 2 ? LOOKS : ranked.length === 3 ? 4 : 3
     const lists: { items: { item: ItemWithBrand; slot: Slot }[]; filler: Slot | null; spec: PieceSpec | null }[] = ranked.map((r) => ({
       items: r.items.slice(0, k).map((item) => ({ item, slot: slotForItemType(item.item_type) })),
       filler: null,
@@ -310,25 +327,42 @@ export async function composeFromAsk(
     const named = new Set(lists.flatMap((l) => l.items.map((x) => x.item.item_id)))
     const band = formalityBand([a])
     const aTier = a.brand?.price_tier ?? null
-    for (const slot of missingSlots(present)) {
+    // pairCompat is asked of the same two pieces in thousands of combinations.
+    const compatMemo = new Map<string, number>()
+    const compat = (x: ItemWithBrand, y: ItemWithBrand): number => {
+      const key = x.item_id < y.item_id ? `${x.item_id}|${y.item_id}` : `${y.item_id}|${x.item_id}`
+      let v = compatMemo.get(key)
+      if (v === undefined) { v = pairCompat(x, y).total; compatMemo.set(key, v) }
+      return v
+    }
+    const perSlot = ranked.length >= 3 ? FILLERS_PER_SLOT_BUSY : FILLERS_PER_SLOT
+    const speaks = (item: ItemWithBrand, slot: Slot) => statementKind(toHouseItem(item, slot)) != null
+    for (const slot of missingSlots(present, opts.surface === 'review')) {
       const fits = pool
         .filter((i) => i.item_id !== a.item_id && !named.has(i.item_id) && slotForItemType(i.item_type) === slot)
         .filter((i) => (slot !== 'top' && slot !== 'bottom') || !ONE_PIECE.test(i.product_name ?? ''))
         .filter((i) => !isExcluded(constraints, i.item_id, slot, band))
         .filter((i) => !tierBandViolation([aTier, i.brand?.price_tier ?? null]))
-      // What MYRA adds keeps to the anchor's family and price; a top or bottom
-      // the families leave with nothing loosens the families, never the price.
+      // What MYRA adds keeps to the anchor's family and price; a top, a bottom
+      // or a review look's bag that the families leave with nothing loosens the
+      // families, never the price.
       const inFamily = fits.filter(beside(a, null, 0))
-      const options = (inFamily.length || !GARMENT_SLOTS.has(slot) ? inFamily : fits.filter(beside(a, null, 1)))
+      const allowed = inFamily.length || !(GARMENT_SLOTS.has(slot) || slot === 'bag') ? inFamily : fits.filter(beside(a, null, 1))
+      // Shoes and a bag that already sit wrong beside the anchor (tall boots
+      // under its trousers, an evening bag with its day clothes) are passed
+      // over while the shelf has others.
+      const sitsRight = slot === 'shoe' || slot === 'bag'
+        ? allowed.filter((item) => passesStylingGate([{ item: a, slot: aSlot }, { item, slot }]))
+        : allowed
+      const scored = (sitsRight.length ? sitsRight : allowed)
         .map((item) => ({
           item,
-          s: pairCompat(a, item).total +
-            lists.reduce((sum, l) => sum + pairCompat(l.items[0].item, item).total, 0) / Math.max(1, lists.length) -
+          s: compat(a, item) +
+            lists.reduce((sum, l) => sum + compat(l.items[0].item, item), 0) / Math.max(1, lists.length) -
             (avoidCount.get(item.item_id) ?? 0) * 0.03,
         }))
         .sort((x, y) => y.s - x.s)
-        .slice(0, FILLERS_PER_SLOT)
-        .map(({ item }) => ({ item, slot }))
+      const options = mixedFillers(scored, perSlot, (x) => speaks(x.item, slot), FILLER_RESERVE).map(({ item }) => ({ item, slot }))
       if (options.length > 0) lists.push({ items: options, filler: slot, spec: null })
     }
 
@@ -350,9 +384,9 @@ export async function composeFromAsk(
         const held = acc.filter((p) => !herLabel(lists[p.listIdx].spec, p.item))
         if (pricePointViolation([{ ...(a as any), slot: aSlot }, ...held.map((p) => ({ ...(p.item as any), slot: p.slot }))])) { offPrice++; return }
         let sum = 0, weight = 0
-        for (const p of acc) { sum += pairCompat(a, p.item).total * 2; weight += 2 }
+        for (const p of acc) { sum += compat(a, p.item) * 2; weight += 2 }
         for (let x = 0; x < acc.length; x++) {
-          for (let y = x + 1; y < acc.length; y++) { sum += pairCompat(acc[x].item, acc[y].item).total; weight += 1 }
+          for (let y = x + 1; y < acc.length; y++) { sum += compat(acc[x].item, acc[y].item); weight += 1 }
         }
         const coherence = weight ? sum / weight : 0
         // Her best-matching pieces first: a small nudge per place down a list.
@@ -379,28 +413,24 @@ export async function composeFromAsk(
     }
     const judged = combos
       .sort((x, y) => y.score - x.score)
-      .slice(0, 80)
-      .map((c) => ({
-        ...c,
-        verdict: evaluateHouseStyle([toHouseItem(a, aSlot), ...c.picks.map((p) => toHouseItem(p.item, p.slot))], houseOpts),
-      }))
-      .sort((x, y) => Number(y.verdict.pass) - Number(x.verdict.pass) || y.score - x.score)
+      .slice(0, JUDGED)
+      .map((c) => {
+        const verdict = evaluateHouseStyle([toHouseItem(a, aSlot), ...c.picks.map((p) => toHouseItem(p.item, p.slot))], houseOpts)
+        // The styling gate Outfit Review's own recipe composes through
+        // (review-checks): the shoe for the hem, the bag for the occasion.
+        const gate = passesStylingGate([{ item: a, slot: aSlot }, ...c.picks.map((p) => ({ item: p.item, slot: p.slot }))])
+        return { ...c, verdict, clean: Number(verdict.pass) + Number(gate) }
+      })
+      .sort((x, y) => y.clean - x.clean || y.score - x.score)
 
-    // Six different looks; no piece in more than two of them while her list
-    // for it has others to offer.
-    const uses = new Map<string, number>()
-    const seen = new Set<string>()
-    const chosen: typeof judged = []
-    for (const c of judged) {
-      if (chosen.length >= LOOKS) break
-      const key = c.picks.map((p) => p.item.item_id).sort().join('|')
-      if (seen.has(key)) continue
-      const over = c.picks.some((p) => lists[p.listIdx].items.length > 1 && (uses.get(p.item.item_id) ?? 0) >= MAX_USES_PER_PIECE)
-      if (over) continue
-      seen.add(key)
-      for (const p of c.picks) uses.set(p.item.item_id, (uses.get(p.item.item_id) ?? 0) + 1)
-      chosen.push(c)
-    }
+    // Six different looks, chosen one at a time (lib/ask-variety): each next
+    // look repeats the fewest pieces already shown, the cleanest and
+    // best-scored of those. A piece that is the only one on its list may repeat.
+    const chosen = chooseVaried(
+      judged, LOOKS, MAX_USES_PER_PIECE,
+      (c) => c.picks.filter((p) => lists[p.listIdx].items.length > 1).map((p) => p.item.item_id),
+      (c) => c.picks.map((p) => p.item.item_id).sort().join('|'),
+    )
 
     const relaxedNotes = ranked.map((r) => r.relaxed).filter(Boolean) as string[]
     const candidates: AskCandidate[] = chosen.map((c, idx) => {

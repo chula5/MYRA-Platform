@@ -338,7 +338,9 @@ export async function loadThemes(): Promise<ThemesState> {
   return { themes: rows, sources, pulled_at: feedTimes[feedTimes.length - 1] ?? null }
 }
 
-/** The theme becomes an Outfit Review project, composed in the background. */
+/** The theme becomes an Outfit Review project, composed in the background. MYRA PICKS is on, as
+ *  it is on the Outfit Review form: the checks run, the best look per anchor is chosen and queued
+ *  for its photo, so there are looks on a model to open rather than forty to read through. */
 export async function makeThemeProject(themeId: string, again = false): Promise<Result> {
   const { data: theme } = await readThemes((cols) => db().from('instagram_theme').select(cols).eq('theme_id', themeId).maybeSingle())
   if (!theme) return { error: 'That theme is no longer there' }
@@ -348,7 +350,7 @@ export async function makeThemeProject(themeId: string, again = false): Promise<
     if (still) return {}
   }
   const title = String(theme.title).toLowerCase().replace(/(^|\s)\S/g, (c: string) => c.toUpperCase())
-  const made = await createReviewProject({ brief: theme.brief, kind: theme.kind === 'three_ways' ? 'three_ways' : 'looks', title, targetAnchors: 8, style: await styleOf(theme) })
+  const made = await createReviewProject({ brief: theme.brief, kind: theme.kind === 'three_ways' ? 'three_ways' : 'looks', title, targetAnchors: 8, style: await styleOf(theme), autoPick: true })
   if (!made.project) return { error: made.error ?? 'The project could not be started' }
   await db().from('instagram_theme').update({ status: 'made', project_id: made.project.project_id, updated_at: now() }).eq('theme_id', themeId)
   return {}
