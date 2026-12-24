@@ -15,6 +15,7 @@ export type LayoutId =
   | 'photo' | 'halves' | 'card' | 'four' | 'four-captions' | 'six' | 'edit-five' | 'hero-four'
   | 'fold-out' | 'polaroid' | 'glass' | 'phone' | 'shop-look' | 'binder' | 'across' | 'prints'
   | 'logo-big' | 'logo-soft' | 'logo-four'
+  | 'ways-row' | 'ways-wall' | 'ways-sheet' | 'ways-paper' | 'ways-one'
   | 'brand-cover' | 'brand-name' | 'brand-side' | 'brand-collage' | 'brand-over' | 'brand-four'
 
 export interface LayoutDef {
@@ -44,6 +45,8 @@ export interface LayoutDef {
   names?: boolean
   /** Its title counts the slides: LOOK 1, LOOK 2. */
   numbered?: boolean
+  /** One piece in three outfits: its photographs must all show the same piece (sharedPiece). */
+  ways?: boolean
   /** A slide about a brand, made from the brand's own pictures (BRAND POSTS), not from our photos. */
   brand?: boolean
   /** Offered on the page. The others wait until each has been drawn and looked at. */
@@ -79,6 +82,12 @@ export const LAYOUTS: LayoutDef[] = [
   { id: 'logo-big', label: 'Big logo', about: 'One full look on near-white, the logo huge across her, a few small words beside her head', photos: 1, min: 1, pieces: 0, kicker: '', title: 'LOOK 1', kickerLabel: 'SECOND LINE', titleLabel: 'FIRST LINE', each: true, names: true, numbered: true, live: true },
   { id: 'logo-soft', label: 'Big logo, soft light', about: 'One full look washed with light, the logo across her and nothing else', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: '', titleLabel: '', each: true, live: true },
   { id: 'logo-four', label: 'Look sheet', about: 'Four numbered looks on near-white, the logo across two of them', photos: 4, min: 4, pieces: 0, kicker: '', title: '', kickerLabel: 'LINE UNDER EACH NUMBER', titleLabel: '', live: true },
+  // Asked for 2026-12-24: "a midi skirt shown in three outfits… like style in 3 ways".
+  { id: 'ways-row', label: '3 ways, side by side', about: 'One piece in three outfits, side by side, numbered', photos: 3, min: 3, pieces: 0, kicker: 'STYLE IT 3 WAYS', title: '', kickerLabel: 'SMALL LINE', titleLabel: 'THE PIECE', ways: true, live: true },
+  { id: 'ways-wall', label: '3 ways, big words', about: 'The three outfits along one white wall, 3 WAYS huge across them', photos: 3, min: 3, pieces: 0, kicker: '3 WAYS', title: '', kickerLabel: 'BIG WORDS', titleLabel: 'THE PIECE', ways: true, live: true },
+  { id: 'ways-sheet', label: '3 ways, look sheet', about: 'One slide: the piece on its own, then the three outfits, each with its occasion if you like', photos: 3, min: 3, pieces: 1, kicker: 'STYLE IT 3 WAYS', title: '', kickerLabel: 'SMALL LINE', titleLabel: 'THE PIECE', ways: true, live: true },
+  { id: 'ways-paper', label: '3 ways, on paper', about: 'The piece cut out on creased paper beside three prints of the outfits', photos: 3, min: 3, pieces: 1, kicker: 'STYLE IT 3 WAYS', title: '', kickerLabel: 'SMALL LINE', titleLabel: 'THE PIECE', ways: true, live: true },
+  { id: 'ways-one', label: '3 ways, a slide each', about: 'Three slides: a big number, the outfit, and what the piece is worn with', photos: 3, min: 3, pieces: 4, kicker: '', title: '', kickerLabel: '', titleLabel: 'THE PIECE', each: true, ways: true, live: true },
   // Brand slides, sent the same day: for "5 niche brands", "on our radar".
   { id: 'brand-cover', label: 'Cover', about: 'The first slide: the title big on rose', photos: 0, min: 0, pieces: 0, kicker: 'YOU NEED TO KNOW', title: '5 NICHE BRANDS', kickerLabel: 'SMALL LINE', titleLabel: 'BIG TITLE', brand: true },
   { id: 'brand-name', label: 'Name in the middle', about: 'One of their pictures, darkened, the name in the middle', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
@@ -157,7 +166,7 @@ export function cleanLayout(raw: unknown): PostLayout {
     pieces,
     kicker: r.kicker === undefined ? def.kicker || (def.id === 'across' || def.id.startsWith('logo-') && def.kickerLabel ? seasonNow() : null) : words(r.kicker, LAYOUT_KICKER_MAX) || null,
     title: r.title === undefined ? def.title : words(r.title, LAYOUT_TITLE_MAX),
-    captions: (Array.isArray(r.captions) ? r.captions : def.captions ?? []).map((c) => words(c, LAYOUT_CAPTION_MAX)).slice(0, def.id === 'brand-four' ? 4 : 2),
+    captions: (Array.isArray(r.captions) ? r.captions : def.captions ?? []).map((c) => words(c, LAYOUT_CAPTION_MAX)).slice(0, def.id === 'brand-four' ? 4 : def.id === 'ways-sheet' ? 3 : 2),
     screen,
   }
 }
@@ -169,7 +178,7 @@ export const startLayout = (id: LayoutId): PostLayout => cleanLayout({ layout: i
 export const layoutHasWords = (def: LayoutDef) => !!(def.kickerLabel || def.titleLabel)
 
 /** The fewest photographs she must choose. A layout of pieces takes them from one look's photograph. */
-export const layoutFewest = (def: LayoutDef, screen: PhoneScreen) => (def.screen ? (screen === 'photo' ? 1 : 0) : def.pieces ? 1 : def.min)
+export const layoutFewest = (def: LayoutDef, screen: PhoneScreen) => (def.screen ? (screen === 'photo' ? 1 : 0) : def.pieces && !def.ways ? 1 : def.min)
 
 /** A look's pieces as a layout prints them: the ones she picked, in her order, or the look's first few. */
 export function layoutPicked(def: LayoutDef, pieces: { item_id: string; image_url: string; brand: string | null; name: string; price: string }[], ids: string[] = []): LayoutPiece[] {
@@ -181,7 +190,7 @@ export function layoutPicked(def: LayoutDef, pieces: { item_id: string; image_ur
 export const layoutQuery = (l: PostLayout) => `l=${encodeURIComponent(JSON.stringify(l))}`
 
 /** How many photographs she can choose: a slide each up to a carousel, or the layout's places. */
-export const layoutTakes = (def: LayoutDef, carousel: number) => (def.each ? carousel : Math.max(1, def.photos))
+export const layoutTakes = (def: LayoutDef, carousel: number) => (def.each && !def.ways ? carousel : Math.max(1, def.photos))
 
 /** "BRAND / PIECE" for the foot of a picture, from the piece the look was built around. */
 export function pieceLine(pieces: { slot: string; brand: string | null; name: string }[]): string {
@@ -192,6 +201,7 @@ export function pieceLine(pieces: { slot: string; brand: string | null; name: st
 
 /** What a template takes, for under its tile: "6 PHOTOS", "ONE PIECE". */
 export function layoutNeeds(def: LayoutDef): string {
+  if (def.ways) return 'ONE PIECE, 3 OUTFITS'
   if (def.each) return 'A SLIDE FOR EACH PHOTO'
   if (def.screen) return 'AN APP SCREEN OR A PHOTO'
   if (def.pieces === 1) return 'ONE PIECE OF A LOOK'
@@ -210,7 +220,7 @@ export function layoutWants(l: PostLayout): string | null {
   if (def.id === 'phone') return l.screen === 'photo' && !l.photos.length ? 'Choose the photograph for the screen' : null
   if (def.photos && !l.photos.length) return def.photos === 1 ? 'Choose a photograph' : 'Choose its photographs'
   if (def.brand) return def.id === 'brand-cover' || l.title || l.captions.some(Boolean) ? null : 'Write the brand\u2019s name'
-  if (def.pieces && !l.pieces.length) return def.pieces === 1 ? 'Choose the piece' : 'Choose a photograph with its pieces'
+  if (def.pieces && !def.ways && !l.pieces.length) return def.pieces === 1 ? 'Choose the piece' : 'Choose a photograph with its pieces'
   return null
 }
 
@@ -243,5 +253,79 @@ export function shortName(name: string, brand: string | null): string {
 
 /** The templates worth offering for this many photographs, the fullest first. */
 export function layoutsFor(count: number): LayoutDef[] {
-  return LAYOUTS.filter((l) => !l.brand && l.photos > 0 && l.min <= count).sort((a, b) => b.min - a.min)
+  return LAYOUTS.filter((l) => !l.brand && !l.ways && l.photos > 0 && l.min <= count).sort((a, b) => b.min - a.min)
+}
+
+// ─── one piece, three ways ───────────────────────────────────────────────────
+
+interface WornPiece { item_id: string; image_url: string; brand: string | null; name: string; price: string; slot: string }
+
+/** The library can hold one piece twice (two shops, two imports), so it is known by its name. */
+export const samePiece = (p: { brand: string | null; name: string }) => shortKey(p.name)
+const shortKey = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+/** What a post is made about first: a skirt before the belt that was worn with it each time. */
+const LEAD = [/^(bottom|dress|one)/, /^(outer|coat|jacket)/, /^top/, /^shoe/, /^bag/]
+const lead = (p: WornPiece) => { const i = LEAD.findIndex((r) => r.test(p.slot)); return i < 0 ? LEAD.length : i }
+
+/** The one piece every one of these outfits has; null when they have none in common. */
+export function sharedPiece<P extends WornPiece>(outfits: P[][]): P | null {
+  if (!outfits.length) return null
+  const [first, ...rest] = outfits
+  const all = first.filter((p) => samePiece(p) && rest.every((o) => o.some((q) => samePiece(q) === samePiece(p))))
+  // The piece a look was built round is what it is about, whatever else came along.
+  const rank = (p: P) => (outfits.every((o) => o.some((q) => q.slot === 'anchor' && samePiece(q) === samePiece(p))) ? -1 : lead(p))
+  return all.sort((a, b) => rank(a) - rank(b))[0] ?? null
+}
+
+const NOUN = 'skirt|trousers?|jeans|pants?|shorts|dress|coat|jacket|blazer|cardigan|jumper|sweater|knit|shirt|blouse|tee|t-shirt|vest|waistcoat|boots?|heels?|loafers?|pumps?|bag|tote|clutch|belt|scarf'
+const CLOTH = 'sequin|leather|suede|satin|silk|denim|wool|cashmere|velvet|lace|tulle|tweed|faux fur|shearling|knitted|pleated|linen|cotton|corduroy|check|striped?'
+const LENGTH = 'mini|midi|maxi|wide leg|straight leg|trench|puffer|pencil'
+const SLOT_NOUN: [RegExp, RegExp][] = [
+  [/^bottom/, /skirt|trouser|jean|pant|short/i], [/^(dress|one)/, /dress/i], [/^(outer|coat|jacket)/, /coat|jacket|blazer/i],
+  [/^top/, /cardigan|jumper|sweater|knit|shirt|blouse|tee|vest/i], [/^shoe/, /boot|heel|loafer|pump/i], [/^bag/, /bag|tote|clutch/i],
+]
+
+/**
+ * "THE SEQUIN MIDI SKIRT": the piece in the words she would use. From its shop name; when that
+ * says nothing ("Braylin - Camel"), from the project it was styled in, if that names such a piece.
+ */
+export function waysTitle(p: WornPiece, project = ''): string {
+  const read = (text: string, must?: RegExp): string => {
+    const t = text.toLowerCase().replace(/sequin(ed|s|-embellished)?/g, 'sequin').replace(/-/g, ' ')
+    const re = new RegExp(`\\b((?:[\\p{L}]+ ){0,4})(${NOUN})\\b`, 'gu')
+    for (const m of Array.from(t.matchAll(re)).reverse()) {
+      if (must && !must.test(m[2])) continue
+      const cloth = m[1].match(new RegExp(`\\b(${CLOTH})\\b`))?.[1], length = m[1].match(new RegExp(`\\b(${LENGTH})\\b`))?.[1]
+      return `THE ${[cloth, length, m[2]].filter(Boolean).join(' ')}`.toUpperCase()
+    }
+    return ''
+  }
+  const kind = SLOT_NOUN.find(([slot]) => slot.test(p.slot))?.[1]
+  return read(p.name) || (kind ? read(project, kind) : '') || 'ONE PIECE'
+}
+
+/** What the piece is worn with in one outfit, for its slide. */
+export const wornWith = (outfit: WornPiece[], shared: WornPiece): LayoutPiece[] =>
+  outfit.filter((p) => samePiece(p) !== samePiece(shared) && /^https:\/\//i.test(p.image_url)).slice(0, 4).map((p) => ({ image: p.image_url, brand: p.brand ?? '', name: p.name, price: p.price }))
+
+export interface Ways<T> { piece: WornPiece; title: string; outfits: T[] }
+/** Every piece photographed in enough different outfits, the most worn first, one photograph a look. */
+export function piecesInWays<T extends { photo: { lookId: string; refused: boolean; pieces: WornPiece[] }; title: string }>(photos: T[], least = 3): Ways<T>[] {
+  const by = new Map<string, { piece: WornPiece; outfits: T[] }>()
+  for (const t of photos) {
+    if (t.photo.refused) continue
+    for (const p of t.photo.pieces) {
+      const key = samePiece(p)
+      if (!key) continue
+      const e = by.get(key) ?? { piece: p, outfits: [] }
+      if (!e.outfits.some((o) => o.photo.lookId === t.photo.lookId)) e.outfits.push(t)
+      by.set(key, e)
+    }
+  }
+  // Only the piece a post would be made about: not the belt that came with the skirt each time.
+  return Array.from(by.values()).filter((e) => {
+    const s = e.outfits.length >= least ? sharedPiece(e.outfits.map((o) => o.photo.pieces)) : null
+    return !!s && samePiece(s) === samePiece(e.piece)
+  }).sort((a, b) => b.outfits.length - a.outfits.length).map((e) => ({ ...e, title: waysTitle(e.piece.slot === 'anchor' ? { ...e.piece, slot: '' } : e.piece, e.outfits[0].title) }))
 }

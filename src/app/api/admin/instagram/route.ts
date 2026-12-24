@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     case 'setApp': result = await setAppSlide(postId, index, cleanAppSlide(body?.app)); break
     case 'createLayout': {
       const photos = (Array.isArray(body?.photos) ? body.photos : []).map((p: any) => ({ lookId: str(p?.lookId), url: str(p?.url) })).filter((p: { lookId: string; url: string }) => p.lookId && p.url)
-      result = await createLayoutPost({ layout: body?.layout, photos, pieceIds: (Array.isArray(body?.pieceIds) ? body.pieceIds : []).map(str).filter(Boolean), endWithApp: body?.endWithApp === true })
+      result = await createLayoutPost({ layout: body?.layout, photos, pieceIds: (Array.isArray(body?.pieceIds) ? body.pieceIds : []).map(str).filter(Boolean), endWithApp: body?.endWithApp === true, eachWay: body?.eachWay === true })
       break
     }
     case 'createBrands': result = await createBrandPost({ title: str(body?.title), slides: Array.isArray(body?.slides) ? body.slides : [], endWithApp: body?.endWithApp === true }); break

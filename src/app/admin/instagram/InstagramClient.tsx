@@ -16,13 +16,15 @@ import type { PhotoPiece, ProjectPhoto, ProjectPhotoGroup } from '@/lib/review-p
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type StudioConnection, type StudioPost, type StudioState, type StudioTemplate } from '@/lib/instagram-studio/types'
 import VideosTab from './reels/VideosTab'
 import ThemesTab from './ThemesTab'
+import WaysTab from './WaysTab'
+import SchedulePanel from './SchedulePanel'
 import CoverPicker from './CoverPicker'
 import BrandsTab from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
 import AskBar from './AskBar'
 import PostChat from './PostChat'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
-import { LIVE_LAYOUTS, PHONE_SCREENS, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type PostLayout } from '@/lib/instagram-studio/layouts'
+import { BRAND_LAYOUTS, LIVE_LAYOUTS, piecesInWays, sharedPiece, waysTitle, wornWith, PHONE_SCREENS, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
 
 const API = '/api/admin/instagram'
 /** A ready template is chosen by "layout:<id>"; one of her own by its template_id. */
@@ -139,7 +141,8 @@ function TemplateEditor({ template, act, close }: { template: StudioTemplate; ac
   )
 }
 
-function Templates({ templates, chosen, choose, act, upload, uploading }: {
+function Templates({ templates, chosen, choose, brand, act, upload, uploading }: {
+  brand: (id: LayoutId) => void
   templates: StudioTemplate[]; chosen: string | null; choose: (id: string) => void; act: Act; upload: (files: File[]) => Promise<string | null>; uploading: boolean
 }) {
   const [editing, setEditing] = useState<string | null>(null)
@@ -147,7 +150,7 @@ function Templates({ templates, chosen, choose, act, upload, uploading }: {
   return (
     <section>
       <h2 className="text-[14px] tracking-[0.1em] text-[#4A4E57]">1 · TEMPLATE</h2>
-      <p className="mt-1 text-[12px] text-[#6B6B6B]">A picture of a post you like. Add as many as you want; each one is remade with the outfit you choose. The first {LIVE_LAYOUTS.length} are laid out by MYRA: your photo stays exactly as it is, and they take a few seconds.</p>
+      <p className="mt-1 text-[12px] text-[#6B6B6B]">A picture of a post you like. Add as many as you want; each one is remade with the outfit you choose. The first {LIVE_LAYOUTS.length} are laid out by MYRA: your photo stays exactly as it is, and they take a few seconds. The BRAND ones use a brand&rsquo;s own pictures, so they open in BRANDS.</p>
       <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
         {LIVE_LAYOUTS.map((l) => {
           const id = `layout:${l.id}`
@@ -163,6 +166,16 @@ function Templates({ templates, chosen, choose, act, upload, uploading }: {
             </div>
           )
         })}
+        {BRAND_LAYOUTS.map((l) => (
+          <div key={l.id} className="min-w-0">
+            <button type="button" onClick={() => brand(l.id)} title={l.about} className="block w-full aspect-[4/5] overflow-hidden rounded-[10px] bg-[#F2F2F0] ring-offset-2 transition-shadow hover:ring-1 hover:ring-[#A8A8A4]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={layoutExample(l.id)} alt={`Brand slide: ${l.label}`} loading="lazy" className="h-full w-full object-cover" />
+            </button>
+            <p className="mt-2 truncate text-[12px] tracking-[0.06em] text-[#4A4E57]">BRAND · {l.label.toUpperCase()}</p>
+            <p className="text-[10px] tracking-[0.1em] text-[#A8A8A4]">OPENS IN BRANDS</p>
+          </div>
+        ))}
         {templates.map((t) => (
           <div key={t.template_id} className="min-w-0">
             <button type="button" onClick={() => choose(t.template_id)} aria-pressed={chosen === t.template_id}
@@ -232,6 +245,49 @@ function Photos({ groups, chosen, choose, error, most }: { groups: ProjectPhotoG
                     </button>
                     <div className="mt-2"><PieceRow pieces={p.pieces} /></div>
                   </div>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+// ─── one piece, three ways ───────────────────────────────────────────────────
+
+/** The pieces that already have three outfits photographed: one click fills a 3 ways template. */
+function WaysPicker({ groups, chosen, use, choose }: { groups: ProjectPhotoGroup[]; chosen: Chosen[]; use: (three: Chosen[], title: string) => void; choose: (c: Chosen) => void }) {
+  const all = useMemo(() => groups.flatMap((g) => g.photos.map((photo): Chosen => ({ photo, projectId: g.projectId, title: g.title }))), [groups])
+  const ways = useMemo(() => piecesInWays(all), [all])
+  const nearly = useMemo(() => piecesInWays(all, 2).length - ways.length, [all, ways])
+  return (
+    <section className="mt-12">
+      <h2 className="text-[14px] tracking-[0.1em] text-[#4A4E57]">2 · THE PIECE</h2>
+      <p className="mt-1 text-[12px] text-[#6B6B6B]">Every piece you have photographed in three outfits. Use its three, or click the ones you want in order. Head-to-toe photos sit together best.{nearly > 0 ? ` ${nearly} more ${nearly === 1 ? 'piece has' : 'pieces have'} two outfits: photograph one more and ${nearly === 1 ? 'it joins' : 'they join'} this list.` : ''}</p>
+      {!ways.length && <p className="py-10 text-[12px] tracking-[0.1em] text-[#A8A8A4]">NO PIECE HAS THREE OUTFITS PHOTOGRAPHED YET.</p>}
+      <div className="mt-5 grid gap-x-8 gap-y-8 xl:grid-cols-2">
+        {ways.map((w) => (
+          <div key={w.piece.item_id} className="min-w-0 rounded-[12px] border border-[#E2E0DB] bg-white p-4">
+            <div className="flex items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={thumbUrl(w.piece.image_url, 160)} alt="" className="h-16 w-14 shrink-0 rounded-[6px] object-contain" />
+              <div className="min-w-0">
+                <p className="truncate text-[13px] tracking-[0.06em] text-[#0A0A0A]">{w.title}</p>
+                <p className="truncate text-[12px] normal-case text-[#6B6B6B]">{[w.piece.brand, w.piece.name].filter(Boolean).join(' · ')}</p>
+              </div>
+              <button type="button" className={`${BTN_LINE} ml-auto shrink-0`} onClick={() => use(w.outfits.slice(0, 3), w.title)}>USE {w.outfits.length > 3 ? 'THE FIRST THREE' : 'THESE THREE'}</button>
+            </div>
+            <div className="mt-4 grid grid-cols-4 gap-3 sm:grid-cols-5">
+              {w.outfits.map((o) => {
+                const at = chosen.findIndex((c) => c.photo.key === o.photo.key)
+                return (
+                  <button key={o.photo.key} type="button" aria-pressed={at >= 0} aria-label={o.photo.pieces.map((p) => p.name).join(', ')} onClick={() => choose(o)} className={`relative aspect-[3/4] overflow-hidden rounded-[8px] bg-[#F2F2F0] ring-offset-2 ${at >= 0 ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={thumbUrl(o.photo.url, 400)} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    {at >= 0 && <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#0A0A0A] text-[11px] text-white">{at + 1}</span>}
+                  </button>
                 )
               })}
             </div>
@@ -368,6 +424,9 @@ function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave:
         {def.kickerLabel && <label className="block"><span className={LABEL}>{def.kickerLabel}</span><input className={`${INPUT} mt-1`} value={l.kicker ?? ''} maxLength={40} onChange={(e) => setL((x) => ({ ...x, kicker: e.target.value }))} placeholder="None" /></label>}</>}
         {def.id === 'brand-four' && l.captions.some(Boolean) && [0, 1, 2, 3].map((i) => (
           <label key={i} className="block"><span className={LABEL}>NAME ON PICTURE {i + 1}</span><input className={`${INPUT} mt-1`} value={l.captions[i] ?? ''} maxLength={40} onChange={(e) => setL((x) => ({ ...x, captions: [0, 1, 2, 3].map((n) => (n === i ? e.target.value : x.captions[n] ?? '')) }))} /></label>
+        ))}
+        {def.id === 'ways-sheet' && [0, 1, 2].map((i) => (
+          <label key={i} className="block"><span className={LABEL}>OCCASION, WAY {i + 1}</span><input className={`${INPUT} mt-1`} value={l.captions[i] ?? ''} maxLength={24} placeholder="None" onChange={(e) => setL((x) => ({ ...x, captions: [0, 1, 2].map((n) => (n === i ? e.target.value : x.captions[n] ?? '')) }))} /></label>
         ))}
         {def.names && <>
           <label className="block"><span className={LABEL}>BRAND</span><input className={`${INPUT} mt-1`} value={brand} maxLength={36} onChange={(e) => name(e.target.value, piece)} /></label>
@@ -571,8 +630,10 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   initial: StudioState; groups: ProjectPhotoGroup[]; photosError: string | null; notice: { error: string | null; connected: boolean }
 }) {
   const [state, setState] = useState(initial)
-  const [tab, setTab] = useState<'themes' | 'make' | 'brands' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
+  const [tab, setTab] = useState<'themes' | 'ways' | 'make' | 'brands' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
+  /** The brand slide chosen on MAKE A POST, for the BRANDS tab to open with. */
+  const [brandFirst, setBrandFirst] = useState<LayoutId | null>(null)
   const [picked, setPicked] = useState<Chosen[]>([])
   const photo = picked[0] ?? null
   const [words, setWords] = useState<{ title: string; kicker: string; captions: string[]; screen: PhoneScreen }>({ title: '', kicker: '', captions: [], screen: 'logo' })
@@ -580,6 +641,8 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   const [pieceIds, setPieceIds] = useState<string[]>([])
   const [text, setText] = useState('')
   const [endWithApp, setEndWithApp] = useState(false)
+  /** 3 ways: a numbered slide for each outfit after the first. */
+  const [eachWay, setEachWay] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [slow, setSlow] = useState(0)
   const [uploading, setUploading] = useState(false)
@@ -647,6 +710,8 @@ export default function InstagramClient({ initial, groups, photosError, notice }
     setTemplateId(id)
     const def = layoutOf(id)
     if (def) { const s = startLayout(def.id); setWords({ title: s.title, kicker: s.kicker ?? '', captions: s.captions, screen: s.screen }) }
+    // The look sheet says it all on one slide; the others open a carousel.
+    setEachWay(id !== 'layout:ways-sheet')
     setPieceIds([])
     setPicked((p) => p.slice(0, def ? layoutTakes(def, CAROUSEL_LIMIT - (endWithApp ? 1 : 0)) : 1))
   }
@@ -656,10 +721,14 @@ export default function InstagramClient({ initial, groups, photosError, notice }
     return p.length < mostPhotos ? [...p, c] : p
   }) }
   const needs = ready ? layoutFewest(ready, words.screen) : 1
+  // 3 ways: the piece all the chosen outfits have; its name is the title until she writes her own.
+  const shared = ready?.ways && picked.length ? sharedPiece(picked.map((p) => p.photo.pieces)) : null
+  const apart = !!ready?.ways && picked.length > 1 && !shared
+  const waysName = shared && picked.length > 1 ? waysTitle(shared, picked[0].title) : ''
   // The first slide as it will be drawn, while she chooses.
-  const preview = useSettled(ready && (photo || !needs) ? layoutQuery(cleanLayout({
-    layout: ready.id, ...words, photos: ready.each && photo ? [photo.photo.url] : picked.map((p) => p.photo.url), captions: ready.names && photo ? [pieceLine(photo.photo.pieces)] : words.captions,
-    pieces: ready.pieces && photo ? layoutPicked(ready, photo.photo.pieces, pieceIds) : [],
+  const preview = useSettled(ready && (photo || !needs) && !(ready.ways && (picked.length < 3 || apart)) ? layoutQuery(cleanLayout({
+    layout: ready.id, ...words, ...(ready.ways ? { title: words.title || waysName, ...(ready.each ? { kicker: '1' } : {}) } : {}), photos: ready.each && photo ? [photo.photo.url] : picked.map((p) => p.photo.url), captions: ready.names && photo ? [pieceLine(photo.photo.pieces)] : words.captions,
+    pieces: ready.ways ? (!shared || !photo || !ready.pieces ? [] : ready.each ? wornWith(photo.photo.pieces, shared) : [{ image: shared.image_url, brand: shared.brand ?? '', name: shared.name, price: shared.price }]) : ready.pieces && photo ? layoutPicked(ready, photo.photo.pieces, pieceIds) : [],
   })) : '', 600)
   // Every photo of a post's project, newest first: what its cover can be taken from.
   const photosOf = useMemo(() => new Map(groups.map((g) => [g.projectId, g.photos.filter((p) => !p.refused).map((p) => p.url)])), [groups])
@@ -667,8 +736,8 @@ export default function InstagramClient({ initial, groups, photosError, notice }
 
   function generate() {
     if (ready) {
-      if (picked.length < needs) return
-      void act({ action: 'createLayout', layout: { layout: ready.id, ...words }, photos: picked.slice(0, mostPhotos).map((p) => ({ lookId: p.photo.lookId, url: p.photo.url })), pieceIds, endWithApp }, { slow: true })
+      if (picked.length < needs || apart) return
+      void act({ action: 'createLayout', layout: { layout: ready.id, ...words }, photos: picked.slice(0, mostPhotos).map((p) => ({ lookId: p.photo.lookId, url: p.photo.url })), pieceIds, endWithApp, eachWay: !!ready.ways && !ready.each && eachWay }, { slow: true })
       setPicked([])
       setPieceIds([])
       setTab('posts')
@@ -695,8 +764,9 @@ export default function InstagramClient({ initial, groups, photosError, notice }
 
       <div className="mb-8 flex gap-8 border-b border-[#E2E0DB]">
         <button type="button" className={TAB(tab === 'themes')} onClick={() => setTab('themes')}>THEMES</button>
+        <button type="button" className={TAB(tab === 'ways')} onClick={() => setTab('ways')}>3 WAYS</button>
         <button type="button" className={TAB(tab === 'make')} onClick={() => setTab('make')}>MAKE A POST</button>
-        <button type="button" className={TAB(tab === 'brands')} onClick={() => setTab('brands')}>BRANDS</button>
+        <button type="button" className={TAB(tab === 'brands')} onClick={() => { setBrandFirst(null); setTab('brands') }}>BRANDS</button>
         <button type="button" className={TAB(tab === 'videos')} onClick={() => setTab('videos')}>VIDEOS</button>
         <button type="button" className={TAB(tab === 'posts')} onClick={() => setTab('posts')}>POSTS <span className="opacity-60">{state.posts.length}</span>{drafts > 0 && <span className="opacity-60"> · {drafts} DRAFT{drafts === 1 ? '' : 'S'}</span>}</button>
       </div>
@@ -705,26 +775,38 @@ export default function InstagramClient({ initial, groups, photosError, notice }
 
       {tab === 'themes' ? (
         <ThemesTab initial={null} onPosted={() => { void reread(); setTab('posts') }} />
+      ) : tab === 'ways' ? (
+        <WaysTab posts={state.posts} onPosted={() => void reread()} openPosts={() => setTab('posts')} />
       ) : tab === 'make' ? (
         <>
           {/* The whole window, past the admin column, so the large preview takes nothing from the choices. */}
           <div className="md:mx-[calc(50%-50vw+40px)] md:flex md:items-start md:gap-10">
             <div className="min-w-0 flex-1">
-              <Templates templates={state.templates} chosen={templateId} choose={chooseTemplate} act={act} upload={upload} uploading={uploading} />
+              <Templates templates={state.templates} chosen={templateId} choose={chooseTemplate} brand={(id) => { setBrandFirst(id); setTab('brands') }} act={act} upload={upload} uploading={uploading} />
+              {ready?.ways && <WaysPicker groups={groups} chosen={picked} choose={choosePhoto} use={(three, title) => { setPicked(three); setWords((w) => ({ ...w, title })) }} />}
               <Photos groups={groups} chosen={picked} choose={choosePhoto} error={photosError} most={mostPhotos} />
             </div>
             <PostPreview src={ready && preview ? `${API}/layout?${preview}` : null} template={ready ? layoutExample(ready.id) : template?.image_url ?? null} />
           </div>
           {(template || ready || photo) && (
             <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E0DB] bg-white/95 backdrop-blur">
-              {ready && (ready.screen || ready.captions || (ready.pieces > 0 && photo)) && (
+              {ready?.id === 'ways-sheet' && (
+                <div className="flex flex-wrap items-center gap-3 border-b border-[#E2E0DB] px-6 py-3">
+                  <span className="text-[12px] text-[#4A4E57]">An occasion for each outfit (optional)</span>
+                  {[0, 1, 2].map((i) => (
+                    <input key={i} className={`${INPUT} max-w-[200px]`} value={words.captions[i] ?? ''} maxLength={24} placeholder={['The office', 'The weekend', 'Dinner'][i]} aria-label={`Occasion for way ${i + 1}`}
+                      onChange={(e) => setWords((w) => ({ ...w, captions: [0, 1, 2].map((n) => (n === i ? e.target.value : w.captions[n] ?? '')) }))} />
+                  ))}
+                </div>
+              )}
+              {ready && (ready.screen || ready.captions || (ready.pieces > 0 && !ready.ways && photo)) && (
                 <div className="flex flex-wrap items-end gap-4 border-b border-[#E2E0DB] px-6 py-3">
                   {ready.screen && <ScreenPicker value={words.screen} photo={!!photo} onPick={(screen) => setWords((w) => ({ ...w, screen }))} />}
                   {ready.captions && [0, 1].map((i) => (
                     <input key={i} className={`${INPUT} max-w-[420px]`} value={words.captions[i] ?? ''} maxLength={80} placeholder="First line / second line" aria-label={i ? 'Caption, lower row' : 'Caption, upper row'}
                       onChange={(e) => setWords((w) => ({ ...w, captions: [0, 1].map((n) => (n === i ? e.target.value : w.captions[n] ?? '')) }))} />
                   ))}
-                  {ready.pieces > 0 && photo && <>
+                  {ready.pieces > 0 && !ready.ways && photo && <>
                     <span className="self-center text-[12px] text-[#4A4E57]">{ready.pieces === 1 ? 'Choose the piece' : `Choose up to ${ready.pieces} pieces`}</span>
                     {photo.photo.pieces.map((p) => {
                       const at = pieceIds.indexOf(p.item_id)
@@ -756,27 +838,34 @@ export default function InstagramClient({ initial, groups, photosError, notice }
                     : <span className="flex h-14 w-11 items-center justify-center rounded-[6px] border border-dashed border-[#A8A8A4] text-[#A8A8A4]">2</span>}
                 </div>
                 <p className="min-w-0 text-[12px] tracking-[0.06em] text-[#4A4E57]">
-                  {ready ? ready.label.toUpperCase() : template ? template.name.toUpperCase() : 'CHOOSE A TEMPLATE'} <span className="text-[#A8A8A4]">+</span> {picked.length > 1 ? `${picked.length} PHOTOS` : photo ? `${photo.title.toUpperCase()} · ${photo.photo.pieces.length} PIECES` : needs ? 'CHOOSE AN OUTFIT PHOTO' : 'NO PHOTO NEEDED'}{needs > picked.length && picked.length > 0 && <span className="text-[#B83A3A]"> · {needs - picked.length} MORE TO CHOOSE</span>}
+                  {ready ? ready.label.toUpperCase() : template ? template.name.toUpperCase() : 'CHOOSE A TEMPLATE'} <span className="text-[#A8A8A4]">+</span> {picked.length > 1 ? `${picked.length} PHOTOS` : photo ? `${photo.title.toUpperCase()} · ${photo.photo.pieces.length} PIECES` : needs ? 'CHOOSE AN OUTFIT PHOTO' : 'NO PHOTO NEEDED'}{needs > picked.length && picked.length > 0 && <span className="text-[#B83A3A]"> · {needs - picked.length} MORE TO CHOOSE</span>}{apart && <span className="text-[#B83A3A]"> · THESE OUTFITS SHARE NO PIECE</span>}
                 </p>
-                <label className="ml-auto flex items-center gap-2 text-[12px] text-[#4A4E57]">
+                {ready?.ways && !ready.each && (
+                  <label className="ml-auto flex items-center gap-2 text-[12px] text-[#4A4E57]">
+                    <input type="checkbox" checked={eachWay} onChange={(e) => setEachWay(e.target.checked)} />
+                    <span>Then a slide for each outfit</span>
+                  </label>
+                )}
+                <label className={`${ready?.ways && !ready.each ? '' : 'ml-auto '}flex items-center gap-2 text-[12px] text-[#4A4E57]`}>
                   <input type="checkbox" checked={endWithApp} onChange={(e) => setEndWithApp(e.target.checked)} />
                   <span>End with the app slide</span>
                 </label>
                 {ready ? layoutHasWords(ready) && <>
-                  {ready.titleLabel && <input className={`${INPUT} max-w-[200px]`} value={words.title} maxLength={44} onChange={(e) => setWords((w) => ({ ...w, title: e.target.value }))} placeholder={ready.titleLabel} aria-label={ready.titleLabel} title={ready.titleLabel} />}
+                  {ready.titleLabel && <input className={`${INPUT} max-w-[200px]`} value={words.title} maxLength={44} onChange={(e) => setWords((w) => ({ ...w, title: e.target.value }))} placeholder={waysName || ready.titleLabel} aria-label={ready.titleLabel} title={ready.titleLabel} />}
                   {ready.kickerLabel && <input className={`${INPUT} max-w-[200px]`} value={words.kicker} maxLength={40} onChange={(e) => setWords((w) => ({ ...w, kicker: e.target.value }))} placeholder={ready.kickerLabel} aria-label={ready.kickerLabel} title={ready.kickerLabel} />}
                 </> : <input className={`${INPUT} max-w-[320px]`} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} placeholder="Words on the picture (optional)" aria-label="Words on the picture" />}
-                <button type="button" className={BTN_DARK} disabled={ready ? picked.length < needs : !template || !photo} onClick={generate}>{ready ? 'MAKE THE POST' : 'GENERATE'}</button>
+                <button type="button" className={BTN_DARK} disabled={ready ? picked.length < needs || apart : !template || !photo} onClick={generate}>{ready ? 'MAKE THE POST' : 'GENERATE'}</button>
               </div>
             </div>
           )}
         </>
       ) : tab === 'brands' ? (
-        <BrandsTab make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+        <BrandsTab first={brandFirst} make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
       ) : tab === 'videos' ? (
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (
         <div className="space-y-6">
+          <SchedulePanel posts={state.posts} />
           {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} onState={take} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
         </div>
       ) : (

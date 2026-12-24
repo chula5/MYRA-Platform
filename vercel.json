@@ -8,6 +8,10 @@
   "installCommand": "npm install",
   "crons": [
     {
+      "path": "/api/cron/instagram-schedule",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/cron/brand-post-pieces",
       "schedule": "40 */2 * * *"
     },

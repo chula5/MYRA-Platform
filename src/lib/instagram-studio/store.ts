@@ -15,7 +15,7 @@ import { recreateTemplate } from './image'
 import { composeAppSlide } from './app-slide'
 import { composeCover } from './cover-draw'
 import { composeLayout } from './layout-draw'
-import { cleanLayout, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type PostLayout } from './layouts'
+import { cleanLayout, sharedPiece, waysTitle, wornWith, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type LayoutPiece, type PostLayout } from './layouts'
 import { themeCaption } from './cover-store'
 import { piecesInPhotos } from './look-change'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
@@ -278,7 +278,7 @@ const layoutImage = (layout: PostLayout, url = ''): PostImage => ({ url, templat
  * A new post in one of MYRA's own layouts (layouts.ts). A layout that shows one look makes a
  * slide for every photograph chosen; the others put them all on the one picture.
  */
-export async function createLayoutPost(input: { layout: unknown; photos: { lookId: string; url: string }[]; pieceIds?: string[]; endWithApp?: boolean }): Promise<Result> {
+export async function createLayoutPost(input: { layout: unknown; photos: { lookId: string; url: string }[]; pieceIds?: string[]; endWithApp?: boolean; eachWay?: boolean }): Promise<Result & { postId?: string }> {
   const base = cleanLayout(input.layout)
   const def = layoutDef(base.layout)
   if (!def?.live) return { error: 'That template is no longer there' }
@@ -288,7 +288,16 @@ export async function createLayoutPost(input: { layout: unknown; photos: { lookI
   const looks = await Promise.all(chosen.map((p) => getLookPhoto(p.lookId, p.url)))
   if (looks.some((l) => !l)) return { error: 'One of those photos is no longer one of the project\'s photos' }
   const from = looks as NonNullable<(typeof looks)[number]>[]
-  const layouts = def.each
+  // One piece, three ways: the three must show the same piece, and the slides are about it.
+  const shared = def.ways ? sharedPiece(from.map((l) => l.pieces)) : null
+  if (def.ways && (!shared || new Set(chosen.map((p) => p.lookId)).size < needs)) return { error: 'Choose three different outfits with the same piece in them' }
+  if (shared && !base.title) base.title = cleanLayout({ layout: base.layout, title: waysTitle(shared, from[0].projectTitle) }).title
+  const eachWay = shared ? chosen.map((p, i) => cleanLayout({ layout: 'ways-one', title: base.title, photos: [p.url], kicker: String(i + 1), pieces: wornWith(from[i].pieces, shared) })) : []
+  const layouts = shared
+    ? def.each
+      ? eachWay
+      : [cleanLayout({ ...base, photos: chosen.map((p) => p.url), pieces: [{ image: shared.image_url, brand: shared.brand ?? '', name: shared.name, price: shared.price }] }), ...(input.eachWay ? eachWay : [])]
+    : def.each
     ? chosen.map((p, i) => cleanLayout({ ...base, photos: [p.url], ...(def.numbered && /^look \d+$/i.test(base.title) ? { title: `LOOK ${i + 1}` } : {}), ...(def.names ? { captions: [pieceLine(from[i].pieces)] } : {}) }))
     : [cleanLayout({ ...base, photos: chosen.map((p) => p.url), pieces: def.pieces ? layoutPicked(def, from[0].pieces, input.pieceIds) : [] })]
   const wants = layoutWants(layouts[0])
@@ -296,7 +305,7 @@ export async function createLayoutPost(input: { layout: unknown; photos: { lookI
   const images: PostImage[] = []
   try {
     for (const layout of layouts) {
-      const url = await uploadImageBytesToCloudinary(await composeLayout(layout), 'image/jpeg', { folder: 'instagram-posts', publicId: `${def.id}-${images.length + 1}-${Date.now()}` })
+      const url = await uploadImageBytesToCloudinary(await composeLayout(layout), 'image/jpeg', { folder: 'instagram-posts', publicId: `${layout.layout}-${images.length + 1}-${Date.now()}` })
       if (!url) throw new Error('The picture was drawn but could not be saved')
       images.push(layoutImage(layout, url))
     }
@@ -307,18 +316,30 @@ export async function createLayoutPost(input: { layout: unknown; photos: { lookI
   }
   const oneLook = new Set(chosen.map((p) => p.lookId)).size === 1
   // A picture of one piece is a post about that piece: its caption must not name the rest of the look.
-  const only = def.pieces === 1 ? layouts[0].pieces[0]?.image : null
+  const only = def.pieces === 1 && !def.ways ? layouts[0].pieces[0]?.image : null
   const pieces = from.flatMap((l) => l.pieces).filter((p, i, all) => (!only || p.image_url === only) && all.findIndex((x) => x.item_id === p.item_id) === i).slice(0, 30)
   const words = layoutWords(layouts[0]) || null
   // The phone on its own has no outfit to write about: the caption is hers.
-  const caption = !chosen.length ? '' : oneLook
+  const caption = shared
+    ? await writeCaption({ about: waysAbout(layouts[0].title, from.map((l) => wornWith(l.pieces, shared)), shared, layouts[0].captions), pieces: [], projectTitle: null, templateName: null, templateNotes: null, wordsOnPicture: words, examples: await captionExamples(), endsOnApp: input.endWithApp })
+    : !chosen.length ? '' : oneLook
     ? await writeCaption({ pieces, projectTitle: only ? null : from[0].projectTitle, templateName: def.label, templateNotes: null, wordsOnPicture: words, examples: await captionExamples(), endsOnApp: input.endWithApp })
     : await themeCaption(base.title || from[0].projectTitle, null, from.map((l) => l.pieces))
-  const { error } = await db().from('instagram_post').insert({
+  const { data, error } = await db().from('instagram_post').insert({
     look_id: oneLook ? chosen[0].lookId : null, project_id: from[0]?.projectId ?? null, project_title: from[0]?.projectTitle ?? 'The MYRA app', photo_url: chosen[0]?.url ?? images[0].url,
     pieces, images, caption, status: 'ready',
-  })
-  return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : {}
+  }).select('post_id').single()
+  return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : { postId: String(data.post_id) }
+}
+
+const waysAbout = (title: string, outfits: LayoutPiece[][], piece?: { brand: string | null; name: string } | null, occasions: string[] = []) => `The post: "${title}", one piece worn in three different outfits, to show how far it goes. ${piece ? `The piece is ${[piece.brand, piece.name].filter(Boolean).join(' ')}: the post is about that and nothing else, even if something it is worn with comes back in more than one outfit. ` : ''}${outfits.some((o) => o.length) ? `What it is worn with: ${outfits.map((o, i) => `${i + 1}) ${o.map((p) => [p.brand, p.name].filter(Boolean).join(' ')).join(', ')}`).join('; ')}. ` : ''}${occasions.some(Boolean) ? `Each outfit is for an occasion: ${occasions.map((o, i) => (o ? `${i + 1}) ${o}` : '')).filter(Boolean).join('; ')}. Start each outfit\u2019s line with its occasion. ` : ''}Write one or two short lines about the idea of the piece styled three ways, then a line for each outfit, numbered 1 to 3, saying in a few plain words what it is worn with. Use only what is listed here; do not say who the piece is by unless it is given.`
+
+/** The three outfits of a "3 ways" post, from its own slides; null for any other post. */
+function waysOn(images: PostImage[]): string | null {
+  const slides = images.map((s) => s.layout).filter((l): l is PostLayout => !!l && !!layoutDef(l.layout)?.ways)
+  if (!slides.length) return null
+  // The numbered slides hold what each outfit has; the others hold the piece itself.
+  return waysAbout(slides[0].title, slides.filter((l) => l.layout === 'ways-one').map((l) => l.pieces), slides.find((l) => l.layout !== 'ways-one' && l.pieces.length)?.pieces[0], slides.find((l) => l.layout === 'ways-sheet')?.captions)
 }
 
 /** The brands a brand post shows, in the order they come; null for any other post. */
@@ -406,12 +427,22 @@ export async function setLayoutPhoto(postId: string, index: number, at: number, 
   // A brand slide shows the brand's own pictures, not an outfit of hers.
   if (isBrandLayout(was.layout)) return back('A brand slide keeps the brand\u2019s own pictures')
   const old = was.photos[at]
+  let worn: LayoutPiece[] | null = null
+  if (def.ways) {
+    // Every photograph in the post shows the one piece; the outfit coming in must have it too.
+    const others = post.images.flatMap((x) => (x.layout && layoutDef(x.layout.layout)?.ways ? x.layout.photos : [])).filter((u) => u !== old)
+    const had = await piecesInPhotos(others).catch(() => new Map<string, string[]>())
+    const names = others.map((u) => post.pieces.filter((p) => had.get(u)?.includes(p.item_id)))
+    const shared = sharedPiece([coming.pieces, ...names.filter((n) => n.length)])
+    if (others.length && !shared) return back('Choose an outfit with the same piece in it')
+    if (shared && was.layout === 'ways-one') worn = wornWith(coming.pieces, shared)
+  }
   if (old === to.url) return back('That is the photograph already there')
   const photos = was.photos.map((u, i) => (i === at ? to.url : u))
   // A layout that shows a look's pieces shows the new look's; one that names them names the new ones.
   const layout = cleanLayout({
     ...was, photos,
-    pieces: def.pieces && at === 0 ? layoutPicked(def, coming.pieces) : was.pieces,
+    pieces: worn ?? (def.pieces && !def.ways && at === 0 ? layoutPicked(def, coming.pieces) : was.pieces),
     captions: def.names && at === 0 ? [pieceLine(coming.pieces)] : was.captions,
   })
   const wants = layoutWants(layout)
@@ -422,7 +453,7 @@ export async function setLayoutPhoto(postId: string, index: number, at: number, 
   const kept = new Set(staying.flatMap((u) => shown.get(u) ?? []))
   const gone = new Set(staying.includes(old) ? [] : (shown.get(old) ?? []).filter((id) => !kept.has(id)))
   const arriving = new Set(coming.pieces.map((p) => p.item_id))
-  const only = def.pieces === 1 ? layout.pieces[0]?.image : null
+  const only = def.pieces === 1 && !def.ways ? layout.pieces[0]?.image : null
   post.pieces = only
     ? coming.pieces.filter((p) => p.image_url === only)
     : [...post.pieces.filter((p) => !gone.has(p.item_id) || arriving.has(p.item_id)), ...coming.pieces].filter((p, i, all) => all.findIndex((x) => x.item_id === p.item_id) === i).slice(0, 30)
@@ -488,8 +519,8 @@ export async function rewriteCaption(postId: string, steer: string | null): Prom
   const heroes = filmOf(post) ? post.pieces.filter((p) => p.slot === 'anchor') : []
   const caption = await writeCaption({
     // A film with no pieces is an icon's: it is about her, and its title is "The Icon Edit: her name".
-    about: brands ? brandAbout(post.project_title ?? 'Brands', brands) : heroes.length ? reelAbout(post.project_title ?? 'Untitled', heroes.length, first?.template_name) : filmOf(post) ? iconAbout((post.project_title ?? '').split(': ').slice(1).join(': ') || 'her') : null,
-    pieces: heroes.length ? heroes : post.pieces, projectTitle: first?.layout && layoutDef(first.layout.layout)?.pieces === 1 ? null : post.project_title, templateName: first?.template_name ?? null, templateNotes: template?.notes ?? null,
+    about: waysOn(post.images) ?? (brands ? brandAbout(post.project_title ?? 'Brands', brands) : heroes.length ? reelAbout(post.project_title ?? 'Untitled', heroes.length, first?.template_name) : filmOf(post) ? iconAbout((post.project_title ?? '').split(': ').slice(1).join(': ') || 'her') : null),
+    pieces: heroes.length ? heroes : post.pieces, projectTitle: first?.layout && (layoutDef(first.layout.layout)?.pieces === 1 || layoutDef(first.layout.layout)?.ways) ? null : post.project_title, templateName: first?.template_name ?? null, templateNotes: template?.notes ?? null,
     wordsOnPicture: first?.text ?? null, examples: await captionExamples(), steer: steer?.trim() || null, previous: post.caption || null,
     endsOnApp: endsOnApp(post.images),
   })
