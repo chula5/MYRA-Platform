@@ -25,6 +25,7 @@ export function buildEditorialPrompt(cast: EditorialCast, products: ShootItem[],
   return [
     'A real full-length fashion campaign PHOTOGRAPH. It must look like a genuine photograph of a real woman, not an illustration or a render: natural skin texture, real hair strands, true fabric weight and creases.',
     `THE MODEL is the woman whose face is shown in image 1: ${cast.model.text}. Keep her exact face, bone structure, skin tone, hair and age, with one consistent skin tone from head to toe. Take ONLY her identity from image 1, not its T-shirt or its wall. Her body is ${BODY_FOR_SIZE[cast.model.size]}, of average height; show it truthfully.`,
+    'She is a professional fashion model, naturally beautiful and composed, and a real woman: her face keeps the soft, natural shape it has in image 1, never sharpened, hollowed, sculpted or made more angular. Her hair is freshly done exactly as described: neat, polished and in place, never loose wisps, flyaways, frizz or an unbrushed look. Her skin is fresh and rested with real texture: no dark circles or tired eyes. Light, natural make-up.',
     `She wears${hasBag ? ' and carries' : ''} exactly these pieces, each reproduced faithfully from its product photo (true colour, cut, length, fabric, neckline, sleeves and every detail; do not restyle, lighten or substitute):`,
     pieces,
     'No sunglasses and no jewellery or accessories beyond those pieces. If the pieces leave her without shoes, a top or a bottom, add only a plain, quiet basic in a neutral colour that suits the outfit.',

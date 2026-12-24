@@ -31,7 +31,7 @@ export const HIGGSFIELD_COMBOS: Record<string, HiggsfieldCombo> = {
     poseRef: null,
     pose: 'three quarter turn, body angled 45 degrees, weight on back foot, arms relaxed, slight face turn toward camera, neutral editorial expression no smile',
     lighting: 'flat white studio lighting, clean bright background, even diffused light, no harsh shadows, high key fashion editorial',
-    hair: 'worn down with soft natural movement',
+    hair: 'worn down, glossy and blow-dried',
   },
   B2: {
     key: 'B2', label: 'STRAIGHT ON', sublabel: 'Soft grey',
@@ -39,7 +39,7 @@ export const HIGGSFIELD_COMBOS: Record<string, HiggsfieldCombo> = {
     poseRef: POSE_B_REF,
     pose: 'straight on facing camera, feet shoulder width apart, arms loose at sides, neutral face forward, tall and grounded, still and monumental',
     lighting: 'soft grey seamless studio, cool diffused lighting, slight directional fill, quiet luxury editorial, muted tones',
-    hair: 'worn down, sleek and natural',
+    hair: 'worn down, sleek and glossy',
   },
   C3: {
     key: 'C3', label: 'SIDE PROFILE', sublabel: 'Dramatic warm',
@@ -54,8 +54,8 @@ export const HIGGSFIELD_COMBOS: Record<string, HiggsfieldCombo> = {
     combo: 'Raw Cool Grey (LIGHT 04) + Raw Energy (POSE D)',
     poseRef: null,
     pose: 'straight on facing camera, arms loose slightly away from body, direct neutral gaze, raw editorial energy, present not absent',
-    lighting: 'cool grey studio background, natural diffused lighting, slightly raw editorial, lived-in energy, not over-retouched',
-    hair: 'loose and slightly undone',
+    lighting: 'cool grey studio background, natural diffused lighting, slightly raw editorial, direct and unposed, not over-retouched',
+    hair: 'worn down, smooth and polished',
   },
   E5: {
     key: 'E5', label: 'REFINED', sublabel: 'Warm tonal',
@@ -147,7 +147,7 @@ function pick<T>(arr: T[]): T {
 // Heritage implies the complexion (rendered consistently head-to-toe — see the
 // MODEL clause in buildGenerationPrompt). Kept short to stay within the prompt limit.
 export function randomModelSubject(): string {
-  return `a ${pick(MODEL_BEAUTY)} fictional ${pick(MODEL_HERITAGE)} female fashion model ${pick(MODEL_AGE)}, ${pick(MODEL_HAIR_COLOUR)} hair, flawless skin, slim build, minimal makeup`
+  return `a ${pick(MODEL_BEAUTY)} fictional ${pick(MODEL_HERITAGE)} female fashion model ${pick(MODEL_AGE)}, ${pick(MODEL_HAIR_COLOUR)} hair styled and polished, fresh luminous skin, slim build, minimal makeup`
 }
 
 // Build the editorial generation prompt for a pose + a set of outfit items.
