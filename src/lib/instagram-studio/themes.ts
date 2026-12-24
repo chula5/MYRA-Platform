@@ -335,7 +335,21 @@ export async function loadThemes(): Promise<ThemesState> {
     }
   }
   const feedTimes = rows.filter((r) => r.source !== 'own').map((r) => r.created_at).sort()
-  return { themes: rows, sources, pulled_at: feedTimes[feedTimes.length - 1] ?? null }
+  return { themes: rows, sources, pulled_at: feedTimes[feedTimes.length - 1] ?? null, projects: await photographedProjects(new Set(projectIds)).catch(() => []) }
+}
+
+/** Outfit Review projects that have photographs and were not started from a theme, the fullest first. */
+async function photographedProjects(themed: Set<string>): Promise<NonNullable<ThemesState['projects']>> {
+  const { data: looks } = await db().from('review_project_look').select('project_id').eq('decision', 'picked').not('shoot_url', 'is', null).limit(5000)
+  const count = new Map<string, number>()
+  for (const l of (looks ?? []) as { project_id: string }[]) if (!themed.has(l.project_id)) count.set(l.project_id, (count.get(l.project_id) ?? 0) + 1)
+  // Two looks is the least a run can do anything with.
+  const ids = Array.from(count.entries()).filter(([, n]) => n >= 2).map(([id]) => id)
+  if (!ids.length) return []
+  const { data: projects } = await db().from('review_project').select('project_id, title').in('project_id', ids)
+  return ((projects ?? []) as { project_id: string; title: string | null }[])
+    .map((p) => ({ projectId: p.project_id, title: String(p.title ?? 'Untitled').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), photos: count.get(p.project_id) ?? 0 }))
+    .sort((a, b) => b.photos - a.photos).slice(0, 24)
 }
 
 /** The theme becomes an Outfit Review project, composed in the background. MYRA PICKS is on, as

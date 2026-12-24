@@ -43,6 +43,8 @@ export interface ThemesState {
   sources: ThemeSource[]
   /** When the feeds last gave a new theme. */
   pulled_at: string | null
+  /** Outfit Review projects with photographs that no theme made: a run of posts can be planned from them too. */
+  projects?: { projectId: string; title: string; photos: number }[]
   /** Set when the tables are not there yet. */
   setup?: string
 }

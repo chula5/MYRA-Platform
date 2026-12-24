@@ -1094,7 +1094,17 @@ async function drawBrandCover(c: Ctx): Promise<Buffer> {
     ...lines.map((text, i) => ({ text, weight: BOLD, track: -0.01, size: SIZE, x: SIDE, capTop: first + i * PITCH, align: 'left' as const, ink: WHITE, max: W - SIDE * 2 })),
   ])
   const mark = await logo(sharp, 'white', 150)
-  return jpeg(sharp, await grained(sharp, await canvas(sharp, ROSE).png().toBuffer(), 6), [{ input: mark.png, left: SIDE, top: 73 }, ...set.layers])
+  if (!c.l.photos.length) return jpeg(sharp, await grained(sharp, await canvas(sharp, ROSE).png().toBuffer(), 6), [{ input: mark.png, left: SIDE, top: 73 }, ...set.layers])
+  // A photograph under the words (Chloe, 2026-12-24: "would want a cover photo, not just the
+  // pink"): left as it is in the middle, brought down at the foot and the head only as far as
+  // white needs to be read there.
+  const base = await grained(sharp, await tile(sharp, await c.photo(0), W, H, HIGH), 9)
+  const foot = await brightness(sharp, base, [{ left: SIDE, top: Math.round(first - 80), width: W - SIDE * 2, height: Math.round(H - first) }])
+  const head = await brightness(sharp, base, [{ left: SIDE, top: 60, width: 220, height: 90 }])
+  const deep = Math.max(0.5, Math.min(0.82, 0.38 + (foot / 255) * 0.5)), top = Math.max(0, Math.min(0.5, (head / 255) * 0.62 - 0.12))
+  const from = Math.max(0.2, (first - 330) / H)
+  const shade = svg(`<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="${from.toFixed(3)}" stop-color="#000" stop-opacity="0"/><stop offset="${Math.min(0.97, (first - 40) / H).toFixed(3)}" stop-color="#000" stop-opacity="${(deep * 0.86).toFixed(3)}"/><stop offset="1" stop-color="#000" stop-opacity="${deep.toFixed(3)}"/></linearGradient><linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="${top.toFixed(3)}"/><stop offset="0.24" stop-color="#000" stop-opacity="0"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#f)"/><rect width="100%" height="100%" fill="url(#h)"/>`)
+  return jpeg(sharp, await sharp(base).composite([{ input: shade, left: 0, top: 0 }]).removeAlpha().png().toBuffer(), [{ input: mark.png, left: SIDE, top: 73 }, ...set.layers])
 }
 
 const veil = (a: number) => svg(`<rect width="100%" height="100%" fill="#000" fill-opacity="${a.toFixed(3)}"/>`)
