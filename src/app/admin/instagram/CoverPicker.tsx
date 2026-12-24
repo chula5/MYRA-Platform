@@ -46,7 +46,7 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
   const [kicker, setKicker] = useState(current?.kicker ?? 'THE EDIT')
   const [ink, setInk] = useState<CoverInk>(current?.ink ?? 'auto')
   const [place, setPlace] = useState<CoverPlace>(current?.place ?? 'middle')
-  const [crop, setCrop] = useState<CoverCrop>(current?.crop ?? 'whole')
+  const [crop, setCrop] = useState<CoverCrop>(current?.crop ?? 'full')
   const [logo, setLogo] = useState<Logo>('fits')
 
   // The post's own photographs: what a cover photograph is taken from, and what the options

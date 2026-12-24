@@ -74,7 +74,9 @@ export function cleanCover(raw: unknown): PostCover {
     logo: r.logo === true,
     ink: oneOf(r.ink, ['auto', 'white', 'black'] as const, 'auto'),
     place: oneOf(r.place, ['top', 'middle', 'low'] as const, 'middle'),
-    crop: oneOf(r.crop, ['whole', 'full', 'close'] as const, 'whole'),
+    // Head to toe unless she chooses otherwise: an outfit photograph is narrower than a cover, and
+    // filling the frame with it cut her off at the shin (the shoes are part of the outfit).
+    crop: oneOf(r.crop, ['whole', 'full', 'close'] as const, 'full'),
   }
 }
 

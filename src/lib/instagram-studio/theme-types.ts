@@ -1,9 +1,22 @@
 // INSTAGRAM STUDIO — the shapes the THEMES tab and the server share (themes.ts). No server
 // code here, so the page can import it.
 
-/** What a theme is built on, kept in its `meta` column (migration 0135). */
+/** A piece new to the library, as the idea reader is shown it and as a theme keeps it. */
+export interface NewPiece { item_id: string; name: string; brand: string; item_type: string; image_url: string; price: string }
+
+/**
+ * What a theme is built on, kept in its `meta` column (migration 0135): the taste behind it
+ * (`style`, lib/style-note), and, when it is more than a brief, its `format`: labels from the
+ * library (YOU NEED TO KNOW: `brands`), a woman and one outfit of hers (GET THE LOOK: `icon`,
+ * `look`), or one new piece (3 WAYS TO STYLE: `item`).
+ */
 export interface ThemeMeta {
   style?: { note: string; asks: string[]; signs: string[]; avoid: string; hers?: boolean }
+  format?: 'brand' | 'icon' | 'piece'
+  brands?: string[]
+  icon?: string
+  look?: string
+  item?: NewPiece
   [other: string]: unknown
 }
 

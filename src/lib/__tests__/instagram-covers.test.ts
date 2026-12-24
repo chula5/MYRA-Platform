@@ -21,7 +21,7 @@ describe('cover titles', () => {
 describe('cover choices', () => {
   it('makes anything that arrives drawable', () => {
     const c = cleanCover({ layout: 'nonsense', photo: 'javascript:alert(1)', title: '  fur   season ', ink: 'pink', logo: 'yes' })
-    expect(c).toEqual({ layout: 'centre', photo: '', title: 'fur season', kicker: null, logo: false, ink: 'auto', place: 'middle', crop: 'whole' })
+    expect(c).toEqual({ layout: 'centre', photo: '', title: 'fur season', kicker: null, logo: false, ink: 'auto', place: 'middle', crop: 'full' })
   })
   it('survives the trip through an address', () => {
     const c = cleanCover({ layout: 'tiers', photo: 'https://res.cloudinary.com/x/a.jpg', title: 'FUR SEASON', kicker: 'THE EDIT', logo: true, ink: 'black', place: 'low', crop: 'close' })
