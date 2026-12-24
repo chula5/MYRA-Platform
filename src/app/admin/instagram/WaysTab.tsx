@@ -209,7 +209,7 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
   return (
     <div className="space-y-10">
       {/* What is finished comes first: she opens this tab to schedule. */}
-      {waysPosts.length > 0 && <SchedulePanel posts={waysPosts} title="READY TO SCHEDULE" large />}
+      {waysPosts.length > 0 && <SchedulePanel posts={waysPosts} all={posts} refresh={onPosted} title="READY TO SCHEDULE" large />}
 
       <section>
         <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">1 · THE PIECE</h2>

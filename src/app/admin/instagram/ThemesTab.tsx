@@ -1,13 +1,16 @@
 'use client'
 
 // INSTAGRAM STUDIO — THEMES: ideas for posts, pulled every morning from the magazines' and
-// fashion newsletters' feeds and from the calendar (lib/instagram-studio/themes), plus her own.
+// fashion newsletters' feeds, the calendar and MYRA's own library (lib/instagram-studio/themes),
+// plus her own. As well as plain themes: labels to know (YOU NEED TO KNOW), an icon's outfit to
+// recreate (GET THE LOOK: from its description, or from a picture of it she drops on the card)
+// and a new piece styled three ways (shown with the piece itself).
 // Each idea is shown as its cover would read. MAKE OUTFITS hands it to Outfit Review as a
 // project; once that project has photographs, MAKE THE POST drafts the carousel (the looks as
 // slides, a caption on the theme) and the cover is chosen from five on the POSTS tab.
 // PLAN 5 POSTS opens the theme as a run of five posts across a row of the grid (./SeriesRun).
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { StudioTheme, ThemesState } from '@/lib/instagram-studio/theme-types'
 import SeriesRun, { type RunOf } from './SeriesRun'
 
@@ -63,21 +66,54 @@ function StyleWords({ theme, busy, send }: { theme: StudioTheme; busy: boolean; 
   )
 }
 
-function ThemeCard({ theme, busy, send, onPosted, onRun }: { theme: StudioTheme; busy: boolean; send: (body: Record<string, unknown>) => Promise<any>; onPosted: () => void; onRun: () => void }) {
+/** Where she can look for a picture of an icon's outfit: an image search on her name and the look. */
+const pictureSearch = (icon: string, look: string) => `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${icon} ${look}`.slice(0, 120))}`
+/** The small picture of a new piece, sized down where its host can (Cloudinary, Shopify). */
+const thumb = (url: string) => {
+  if (url.includes('/image/upload/')) return url.replace('/image/upload/', '/image/upload/f_auto,q_auto,w_240/')
+  if (url.includes('cdn.shopify.com') && !/[?&]width=/.test(url)) return `${url}${url.includes('?') ? '&' : '?'}width=240`
+  return url
+}
+
+function ThemeCard({ theme, busy, send, sendPicture, onPosted, onRun }: { theme: StudioTheme; busy: boolean; send: (body: Record<string, unknown>) => Promise<any>; sendPicture: (themeId: string, file: File) => Promise<any>; onPosted: () => void; onRun: () => void }) {
   const ground = groundOf(theme.theme_id)
+  const meta = theme.meta ?? null
+  const fileRef = useRef<HTMLInputElement | null>(null)
+  const [over, setOver] = useState(false)
+  const takesPicture = meta?.format === 'icon' && !(theme.status === 'made' && theme.progress)
+  const dropped = (e: React.DragEvent) => {
+    if (!takesPicture) return
+    e.preventDefault()
+    setOver(false)
+    const file = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith('image/'))
+    if (file && !busy) void sendPicture(theme.theme_id, file)
+  }
   const made = theme.status === 'made' && theme.progress !== null && theme.progress !== undefined
   const photos = theme.progress?.photos ?? 0
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-[12px] border border-[#E2E0DB] bg-white">
+    <div className={`flex min-w-0 flex-col overflow-hidden rounded-[12px] border bg-white ${over ? 'border-[#0A0A0A]' : 'border-[#E2E0DB]'}`}
+      onDragOver={takesPicture ? (e) => { e.preventDefault(); setOver(true) } : undefined} onDragLeave={takesPicture ? () => setOver(false) : undefined} onDrop={takesPicture ? dropped : undefined}>
       {/* The idea as its cover would read */}
       <div className="flex aspect-[4/3] flex-col items-center justify-center px-5 text-center" style={{ background: ground.bg, color: ground.ink }}>
         {theme.kicker && <p className="text-[10px] tracking-[0.22em] opacity-80" style={{ fontFamily: 'Archivo, sans-serif', fontWeight: 500 }}>{theme.kicker}</p>}
-        <p className="mt-2 text-[26px] leading-[0.95] 2xl:text-[30px]" style={{ fontFamily: 'Archivo, sans-serif', fontWeight: 800, letterSpacing: '-0.01em' }}>{theme.title}</p>
+        <p className={`mt-2 leading-[0.95] ${theme.title.length > 22 ? 'text-[22px] 2xl:text-[26px]' : 'text-[26px] 2xl:text-[30px]'}`} style={{ fontFamily: 'Archivo, sans-serif', fontWeight: 800, letterSpacing: '-0.01em', textWrap: 'balance' }}>{theme.title}</p>
       </div>
       <div className="flex flex-1 flex-col gap-2 p-4">
         {theme.angle && <p className="text-[13px] leading-snug text-[#4A4E57] normal-case">{theme.angle}</p>}
-        <StyleWords theme={theme} busy={busy} send={send} />
-        <p className="text-[11px] leading-snug text-[#6B6B6B] normal-case"><span className={LABEL}>OUTFITS </span>{theme.brief}{theme.kind === 'three_ways' ? ' · three ways' : ''}</p>
+        {meta?.format !== 'brand' && meta?.format !== 'piece' && <StyleWords theme={theme} busy={busy} send={send} />}
+        {meta?.format === 'piece' && meta.item ? (
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={thumb(meta.item.image_url)} alt="" loading="lazy" className="h-[84px] w-[63px] flex-none rounded-[6px] bg-[#F2F1EE] object-cover" />
+            <p className="min-w-0 text-[11px] leading-snug text-[#6B6B6B] normal-case"><span className={LABEL}>THE PIECE · NEW IN</span><br />{meta.item.brand}: {meta.item.name}<br />{meta.item.price} · styled three ways</p>
+          </div>
+        ) : meta?.format === 'brand' && meta.brands?.length ? (
+          <p className="text-[11px] leading-snug text-[#6B6B6B] normal-case"><span className={LABEL}>{meta.brands.length === 1 ? 'THE LABEL ' : 'THE LABELS '}</span>{meta.brands.join(' · ')}<br />Looks led by {meta.brands.length === 1 ? 'its' : 'their'} own pieces</p>
+        ) : meta?.format === 'icon' && meta.icon ? (
+          <p className="text-[11px] leading-snug text-[#6B6B6B] normal-case"><span className={LABEL}>HER LOOK </span>{meta.icon}: {meta.look ?? theme.brief}<br /><span className={LABEL}>OUTFITS </span>{theme.brief}</p>
+        ) : (
+          <p className="text-[11px] leading-snug text-[#6B6B6B] normal-case"><span className={LABEL}>OUTFITS </span>{theme.brief}{theme.kind === 'three_ways' ? ' · three ways' : ''}</p>
+        )}
         <p className="text-[10px] tracking-[0.14em] text-[#A8A8A4]">
           {theme.link ? <a href={theme.link} target="_blank" rel="noreferrer" className="underline hover:text-[#0A0A0A]">{sourceLine(theme)} ↗</a> : sourceLine(theme)} · {day(theme.created_at)}
         </p>
@@ -99,9 +135,16 @@ function ThemeCard({ theme, busy, send, onPosted, onRun }: { theme: StudioTheme;
             </>
           ) : (
             <>
-              <button type="button" className={BTN_DARK} disabled={busy} onClick={() => void send({ action: 'make', themeId: theme.theme_id })}>{busy ? 'STARTING…' : 'MAKE OUTFITS'}</button>
+              <button type="button" className={BTN_DARK} disabled={busy} onClick={() => void send({ action: 'make', themeId: theme.theme_id })}>{busy ? (meta?.format === 'icon' ? 'READING…' : 'STARTING…') : 'MAKE OUTFITS'}</button>
               <button type="button" className={BTN_LINE} onClick={onRun}>PLAN 5 POSTS</button>
               <button type="button" className={LINK} disabled={busy} onClick={() => void send({ action: 'dismiss', themeId: theme.theme_id })}>NOT FOR ME</button>
+              {meta?.format === 'icon' && meta.icon && (
+                <p className="basis-full text-[11px] leading-snug text-[#6B6B6B] normal-case">
+                  Better from a picture of the look: <a href={pictureSearch(meta.icon, meta.look ?? theme.brief)} target="_blank" rel="noreferrer" className="underline hover:text-[#0A0A0A]">find one ↗</a>, then drop it on this card or{' '}
+                  <button type="button" className="underline hover:text-[#0A0A0A] disabled:opacity-40" disabled={busy} onClick={() => fileRef.current?.click()}>choose it</button>. MYRA styles from it; the picture is never posted.
+                  <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void sendPicture(theme.theme_id, f) }} />
+                </p>
+              )}
             </>
           )}
         </div>
@@ -145,6 +188,28 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
     }
   }, [API, take])
 
+  /** A picture of an icon's look: read, and composed in its style. */
+  const sendPicture = useCallback(async (themeId: string, file: File): Promise<any> => {
+    setError(null)
+    setNote(null)
+    setBusy(themeId)
+    try {
+      const fd = new FormData()
+      fd.set('themeId', themeId)
+      fd.set('file', file)
+      const r = await fetch(API, { method: 'POST', body: fd })
+      const j = await r.json().catch(() => ({}))
+      take(j)
+      if (!r.ok || j?.error) { setError(j?.error || `Something went wrong (${r.status})`); return null }
+      return j
+    } catch {
+      setError('That did not go through. Try again')
+      return null
+    } finally {
+      setBusy(null)
+    }
+  }, [API, take])
+
   // Projects composing or photographing move on by themselves: look again while any is under way.
   const under = (state?.themes ?? []).some((t) => t.status === 'made' && t.progress && (!t.progress.looks || t.progress.picked > t.progress.photos) && t.progress.status !== 'failed')
   useEffect(() => {
@@ -156,7 +221,11 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
   const themes = state?.themes ?? []
   const made = themes.filter((t) => t.status === 'made' && t.progress)
   const ideas = themes.filter((t) => !(t.status === 'made' && t.progress))
-  const kickers = useMemo(() => Array.from(new Set(ideas.map((t) => t.kicker).filter((k): k is string => !!k))), [ideas])
+  const kickers = useMemo(() => {
+    const count = new Map<string, number>()
+    for (const t of ideas) if (t.kicker) count.set(t.kicker, (count.get(t.kicker) ?? 0) + 1)
+    return Array.from(count.entries()).sort((a, b) => b[1] - a[1])
+  }, [ideas])
   const shown = filter === 'ALL' ? ideas : ideas.filter((t) => t.kicker === filter)
   const reading = (state?.sources ?? []).filter((s) => !s.off)
 
@@ -171,7 +240,7 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
         <div>
           <h2 className="text-[14px] tracking-[0.1em] text-[#4A4E57]">WHAT TO POST</h2>
           <p className="mt-1 max-w-[760px] text-[12px] text-[#6B6B6B] normal-case">
-            Ideas pulled every morning from {reading.length} magazines and fashion newsletters, and from the calendar. Press MAKE OUTFITS on one and MYRA composes looks around it in Outfit Review. PLAN 5 POSTS lays a theme out as a run of five different posts across a row of the grid.
+            About forty ideas every morning, from {reading.length} magazines and fashion newsletters, the calendar and MYRA&rsquo;s own library: trends and occasions, labels to know, an icon&rsquo;s outfit to recreate, and new pieces styled three ways. Press MAKE OUTFITS on one and MYRA composes looks around it in Outfit Review. PLAN 5 POSTS lays a theme out as a run of five different posts across a row of the grid.
             {state.pulled_at && <> New ideas last came in on {day(state.pulled_at).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())}.</>}
           </p>
         </div>
@@ -179,7 +248,7 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
           <button type="button" className={BTN_SOFT} onClick={() => setShowSources((s) => !s)}>{showSources ? 'HIDE SOURCES' : `SOURCES · ${reading.length}`}</button>
           <button type="button" className={BTN_DARK} disabled={pulling}
             onClick={async () => { setPulling(true); const j = await send({ action: 'pull' }); setPulling(false); if (j) setNote(j.added ? `${j.added} NEW IDEA${j.added === 1 ? '' : 'S'}` : 'NOTHING NEW SINCE THE LAST READ') }}>
-            {pulling ? 'READING THE MAGAZINES… ABOUT A MINUTE' : 'PULL NEW IDEAS NOW'}
+            {pulling ? 'READING THE MAGAZINES… A MINUTE OR TWO' : 'PULL 40 MORE IDEAS'}
           </button>
         </div>
       </div>
@@ -203,7 +272,7 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
-        <input className={`${INPUT} max-w-[520px]`} value={idea} maxLength={160} onChange={(e) => setIdea(e.target.value)} placeholder="Your own idea: e.g. gold outfits for Christmas, how to wear a midi skirt in winter" aria-label="Your own idea"
+        <input className={`${INPUT} max-w-[520px]`} value={idea} maxLength={160} onChange={(e) => setIdea(e.target.value)} placeholder="Your own idea: e.g. how to style leopard, Kate Moss at Glastonbury, gold for Christmas" aria-label="Your own idea"
           onKeyDown={async (e) => { if (e.key === 'Enter' && idea.trim().length > 2) { if (await send({ action: 'own', idea })) setIdea('') } }} />
         <button type="button" className={BTN_LINE} disabled={idea.trim().length < 3 || busy === 'own'} onClick={async () => { if (await send({ action: 'own', idea })) setIdea('') }}>{busy === 'own' ? 'ADDING…' : 'ADD MY IDEA'}</button>
         {note && <span className="text-[11px] tracking-[0.12em] text-[#4A4E57]">{note}</span>}
@@ -216,7 +285,7 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
         <section className="mt-10">
           <h3 className="mb-3 text-[12px] tracking-[0.12em] text-[#6B6B6B]">IN THE MAKING <span className="text-[#A8A8A4]">{made.length}</span></h3>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
-            {made.map((t) => <ThemeCard key={t.theme_id} theme={t} busy={busy === t.theme_id || busy === t.project_id} send={send} onPosted={onPosted} onRun={() => setRunFor({ themeId: t.theme_id, title: t.title })} />)}
+            {made.map((t) => <ThemeCard key={t.theme_id} theme={t} busy={busy === t.theme_id || busy === t.project_id} send={send} sendPicture={sendPicture} onPosted={onPosted} onRun={() => setRunFor({ themeId: t.theme_id, title: t.title })} />)}
           </div>
         </section>
       )}
@@ -242,13 +311,14 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
           <h3 className="text-[12px] tracking-[0.12em] text-[#6B6B6B]">IDEAS <span className="text-[#A8A8A4]">{ideas.length}</span></h3>
           {kickers.length > 1 && (
             <div className="flex flex-wrap gap-1.5">
-              {['ALL', ...kickers].map((k) => <button key={k} type="button" className={CHIP(filter === k)} onClick={() => setFilter(k)}>{k}</button>)}
+              <button type="button" className={CHIP(filter === 'ALL')} onClick={() => setFilter('ALL')}>ALL</button>
+              {kickers.map(([k, n]) => <button key={k} type="button" className={CHIP(filter === k)} onClick={() => setFilter(k)}>{k} <span className="opacity-60">{n}</span></button>)}
             </div>
           )}
         </div>
         {!ideas.length && <p className="py-14 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">NO IDEAS WAITING. PRESS PULL NEW IDEAS NOW, OR TYPE ONE OF YOUR OWN.</p>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
-          {shown.map((t) => <ThemeCard key={t.theme_id} theme={t} busy={busy === t.theme_id} send={send} onPosted={onPosted} onRun={() => setRunFor({ themeId: t.theme_id, title: t.title })} />)}
+          {shown.map((t) => <ThemeCard key={t.theme_id} theme={t} busy={busy === t.theme_id} send={send} sendPicture={sendPicture} onPosted={onPosted} onRun={() => setRunFor({ themeId: t.theme_id, title: t.title })} />)}
         </div>
       </section>
     </div>
