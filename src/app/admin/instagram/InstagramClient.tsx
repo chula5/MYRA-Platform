@@ -369,7 +369,7 @@ function AppSlideEditor({ initial, saveLabel, onSave, close }: { initial: AppSli
           <label className="block"><span className={LABEL}>HEADLINE</span>
             <input className={`${INPUT} mt-1`} value={app.title ?? ''} maxLength={60} onChange={(e) => set({ title: e.target.value || null })} placeholder={view?.line ?? 'Your headline'} />
           </label>
-          <label className="block"><span className={LABEL}>SMALL LINE ABOVE IT</span>
+          <label className="block"><span className={LABEL}>SMALL LINE UNDER IT</span>
             <input className={`${INPUT} mt-1`} value={app.kicker ?? ''} maxLength={40} onChange={(e) => set({ kicker: e.target.value || null })} placeholder="None" />
           </label>
         </div>

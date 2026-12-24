@@ -65,7 +65,7 @@ How to make them belong together:
 - The date matters only where these looks would truly be worn for it.
 - Never: elevated, timeless, effortless, sustainable, curated, chic, must-have, staple, obsessed, vibes, slay, quiet luxury, AI. No exclamation marks, question marks, hashtags, emoji, quotation marks or prices.
 
-Each line is in capitals. A "title" is a coverline of two to four words, at most ${SERIES_TITLE_MAX} characters. A "kicker" is the small line above it, at most ${SERIES_KICKER_MAX} characters, and reads as one thought with its title (THE EDIT, HOW TO WEAR, THE DETAIL, THE COLOUR, a month, a day, the season with its year). You are told which lines each post prints: write only those.
+Each line is in capitals. A "title" is a coverline of two to four words, at most ${SERIES_TITLE_MAX} characters. A "kicker" is the small line under it (read after the title, so it never leads into it), at most ${SERIES_KICKER_MAX} characters, and reads as one thought with its title (THE EDIT, HOW TO WEAR, THE DETAIL, THE COLOUR, a month, a day, the season with its year). You are told which lines each post prints: write only those.
 
 Also write "thread": one plain sentence, sentence case, at most 120 characters, saying what ties the five together (for Chloe, not for the posts).
 

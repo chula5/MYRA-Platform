@@ -3,30 +3,36 @@
 // editorial… have a title on it and maybe the MYRA logo… for each post you create 5 options
 // with a photo behind… and I can click the cover photo that I want."
 //
-// Five layouts, each taken from a cover she sent as a reference (campaign pictures with the
-// name set straight on the photograph, no shade, no box):
-//   centre   the title stacked in the middle of the picture, a small line above it
-//   split    the title in two: half across the top, half across the foot, the figure between
-//   across   one line through the middle, parted either side of the figure
-//   tiers    a small line at the top, the title wide-spaced in the middle, the logo at the foot
-//   corner   the photograph does the work: the title small and low, nothing else
+// Five layouts. The first five were arrangements of mine after covers she sent; she found them
+// "too Claude-y" (2026-12-24) and asked for the brand's own, so each is now the lettering of a
+// template she already has (layout-draw.ts coverWords):
+//   label     the title and, under it, the small line, bottom left; the logo top left
+//   headline  the title big at the foot, the small line under it; the logo top left
+//   middle    the title in the middle of the picture, the small line under it
+//   across    the logo and the title on one line across her
+//   side      the title small at the left, the picture left as it is
+// Her rule for every pair of lines: the title, bold, on top; the small line, not bold, under it.
+// Never a thin line above a title.
 //
 // The choices live on the slide (PostImage.cover), so a cover can always be drawn again.
 // No server code here, so the page can import it. Drawing is cover-draw.ts.
 
-export type CoverLayout = 'centre' | 'split' | 'across' | 'tiers' | 'corner'
+/** The templates' own lockups (layout-draw.ts coverWords): a cover is lettered like the slides after it. */
+export type CoverLayout = 'label' | 'headline' | 'middle' | 'across' | 'side'
 export type CoverInk = 'auto' | 'white' | 'black'
 export type CoverPlace = 'top' | 'middle' | 'low'
 /** whole fills the frame (a tall photo loses its foot); full shows her head to toe, the wall carried on to the sides; close comes in on her top half. */
 export type CoverCrop = 'whole' | 'full' | 'close'
 
 export const COVER_LAYOUTS: { id: CoverLayout; label: string; note: string }[] = [
-  { id: 'centre', label: 'Centre', note: 'The title stacked in the middle' },
-  { id: 'split', label: 'Top and foot', note: 'Half the title above her, half below' },
-  { id: 'across', label: 'Across', note: 'One line, parted either side of her' },
-  { id: 'tiers', label: 'Three lines', note: 'Small line, wide title, the logo' },
-  { id: 'corner', label: 'Quiet', note: 'The photograph, the title small and low' },
+  { id: 'label', label: 'Small label', note: 'The title and the small line under it, bottom left' },
+  { id: 'headline', label: 'Big headline', note: 'The title big at the foot, the small line under it' },
+  { id: 'middle', label: 'Name in the middle', note: 'The title in the middle, the small line under it' },
+  { id: 'across', label: 'Name across', note: 'The logo and the title on one line across her' },
+  { id: 'side', label: 'Name at the side', note: 'The title small at the left, the picture left as it is' },
 ]
+/** What the five were called before they took the templates' lettering (2026-12-24): a cover saved then still opens. */
+const OLD_LAYOUTS: Record<string, CoverLayout> = { centre: 'middle', split: 'headline', tiers: 'headline', corner: 'label' }
 
 export interface PostCover {
   layout: CoverLayout
@@ -63,11 +69,20 @@ const LAYOUT_IDS = COVER_LAYOUTS.map((l) => l.id)
 const words = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '')
 const oneOf = <T extends string>(v: unknown, all: readonly T[], otherwise: T): T => (typeof v === 'string' && (all as readonly string[]).includes(v) ? (v as T) : otherwise)
 
+/**
+ * A slide MYRA has already drawn: a cover, a template, the app slide. They are all filed under
+ * instagram-posts; only a plain photograph kept for a post (theme-…) is filed there without words.
+ * Never the picture behind a cover: lettering set over lettering (her LEARN THE NAME cover, 2026-12-24).
+ */
+export const isDrawnSlide = (u: string) => /\/instagram-posts\/(?!theme-)/.test(u)
+/** A picture a cover can be set on: one of MYRA's own, or a brand's from its shop, and not a slide with words. */
+export const isCoverPicture = (u: string | null | undefined): u is string => !!u && /^https:\/\/(res\.cloudinary\.com|cdn\.shopify\.com)\//i.test(u) && !isDrawnSlide(u)
+
 /** Whatever arrives from the page or the database, as a cover that can be drawn. */
 export function cleanCover(raw: unknown): PostCover {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   return {
-    layout: oneOf(r.layout, LAYOUT_IDS, 'centre'),
+    layout: oneOf(typeof r.layout === 'string' ? OLD_LAYOUTS[r.layout] ?? r.layout : null, LAYOUT_IDS, 'label'),
     photo: typeof r.photo === 'string' && /^https:\/\//i.test(r.photo) ? r.photo.slice(0, 600) : '',
     title: words(r.title, COVER_TITLE_MAX),
     kicker: words(r.kicker, COVER_KICKER_MAX) || null,
@@ -93,7 +108,7 @@ export function coverFromQuery(q: URLSearchParams): PostCover {
 /**
  * The five covers to choose from: one of each layout over the pictures she has, so no two
  * options are the same picture in the same place when there is more than one to go round.
- * The logo is on where the layout has a place made for it.
+ * The logo is on where the template it comes from carries one.
  */
 export function coverOptions(base: Pick<PostCover, 'title' | 'kicker' | 'ink' | 'place' | 'crop'> & { logo?: boolean | null }, photos: string[]): PostCover[] {
   if (!photos.length) return []
@@ -101,7 +116,7 @@ export function coverOptions(base: Pick<PostCover, 'title' | 'kicker' | 'ink' | 
     ...base,
     layout: l.id,
     photo: photos[i % photos.length],
-    logo: base.logo ?? l.id === 'tiers',
+    logo: base.logo ?? (l.id !== 'middle' && l.id !== 'side'),
   }))
 }
 

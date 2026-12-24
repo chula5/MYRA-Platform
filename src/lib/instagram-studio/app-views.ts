@@ -39,7 +39,7 @@ export interface AppSlide {
   /** Which phone; null is a plain colour slide (a cover). */
   view: string | null
   ground: AppGround
-  /** The small line above the headline. */
+  /** The small line under the headline. */
   kicker: string | null
   /** The headline; null uses the view's own line. */
   title: string | null

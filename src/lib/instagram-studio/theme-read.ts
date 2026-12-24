@@ -12,7 +12,7 @@
 //   NICHE BRANDS      a label from MYRA's own library she should know (one, or a few together)
 //   ICONS             a woman whose style is a reference, and one outfit of hers to recreate
 //   NEW PIECES        a piece that has just arrived in the library, styled three ways
-// and the title is no longer the name of the trend: the small line above it says what the post
+// and the title is no longer the name of the trend: the small line under it says what the post
 // is, so the title is free to make someone stop.
 
 import { isSecondHand } from '@/lib/second-hand'
@@ -31,7 +31,7 @@ export interface LibraryContext {
 }
 
 /** What makes a title, said once so the feed reader and her own typed ideas are held to the same thing. */
-export const TITLE_RULES = `THE TITLE is the two to five words on the cover: capitals, at most ${TITLE_MAX - 2} characters. The small line above it already says what kind of post this is and the brief says what is in it, so the title never has to explain. Its one job is to make a woman who reads Vogue and three fashion Substacks stop and want the next slide. She is never educated and never sold to.
+export const TITLE_RULES = `THE TITLE is the two to five words on the cover: capitals, at most ${TITLE_MAX - 2} characters. The small line under it already says what kind of post this is and the brief says what is in it, so the title never has to explain. Its one job is to make a woman who reads Vogue and three fashion Substacks stop and want the next slide. She is never educated and never sold to.
 - Never the name of the garment, colour, cloth or trend on its own or with THE in front. THE VELVET DRESS, CHOCOLATE BROWN, SUEDE SEASON, THE FITTED JACKET are labels, not titles.
 - Write it as one of these, and vary which: an hour or a place ("TABLE FOR TWO, 9PM", "GATE 14, 6AM", "THE LIFT AT CLARIDGE'S"); something a person says ("WHERE IS THAT FROM", "I'LL KEEP MY COAT ON"); a verdict with a point of view ("NOBODY REMEMBERS THE DRESS", "BLACK WAS THE EASY ANSWER"); an instruction with an edge ("WEAR IT TO THE OFFICE FIRST"); a number with stakes ("ONE SKIRT, FOUR DINNERS"); an insider's aside ("THE ONE THE BUYERS KEPT").
 - Specific beats clever: an hour, a room, a street, a year, a detail. Declarative, a little oblique, confident.
