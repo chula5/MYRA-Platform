@@ -547,6 +547,24 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
   )
 }
 
+/** The post as it will look, large and pinned at the top beside the choices, always clear of the bar of words below. */
+function PostPreview({ src, template }: { src: string | null; template: string | null }) {
+  const picture = src ?? template
+  const frame = 'aspect-[4/5] w-full overflow-hidden rounded-[12px] border border-[#E2E0DB] bg-white'
+  // eslint-disable-next-line @next/next/no-img-element
+  const image = picture && <img src={picture} alt={src ? 'The post as it will look' : 'The template'} className="h-full w-full object-contain" />
+  return (
+    <aside className="sticky top-6 hidden flex-shrink-0 md:block" style={{ width: 'max(240px, min(34vw, calc((100vh - 270px) * 0.8)))' }}>
+      <p className={`${LABEL} mb-3`}>{src ? 'YOUR POST' : template ? 'THE TEMPLATE' : 'PREVIEW'}</p>
+      {src
+        ? <a href={src} target="_blank" rel="noreferrer" title="Open it full size" className={`block ${frame}`}>{image}</a>
+        : image
+        ? <div className={frame}>{image}</div>
+        : <div className={`${frame} flex items-center justify-center text-[12px] tracking-[0.06em] text-[#A8A8A4]`}>Choose a template to see it here</div>}
+    </aside>
+  )
+}
+
 // ─── the page ────────────────────────────────────────────────────────────────
 
 export default function InstagramClient({ initial, groups, photosError, notice }: {
@@ -689,16 +707,16 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <ThemesTab initial={null} onPosted={() => { void reread(); setTab('posts') }} />
       ) : tab === 'make' ? (
         <>
-          <Templates templates={state.templates} chosen={templateId} choose={chooseTemplate} act={act} upload={upload} uploading={uploading} />
-          <Photos groups={groups} chosen={picked} choose={choosePhoto} error={photosError} most={mostPhotos} />
+          {/* The whole window, past the admin column, so the large preview takes nothing from the choices. */}
+          <div className="md:mx-[calc(50%-50vw+40px)] md:flex md:items-start md:gap-10">
+            <div className="min-w-0 flex-1">
+              <Templates templates={state.templates} chosen={templateId} choose={chooseTemplate} act={act} upload={upload} uploading={uploading} />
+              <Photos groups={groups} chosen={picked} choose={choosePhoto} error={photosError} most={mostPhotos} />
+            </div>
+            <PostPreview src={ready && preview ? `${API}/layout?${preview}` : null} template={ready ? layoutExample(ready.id) : template?.image_url ?? null} />
+          </div>
           {(template || ready || photo) && (
             <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E0DB] bg-white/95 backdrop-blur">
-              {ready && preview && (
-                <a href={`${API}/layout?${preview}`} target="_blank" rel="noreferrer" title="Open it full size" className="absolute bottom-full right-6 mb-4 hidden w-[240px] overflow-hidden rounded-[10px] border border-[#E2E0DB] bg-white shadow-lg md:block">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`${API}/layout?${preview}`} alt="The post as it will look" className="aspect-[4/5] w-full object-cover" />
-                </a>
-              )}
               {ready && (ready.screen || ready.captions || (ready.pieces > 0 && photo)) && (
                 <div className="flex flex-wrap items-end gap-4 border-b border-[#E2E0DB] px-6 py-3">
                   {ready.screen && <ScreenPicker value={words.screen} photo={!!photo} onPick={(screen) => setWords((w) => ({ ...w, screen }))} />}
