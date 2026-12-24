@@ -68,6 +68,9 @@ export interface WaysRun {
   tried: number
   posts: WaysPost[]
 }
+/** A piece the search found; `styled` when it has been styled three ways before. */
+export interface WaysFound extends PhotoPiece { styled: boolean }
+
 /** What puts a change back: the pieces an outfit had, or which outfits go and which return. */
 export interface WaysUndo { lookId?: string; items?: ReviewItem[]; drop?: string[]; bring?: string[] }
 

@@ -3,13 +3,13 @@
 // INSTAGRAM STUDIO — 3 WAYS: choose themes and occasions, MYRA finds the pieces and builds an
 // outfit for each occasion; look through them, photograph them, make the posts, give them times.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 import type { StudioPost } from '@/lib/instagram-studio/types'
 import type { PhotoPiece } from '@/lib/review-photos'
 import { LAYOUTS, layoutExample } from '@/lib/instagram-studio/layouts'
 import ItemPickerModal, { type PickerOption } from '@/components/admin/ItemPickerModal'
-import { OCCASIONS, WAYS_LAYOUTS, WAYS_MOST, WAYS_THEMES, chosenLook, madeWith, type WaysLayout, type WaysLook, type WaysPost, type WaysState, type WaysUndo } from '@/lib/instagram-studio/ways-themes'
+import { OCCASIONS, WAYS_LAYOUTS, WAYS_MOST, WAYS_THEMES, chosenLook, madeWith, type WaysFound, type WaysLayout, type WaysLook, type WaysPost, type WaysState, type WaysUndo } from '@/lib/instagram-studio/ways-themes'
 import SchedulePanel from './SchedulePanel'
 
 const WAYS_API = '/api/admin/instagram/ways'
@@ -88,6 +88,27 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
   const [busy, setBusy] = useState<string | null>(null)
   const [themes, setThemes] = useState<string[]>(['midi-skirt'])
   const [own, setOwn] = useState('')
+  /** What the search found, and the pieces she pressed. */
+  const [found, setFound] = useState<{ q: string; pieces: WaysFound[]; note: string | null } | null>(null)
+  const [pressed, setPressed] = useState<string[]>([])
+  const asked = useRef(0)
+  useEffect(() => {
+    const q = own.trim()
+    const mine = ++asked.current
+    setPressed([])
+    if (q.length < 2) { setFound(null); return }
+    const t = setTimeout(async () => {
+      let next: { q: string; pieces: WaysFound[]; note: string | null } = { q, pieces: [], note: 'The search did not go through. Try again' }
+      try {
+        const r = await fetch(`${WAYS_API}?q=${encodeURIComponent(q)}`, { cache: 'no-store' })
+        const j = await r.json()
+        if (r.ok) next = { q, pieces: j.found ?? [], note: j.note ?? null }
+      } catch { /* said above */ }
+      if (mine === asked.current) setFound(next)
+    }, 250)
+    return () => clearTimeout(t)
+  }, [own])
+  const searching = own.trim().length >= 2 && found?.q !== own.trim()
   const [occasions, setOccasions] = useState<string[]>([...WAYS_THEMES[0].occasions])
   /** Null: a different occasion each. Otherwise what all three are dressed for, '' for anything. */
   const [mood, setMood] = useState<string | null>(null)
@@ -155,7 +176,9 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
   }, [moving, reread])
 
   const picked = WAYS_THEMES.filter((t) => themes.includes(t.id))
-  const total = (own.trim() ? 1 : picked.length) * count
+  // The pieces she pressed; with none pressed, the first ones not styled yet.
+  const chosen = !own.trim() || searching ? [] : pressed.length ? pressed : found?.note ? [] : (found?.pieces ?? []).filter((p) => !p.styled).slice(0, count).map((p) => p.item_id)
+  const total = own.trim() ? chosen.length : picked.length * count
   const single = !!own.trim() || picked.length === 1
   const pickTheme = (id: string) => {
     setOwn('')
@@ -166,9 +189,10 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
   }
   const start = async () => {
     setError(null)
-    const list = own.trim() ? [{ title: own.trim(), ask: own.trim(), occasions, mood }] : picked.map((t) => ({ title: t.title, ask: t.ask, occasions: single ? occasions : [...t.occasions], mood: single ? mood : t.mood ?? null }))
-    for (const t of list) { setBusy(`FINDING ${t.title.toUpperCase()}…`); if (!(await send({ action: 'start', ...t, count }))) break }
-    setBusy(null)
+    const list = own.trim() ? [{ title: own.trim(), ask: own.trim(), occasions, mood, itemIds: chosen }] : picked.map((t) => ({ title: t.title, ask: t.ask, occasions: single ? occasions : [...t.occasions], mood: single ? mood : t.mood ?? null }))
+    for (const t of list) { setBusy(`FINDING ${t.title.toUpperCase()}…`); if (!(await send({ action: 'start', ...t, count }))) { setBusy(null); return } }
+    setBusy(null); setOwn('')
+    document.getElementById('ways-outfits')?.scrollIntoView({ behavior: 'smooth' })
   }
   const photograph = async (looks: WaysLook[]) => { setError(null); setBusy('SENDING TO BE PHOTOGRAPHED…'); await send({ action: 'photograph', lookIds: looks.map((l) => l.lookId) }); setBusy(null) }
   const make = async (list: WaysPost[]) => {
@@ -186,10 +210,35 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
     <div className="space-y-10">
       <section>
         <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">1 · THE PIECE</h2>
-        <p className="mt-1 text-[13px] text-[#0A0A0A] normal-case">Choose one theme or several. MYRA finds pieces you have not posted yet and styles each one three ways.</p>
+        <p className="mt-1 text-[13px] text-[#0A0A0A] normal-case">Type a brand, a piece or a type of piece, or choose a theme. MYRA styles each piece three ways.</p>
+        <form className="mt-4 max-w-[720px]" onSubmit={(e) => { e.preventDefault(); if (!busy && total) void start() }}>
+          <input type="search" className="w-full rounded-full border border-[#0A0A0A] bg-white px-6 py-3.5 text-[15px] text-[#0A0A0A] normal-case placeholder:text-[#0A0A0A]/60 focus:outline-none focus:ring-1 focus:ring-[#0A0A0A]" value={own} maxLength={60} placeholder="Toteme coat, burgundy skirt, silk blouse" aria-label="Search for a piece" onChange={(e) => setOwn(e.target.value)} />
+        </form>
+        {own.trim().length >= 2 && (
+          <div className="mt-4" aria-live="polite">
+            {searching ? <p className="py-6 text-[13px] text-[#0A0A0A] normal-case">Looking…</p>
+              : !found?.pieces.length ? <p className="py-6 text-[13px] text-[#0A0A0A] normal-case">{found?.note ?? `Nothing in MYRA matches “${own.trim()}”`}</p>
+              : <>
+                <p className="text-[13px] text-[#0A0A0A] normal-case">{found.note ? `${found.note}. ` : ''}Press the pieces you want, up to {WAYS_MOST}.{found.note ? '' : ` Press none and MYRA takes the first ${count === 1 ? 'one' : count} not styled yet.`}</p>
+                <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-12">
+                  {found.pieces.map((p) => {
+                    const on = pressed.includes(p.item_id)
+                    return (
+                      <button key={p.item_id} type="button" aria-pressed={on} title={[p.brand, p.name, p.price].filter(Boolean).join(' · ')} onClick={() => setPressed((x) => (on ? x.filter((id) => id !== p.item_id) : x.length < WAYS_MOST ? [...x, p.item_id] : x))} className="min-w-0 text-left">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={thumbUrl(p.image_url, 320)} alt="" loading="lazy" className={`aspect-[3/4] w-full rounded-[8px] bg-white object-contain ring-offset-2 ${on ? 'ring-2 ring-[#0A0A0A]' : 'ring-1 ring-[#E2E0DB] hover:ring-[#0A0A0A]'}`} />
+                        <span className="mt-1.5 block truncate text-[12px] text-[#0A0A0A] normal-case">{p.brand}</span>
+                        <span className="block truncate text-[12px] text-[#0A0A0A] normal-case">{p.name}</span>
+                        <span className="block text-[12px] text-[#0A0A0A] normal-case">{p.price}{p.styled ? ' · styled before' : ''}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </>}
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
           {WAYS_THEMES.map((t) => <button key={t.id} type="button" aria-pressed={!own.trim() && themes.includes(t.id)} className={CHIP(!own.trim() && themes.includes(t.id))} onClick={() => pickTheme(t.id)}>{t.title.replace(/^THE /, '')}</button>)}
-          <input className={`${INPUT} w-[240px]`} value={own} maxLength={60} placeholder="Or your own: burgundy skirt" aria-label="Your own theme" onChange={(e) => setOwn(e.target.value)} />
         </div>
         <div className="mt-6 flex flex-wrap items-end gap-x-6 gap-y-4">
           <div>
@@ -219,9 +268,9 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
               </div>
             ) : <p className="mt-3 max-w-[560px] text-[13px] text-[#0A0A0A] normal-case">{picked.length ? picked.map((t) => `${t.title.replace(/^THE /, '').toLowerCase()}: ${t.mood ? `three ${t.mood.toLowerCase()} looks, no occasions` : t.occasions.join(', ')}`).join(' · ') : 'Choose a theme first'}</p>}
           </div>
-          <label className="block"><span className={LABEL}>POSTS {picked.length > 1 && !own.trim() ? 'PER THEME' : ''}</span><br />
+          {!pressed.length && <label className="block"><span className={LABEL}>POSTS {picked.length > 1 && !own.trim() ? 'PER THEME' : ''}</span><br />
             <select className={`${INPUT} mt-1.5`} value={count} onChange={(e) => setCount(Number(e.target.value))}>{Array.from({ length: WAYS_MOST }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select>
-          </label>
+          </label>}
           <button type="button" className={BTN_DARK} disabled={!!busy || !total} onClick={() => void start()}>{busy ?? `MAKE THE OUTFITS FOR ${total} POST${total === 1 ? '' : 'S'}`}</button>
         </div>
         {error && <p className="mt-4 text-[13px] text-[#B83A3A] normal-case" role="alert">{error}</p>}
@@ -232,7 +281,7 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
         <p className="mt-1 text-[13px] text-[#0A0A0A] normal-case">Your posts are made in this one. The look sheet is the one that can say the occasions.</p>
         <div className="mt-4 flex flex-wrap gap-4">
           {WAYS_LAYOUTS.map((id) => (
-            <button key={id} type="button" aria-pressed={layout === id} onClick={() => setLayout(id)} className="w-[150px] text-left">
+            <button key={id} type="button" aria-pressed={layout === id} onClick={() => setLayout(id)} className="w-[112px] text-left">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={layoutExample(id)} alt="" className={`aspect-[4/5] w-full rounded-[10px] object-cover ring-offset-2 ${layout === id ? 'ring-2 ring-[#0A0A0A]' : 'ring-1 ring-[#E2E0DB] hover:ring-[#0A0A0A]'}`} />
               <span className="mt-2 block text-[12px] text-[#0A0A0A] normal-case">{LAYOUTS.find((l) => l.id === id)?.label.replace(/^3 ways, /, '').replace(/^./, (c) => c.toUpperCase())}</span>
@@ -241,7 +290,7 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
         </div>
       </section>
 
-      <section>
+      <section id="ways-outfits" className="scroll-mt-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">4 · THE OUTFITS</h2>

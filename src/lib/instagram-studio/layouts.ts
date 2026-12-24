@@ -89,7 +89,7 @@ export const LAYOUTS: LayoutDef[] = [
   { id: 'ways-paper', label: '3 ways, on paper', about: 'The piece cut out on creased paper beside three prints of the outfits', photos: 3, min: 3, pieces: 1, kicker: 'STYLE IT 3 WAYS', title: '', kickerLabel: 'SMALL LINE', titleLabel: 'THE PIECE', ways: true, live: true },
   { id: 'ways-one', label: '3 ways, a slide each', about: 'Three slides: a big number, the outfit, and what the piece is worn with', photos: 3, min: 3, pieces: 4, kicker: '', title: '', kickerLabel: '', titleLabel: 'THE PIECE', each: true, ways: true, live: true },
   // Brand slides, sent the same day: for "5 niche brands", "on our radar".
-  { id: 'brand-cover', label: 'Cover', about: 'The first slide: the title big on rose', photos: 0, min: 0, pieces: 0, kicker: 'YOU NEED TO KNOW', title: '5 NICHE BRANDS', kickerLabel: 'SMALL LINE', titleLabel: 'BIG TITLE', brand: true },
+  { id: 'brand-cover', label: 'Cover', about: 'The first slide: the title big over a photograph, or on rose when it has none', photos: 1, min: 0, pieces: 0, kicker: 'YOU NEED TO KNOW', title: '5 NICHE BRANDS', kickerLabel: 'SMALL LINE', titleLabel: 'BIG TITLE', brand: true },
   { id: 'brand-name', label: 'Name in the middle', about: 'One of their pictures, darkened, the name in the middle', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
   { id: 'brand-side', label: 'Name at the side', about: 'One of their pictures as it is, the name small at the left', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
   { id: 'brand-collage', label: 'Collage on paper', about: 'Two of their pictures on creased paper, their pieces cut out over them', photos: 2, min: 1, pieces: 3, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
@@ -228,7 +228,8 @@ export function layoutWants(l: PostLayout): string | null {
   const def = layoutDef(l.layout)
   if (!def) return 'Choose a template'
   if (def.id === 'phone') return l.screen === 'photo' && !l.photos.length ? 'Choose the photograph for the screen' : null
-  if (def.photos && !l.photos.length) return def.photos === 1 ? 'Choose a photograph' : 'Choose its photographs'
+  // A brand post's cover stands without a photograph (the title on rose).
+  if (def.photos && def.id !== 'brand-cover' && !l.photos.length) return def.photos === 1 ? 'Choose a photograph' : 'Choose its photographs'
   if (def.brand) return def.id === 'brand-cover' || l.title || l.captions.some(Boolean) ? null : 'Write the brand\u2019s name'
   if (def.pieces && !def.ways && !l.pieces.length) return def.pieces === 1 ? 'Choose the piece' : 'Choose a photograph with its pieces'
   return null

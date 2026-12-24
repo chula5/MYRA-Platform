@@ -7,11 +7,17 @@
 import type { LayoutId } from './layouts'
 
 export interface CollectionSlide { layout: LayoutId; brand: string; names?: string[]; photos: string[]; pieces?: { image: string; name: string }[] }
-export interface BrandCollection { id: string; kicker: string; title: string; slides: CollectionSlide[] }
+export interface BrandCollection {
+  id: string; kicker: string; title: string
+  /** The photograph the cover's title sits on: one of these brands' own, not one already on a slide. */
+  cover?: string
+  slides: CollectionSlide[]
+}
 
 export const BRAND_COLLECTIONS: BrandCollection[] = [
   {
     id: 'niche-five', kicker: 'YOU NEED TO KNOW', title: '5 NICHE BRANDS',
+    cover: 'https://cdn.shopify.com/s/files/1/0649/4758/5278/files/HEIRLOME-RS27_007.jpg',
     slides: [
       {
         layout: 'brand-name', brand: 'Heirlome',
@@ -56,6 +62,7 @@ export const BRAND_COLLECTIONS: BrandCollection[] = [
   },
   {
     id: 'radar', kicker: 'THIS WEEK', title: 'ON OUR RADAR',
+    cover: 'https://cdn.shopify.com/s/files/1/0627/9295/8143/files/DSC_3417_SHOPIFY_sRGB.jpg',
     slides: [
       {
         layout: 'brand-collage', brand: 'Kallmeyer',
@@ -104,6 +111,7 @@ export const BRAND_COLLECTIONS: BrandCollection[] = [
   },
   {
     id: 'bags-shoes', kicker: 'BEYOND THE BIG NAMES', title: '5 ACCESSORY BRANDS',
+    cover: 'https://cdn.shopify.com/s/files/1/0613/8869/files/AW26_Refresh-47.jpg',
     slides: [
       {
         layout: 'brand-name', brand: 'Yuzefi',
@@ -150,6 +158,7 @@ export const BRAND_COLLECTIONS: BrandCollection[] = [
   },
   {
     id: 'learn-the-name', kicker: 'BEFORE EVERYONE ELSE', title: 'LEARN THE NAME',
+    cover: 'https://cdn.shopify.com/s/files/1/0552/9387/0133/files/LIBEROWE_LOOK_BOOK_HR_JEAN_MARQUES-33_62a5cb13-b77c-43e7-bfb9-c5c963099dc5.jpg',
     slides: [
       {
         layout: 'brand-four', brand: '', names: ['Conner Ives', 'Liberowe', 'Julie Kegels', 'Caro Editions'],

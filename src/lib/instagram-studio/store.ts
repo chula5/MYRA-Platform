@@ -514,6 +514,23 @@ export async function addLooks(postId: string, chosen: { lookId: string; url: st
   }
 }
 
+/**
+ * The photograph under a brand post's cover: one of the brands' own pictures (or one of MYRA's),
+ * or none, which is the title on rose. The words stay as they are.
+ */
+export async function setBrandCover(postId: string, index: number, url: string | null): Promise<Result> {
+  if (url && !isPictureAddress(url)) return { error: 'Choose one of the brand\u2019s own pictures' }
+  const post = await claim(postId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  const was = post.images[index]?.layout
+  if (was?.layout !== 'brand-cover') {
+    await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
+    return { error: 'That slide is not a brand post\u2019s cover' }
+  }
+  post.images = post.images.map((s, i) => (i === index ? layoutImage(cleanLayout({ ...was, photos: url ? [url] : [] }), s.url) : s))
+  return fillSlide(post, index)
+}
+
 /** Another take of one slide; the old picture stays until the new one lands. */
 export async function retakeSlide(postId: string, index: number): Promise<Result> {
   const film = await getPost(postId)
