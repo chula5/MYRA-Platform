@@ -8,7 +8,7 @@
 import { createAdminClient } from '@/lib/supabase-server'
 import { toGbpAmount } from '@/lib/currency'
 import { seasonOf, inSeason, inCurrentSeason, type Season, type SeasonInput } from '@/lib/season'
-import { fetchShopSignals, type SeasonByHandle, type ShopSignals } from '@/lib/brand-watch-collections'
+import { fetchMensHandles, fetchShopSignals, type SeasonByHandle, type ShopSignals } from '@/lib/brand-watch-collections'
 import { classifyProductGender, type GenderRead } from '@/app/admin/ai/classify-gender'
 import { classifyItemTypeFromImage } from '@/app/admin/ai/classify-item-type'
 import { classifyProductColour } from '@/app/admin/ai/classify-colour'
@@ -18,7 +18,7 @@ import {
 } from '@/lib/brand-watch-browser'
 import { buildLearning, type DecidedRow, type LearnedVerdict } from '@/lib/brand-watch-learning'
 import { automationOn } from '@/lib/brand-watch-trust'
-import { WOMEN_RE, MEN_RE, KIDS_RE } from '@/lib/brand-watch-gender'
+import { WOMEN_RE, MEN_RE, KIDS_RE, mensByAddress } from '@/lib/brand-watch-gender'
 
 // ---------------------------------------------------------------- types
 
@@ -624,7 +624,7 @@ function classifyAndScore(p: {
   // looks. Read on structured fields only — never body copy, where a women's
   // piece can mention menswear in passing.
   const genderHay = [p.product_type, p.tags.join(' '), p.title, p.handle].join(' ').toLowerCase()
-  const menswear = !WOMEN_RE.test(genderHay) && MEN_RE.test(genderHay)
+  const menswear = mensByAddress(p.url, p.title) || (!WOMEN_RE.test(genderHay) && MEN_RE.test(genderHay))
   // Children's ranges are set aside the same way, a women's marker winning.
   const kids = !WOMEN_RE.test(genderHay) && KIDS_RE.test(genderHay)
 
@@ -810,6 +810,28 @@ export function normaliseBaseUrl(url: string): string | null {
   try { return new URL(u).origin } catch { return null }
 }
 
+/** One product as a Shopify shop lists it, read into MYRA's own terms. */
+export function readShopProduct(baseUrl: string, p: any): ScannedProduct {
+  let price: number | null = null
+  for (const v of p.variants ?? []) {
+    const vp = parseFloat(v.price)
+    if (!isNaN(vp) && (price === null || vp < price)) price = vp
+  }
+  const tags: string[] = Array.isArray(p.tags) ? p.tags : String(p.tags ?? '').split(',').map((s: string) => s.trim()).filter(Boolean)
+  const bodyText = String(p.body_html ?? '').replace(/<[^>]*>/g, ' ')
+  const optionColours = ((p.options ?? []) as any[])
+    .filter((o) => /colou?r/i.test(String(o?.name ?? '')))
+    .flatMap((o) => (o?.values ?? []).map((v: unknown) => String(v)))
+  return classifyAndScore({
+    id: p.id, handle: p.handle, title: p.title ?? '', vendor: p.vendor ?? '',
+    product_type: p.product_type ?? '', tags,
+    url: `${baseUrl}/products/${p.handle}`, price,
+    published_at: p.published_at ?? p.created_at ?? null,
+    images: (p.images ?? []).map((i: any) => i?.src).filter(Boolean).slice(0, 8),
+    variants: p.variants ?? [], bodyText, optionColours,
+  })
+}
+
 // Fetch the whole catalogue, 250 products a page. Throws with a readable
 // message when the store isn't Shopify or the feed is blocked.
 export async function fetchCatalogue(baseUrl: string): Promise<ScannedProduct[]> {
@@ -829,30 +851,36 @@ export async function fetchCatalogue(baseUrl: string): Promise<ScannedProduct[]>
       if (page === 1) throw new Error(`${baseUrl} answered /products.json with something that isn't JSON — not Shopify, or blocked`)
       break
     }
-    for (const p of batch) {
-      let price: number | null = null
-      for (const v of p.variants ?? []) {
-        const vp = parseFloat(v.price)
-        if (!isNaN(vp) && (price === null || vp < price)) price = vp
-      }
-      const tags: string[] = Array.isArray(p.tags) ? p.tags : String(p.tags ?? '').split(',').map((s: string) => s.trim()).filter(Boolean)
-      const bodyText = String(p.body_html ?? '').replace(/<[^>]*>/g, ' ')
-      const optionColours = ((p.options ?? []) as any[])
-        .filter((o) => /colou?r/i.test(String(o?.name ?? '')))
-        .flatMap((o) => (o?.values ?? []).map((v: unknown) => String(v)))
-      out.push(classifyAndScore({
-        id: p.id, handle: p.handle, title: p.title ?? '', vendor: p.vendor ?? '',
-        product_type: p.product_type ?? '', tags,
-        url: `${baseUrl}/products/${p.handle}`, price,
-        published_at: p.published_at ?? p.created_at ?? null,
-        images: (p.images ?? []).map((i: any) => i?.src).filter(Boolean).slice(0, 8),
-        variants: p.variants ?? [], bodyText, optionColours,
-      }))
-    }
+    for (const p of batch) out.push(readShopProduct(baseUrl, p))
     if (batch.length < 250) break
   }
   if (!out.length) throw new Error(`no products found at ${baseUrl}/products.json`)
+  // What the shop hangs in its Men section is menswear, whatever the piece says of itself.
+  const mens = await fetchMensHandles(baseUrl)
+  if (mens) for (const p of out) if (mens.has(p.handle)) p.menswear = true
   return out
+}
+
+/**
+ * Menswear that reached the library before the scan could tell: archived, so nothing composes or
+ * shows it, and no later scan brings it back. Her owned clothes are never touched. A read that
+ * calls most of a shop menswear is a misread, and changes nothing.
+ */
+export async function retireMenswear(admin: any, products: ScannedProduct[]): Promise<number> {
+  const his = products.filter((p) => p.menswear)
+  if (!his.length || his.length > products.length * 0.7) return 0
+  let retired = 0
+  for (let i = 0; i < his.length; i += 60) {
+    const ids = his.slice(i, i + 60).map((p) => p.shopifyProductId), urls = his.slice(i, i + 60).map((p) => p.url)
+    for (const [col, values] of [['shopify_product_id', ids], ['retailer_url', urls]] as const) {
+      const { data, error } = await admin.from('item').update({ status: 'archived' }).in(col, values).eq('ownership', 'retail').in('status', ['draft', 'ready', 'live', 'out_of_stock']).select('item_id')
+      if (error) throw new Error(`menswear: ${error.message}`)
+      retired += (data ?? []).length
+      await admin.from('brand_watch_queue').update({ status: 'skipped', decided_at: new Date().toISOString() }).in(col, values).eq('status', 'queued')
+    }
+  }
+  if (retired) console.log(`[brand-watch] ${retired} men's pieces archived (${his[0].url})`)
+  return retired
 }
 
 // ---------------------------------------------------------------- queueing
@@ -1833,6 +1861,7 @@ export async function checkWatchedBrand(watchedIn: WatchedBrandRow): Promise<Bra
   const products = await fetchCatalogue(watchedIn.base_url)
   const adopted = await adoptRealBrandName(admin as any, watchedIn, vendorMode(products))
   const watched = { ...watchedIn, ...adopted }
+  await retireMenswear(admin, products)
 
   // Page through the seen ids — PostgREST caps a single response at 1,000 rows,
   // and a full catalogue is easily double that.

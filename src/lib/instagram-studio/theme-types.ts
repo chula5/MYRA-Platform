@@ -1,6 +1,12 @@
 // INSTAGRAM STUDIO — the shapes the THEMES tab and the server share (themes.ts). No server
 // code here, so the page can import it.
 
+/** What a theme is built on, kept in its `meta` column (migration 0135). */
+export interface ThemeMeta {
+  style?: { note: string; asks: string[]; signs: string[]; avoid: string; hers?: boolean }
+  [other: string]: unknown
+}
+
 export interface StudioTheme {
   theme_id: string
   /** The words for the cover, in capitals. */
@@ -17,6 +23,7 @@ export interface StudioTheme {
   status: 'new' | 'made' | 'dismissed'
   project_id: string | null
   created_at: string
+  meta?: ThemeMeta | null
   /** A made theme's Outfit Review project: null when the project has been deleted. */
   progress?: { status: string; looks: number; picked: number; photos: number } | null
 }

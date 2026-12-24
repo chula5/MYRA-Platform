@@ -6,6 +6,7 @@
 // Moved out of the server-actions file so the Monday scan can keep pieces too.
 
 import { houseBanOf } from '@/lib/brand-watch-bans'
+import { MEN_RE, WOMEN_RE, mensByAddress } from '@/lib/brand-watch-gender'
 import { typeFromStoredRow } from '@/lib/brand-watch'
 import { classifyItemTypeFromImage } from '@/app/admin/ai/classify-item-type'
 import { checkStockDetailed } from '@/app/admin/items/stock-check'
@@ -72,7 +73,9 @@ export async function keepQueueRows(
     for (const q of rows ?? []) {
       // A house ban (fuchsia, performance sportswear) is never kept — it is
       // skipped, which also teaches the learning.
-      const ban = houseBanOf({ title: q.product_name, materialPrimary: q.material_primary, itemType: q.item_type })
+      // MYRA is womenswear only: a man's piece is skipped the same way.
+      const mens = mensByAddress(q.retailer_url, q.product_name) || (MEN_RE.test(q.product_name ?? '') && !WOMEN_RE.test(q.product_name ?? '') && !/inspired/i.test(q.product_name ?? ''))
+      const ban = mens ? 'menswear' : houseBanOf({ title: q.product_name, materialPrimary: q.material_primary, itemType: q.item_type })
       if (ban) {
         await admin.from('brand_watch_queue')
           .update({ status: 'skipped', decided_at: new Date().toISOString() })

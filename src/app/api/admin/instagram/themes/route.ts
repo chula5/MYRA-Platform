@@ -3,7 +3,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { isAdminRequest } from '@/lib/admin-request'
-import { addOwnTheme, addSource, dismissTheme, loadThemes, makeThemeProject, pullThemes, setSource } from '@/lib/instagram-studio/themes'
+import { addOwnTheme, addSource, dismissTheme, loadThemes, makeThemeProject, pullThemes, setSource, setThemeStyle } from '@/lib/instagram-studio/themes'
 import { createThemePost } from '@/lib/instagram-studio/cover-store'
 
 export const dynamic = 'force-dynamic'
@@ -24,7 +24,8 @@ export async function POST(req: NextRequest) {
   switch (str(body?.action)) {
     case 'pull': result = await pullThemes(); break
     case 'own': result = await addOwnTheme(str(body?.idea)); break
-    case 'make': result = await makeThemeProject(themeId); break
+    case 'make': result = await makeThemeProject(themeId, body?.again === true); break
+    case 'style': result = await setThemeStyle(themeId, str(body?.text)); break
     case 'dismiss': result = await dismissTheme(themeId); break
     case 'post': result = await createThemePost({ projectId: str(body?.projectId), title: str(body?.title), brief: str(body?.brief) || null }); break
     case 'addSource': result = await addSource(str(body?.address)); break

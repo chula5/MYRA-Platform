@@ -37,6 +37,30 @@ function progressLine(t: StudioTheme): string {
   return p.status === 'failed' ? 'NOTHING IN THE LIBRARY FITTED THIS' : 'COMPOSING OUTFITS…'
 }
 
+/** What the theme looks like. MYRA chooses the pieces and judges the outfits by these words, so they are hers to change. */
+function StyleWords({ theme, busy, send }: { theme: StudioTheme; busy: boolean; send: (body: Record<string, unknown>) => Promise<any> }) {
+  const note = theme.meta?.style?.note ?? ''
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState(note)
+  useEffect(() => { if (!open) setText(note) }, [note, open])
+  if (!open) return (
+    <div>
+      {note && <p className="text-[13px] leading-snug text-[#4A4E57] normal-case"><span className={LABEL}>THE STYLE </span>{note}</p>}
+      <button type="button" className={`${LINK} mt-1 py-1`} disabled={busy} onClick={() => setOpen(true)}>{note ? 'CHANGE THE STYLE' : 'SAY WHAT THE STYLE IS'}</button>
+    </div>
+  )
+  return (
+    <div className="space-y-2">
+      <textarea className={`${INPUT} min-h-[120px]`} value={text} maxLength={600} onChange={(e) => setText(e.target.value)} aria-label={`The style of ${theme.title}`} placeholder="Greens, jeans, boots and big coats. Nothing that belongs in the city" />
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={BTN_DARK} disabled={busy || text.trim().length < 3 || text.trim() === note} onClick={async () => { if (await send({ action: 'style', themeId: theme.theme_id, text })) setOpen(false) }}>{busy ? 'SAVING…' : 'SAVE THE STYLE'}</button>
+        <button type="button" className={LINK} disabled={busy} onClick={() => setOpen(false)}>CANCEL</button>
+      </div>
+      {theme.status === 'made' && <p className="text-[11px] normal-case text-[#6B6B6B]">Then press COMPOSE AGAIN for outfits in this style.</p>}
+    </div>
+  )
+}
+
 function ThemeCard({ theme, busy, send, onPosted }: { theme: StudioTheme; busy: boolean; send: (body: Record<string, unknown>) => Promise<any>; onPosted: () => void }) {
   const ground = groundOf(theme.theme_id)
   const made = theme.status === 'made' && theme.progress !== null && theme.progress !== undefined
@@ -50,6 +74,7 @@ function ThemeCard({ theme, busy, send, onPosted }: { theme: StudioTheme; busy: 
       </div>
       <div className="flex flex-1 flex-col gap-2 p-4">
         {theme.angle && <p className="text-[13px] leading-snug text-[#4A4E57] normal-case">{theme.angle}</p>}
+        <StyleWords theme={theme} busy={busy} send={send} />
         <p className="text-[11px] leading-snug text-[#6B6B6B] normal-case"><span className={LABEL}>OUTFITS </span>{theme.brief}{theme.kind === 'three_ways' ? ' · three ways' : ''}</p>
         <p className="text-[10px] tracking-[0.14em] text-[#A8A8A4]">
           {theme.link ? <a href={theme.link} target="_blank" rel="noreferrer" className="underline hover:text-[#0A0A0A]">{sourceLine(theme)} ↗</a> : sourceLine(theme)} · {day(theme.created_at)}
@@ -63,6 +88,9 @@ function ThemeCard({ theme, busy, send, onPosted }: { theme: StudioTheme; busy: 
                   onClick={async () => { const j = await send({ action: 'post', projectId: theme.project_id, title: theme.title, brief: theme.brief }); if (j?.postId) onPosted() }}>
                   {busy ? 'MAKING THE POST…' : 'MAKE THE POST'}
                 </button>
+              )}
+              {!photos && !theme.progress?.picked && (theme.progress?.status === 'failed' || theme.progress?.status === 'done') && (
+                <button type="button" className={theme.progress.looks ? LINK : BTN_DARK} disabled={busy} onClick={() => void send({ action: 'make', themeId: theme.theme_id, again: true })}>{busy ? 'STARTING…' : 'COMPOSE AGAIN'}</button>
               )}
               <a className={photos > 0 ? BTN_SOFT : BTN_LINE} href={`/admin/outfit-review/projects/${theme.project_id}`}>{photos > 0 ? 'OPEN THE PROJECT' : 'CHOOSE THE LOOKS'}</a>
             </>

@@ -24,6 +24,8 @@ export interface PieceSpec {
   brand: string | null
   /** Length she asked for — held strictly first, relaxed if nothing fits. */
   length: 'long' | 'short' | null
+  /** "satin and silk coats", "red or black heels": any one of the colours and cloths will do, not all of them. */
+  either?: boolean
   /** Leftover words ("slip", "wide leg", "ruffled") — they rank, never filter. */
   descriptors: string[]
 }
@@ -53,7 +55,7 @@ const LONG_TERMS = ['maxi', 'midi', 'long', 'floor length', 'floor-length', 'col
 const SHORT_TERMS = ['mini', 'short', 'cropped']
 
 // The words that join pieces: commas, "and", "with", "plus", "&".
-const JOINERS = /\s*(?:,|;|\+|&|\band\b|\bwith\b|\bplus\b|\balongside\b|\bthen\b|\balso\b)\s*/
+const JOINERS = /\s*(?:,|;|\+|&|\band\b|\bor\b|\bwith\b|\bplus\b|\balongside\b|\bthen\b|\balso\b)\s*/
 
 export const fold = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -196,16 +198,50 @@ function mergeInto(target: PieceSpec, extra: PieceSpec) {
   target.label = `${target.label} ${extra.label}`.trim()
 }
 
+// "satin and silk coats": two cloths for one garment, never a satin thing worn
+// with a silk coat (2026-12-22: both of Chloe's silk coat themes failed on it).
+// Only when the garment that follows has a colour or cloth of its own and no
+// article: "something blue and a silk coat" stays two pieces.
+const ARTICLES = new Set(['a', 'an', 'the', 'some', 'my', 'one'])
+const VAGUE = new Set(['something', 'anything', 'piece', 'pieces', 'item', 'items', 'everything'])
+const onlyFacets = (s: PieceSpec) => s.itemTypes.length === 0 && !s.brand && !s.length && (s.colours.length > 0 || s.materials.length > 0)
+
+function asAlternatives(facets: PieceSpec, piece: PieceSpec, words: string[]): PieceSpec {
+  const out: PieceSpec = { ...piece, colours: piece.colours.slice(), materials: piece.materials.slice(), descriptors: piece.descriptors.slice(), either: true }
+  addAll(out.colours, facets.colours)
+  addAll(out.materials, facets.materials)
+  addAll(out.descriptors, facets.descriptors)
+  // Reads back as the same piece: "silk or satin coats".
+  out.label = [out.length, [...out.colours, ...out.materials].join(' or '), out.brand, ...out.descriptors, ...words.filter((w) => !w.startsWith('§') && Object.hasOwn(TYPE, w))].filter(Boolean).join(' ')
+  return out
+}
+
 /** Read a sentence as the pieces of an outfit. */
 export function parseOutfitAsk(raw: string, knownBrands: string[] = []): OutfitAsk {
   const { tokens, brands } = extractBrands(wordsOf(raw), knownBrands)
-  const chunks = tokens.join(' ').split(JOINERS).map((c) => c.split(' ').filter(Boolean)).filter((c) => c.length > 0)
-    .flatMap(splitAtGarments)
+  // Each chunk remembers whether "with" (or "plus"…) led into it: that word joins pieces, never alternatives.
+  const parts = tokens.join(' ').split(new RegExp(`(${JOINERS.source})`))
+  const chunks: { words: string[]; worn: boolean }[] = []
+  for (let i = 0; i < parts.length; i += 2) {
+    const joiner = (parts[i - 1] ?? '').trim()
+    splitAtGarments(parts[i].split(' ').filter(Boolean)).forEach((words, n) => chunks.push({ words, worn: n > 0 || !/^(?:,|&|and|or)$/.test(joiner) }))
+  }
   const pieces: PieceSpec[] = []
-  for (const words of chunks) {
+  let prevWords: string[] = []
+  for (const { words, worn } of chunks) {
     const spec = readChunk(words, brands)
     if (!spec) continue
     const prev = pieces[pieces.length - 1]
+    if (prev && !worn && onlyFacets(prev) && !prevWords.some((w) => VAGUE.has(w)) && !ARTICLES.has(words[0])
+      && (spec.colours.length > 0 || spec.materials.length > 0)) {
+      // More cloths in the list ("velvet, satin and silk coats") wait for the garment.
+      if (spec.itemTypes.length > 0 || onlyFacets(spec)) {
+        pieces[pieces.length - 1] = asAlternatives(prev, spec, words)
+        prevWords = words
+        continue
+      }
+    }
+    prevWords = words
     if (spec.itemTypes.length === 0 && prev && prev.itemTypes.length > 0 && !(spec.brand && prev.brand)) {
       mergeInto(prev, spec)
       continue
@@ -254,6 +290,14 @@ export function matchesPiece(item: AskItem, spec: PieceSpec, level: RelaxLevel =
   const depth = RELAX_LEVELS.indexOf(level)
   if (spec.itemTypes.length > 0 && !spec.itemTypes.includes(String(item.item_type ?? ''))) return false
   if (spec.brand && depth < 3 && fold(item.brand?.name ?? '') !== fold(spec.brand)) return false
+  if (spec.either) {
+    if (depth < 1) {
+      const fam = String(item.colour_family ?? '')
+      const one = spec.colours.some((c) => (COLOUR_REACH[c] ?? [c]).includes(fam)) || spec.materials.some((m) => hasMaterial(item, m))
+      if (!one || (spec.length && !lengthFits(item, spec.length))) return false
+    }
+    return true
+  }
   if (spec.colours.length > 0 && depth < 2) {
     const fam = String(item.colour_family ?? '')
     if (!spec.colours.some((c) => (COLOUR_REACH[c] ?? [c]).includes(fam))) return false

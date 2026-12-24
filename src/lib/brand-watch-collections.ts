@@ -184,6 +184,43 @@ async function collectionProducts(base: string, handle: string, timeoutMs: numbe
   return out
 }
 
+const MENS_SECTION = /\b(men|mens|men's|man|menswear|homme|hommes|uomo|herren|hombre)\b/i
+const WOMENS_SECTION = /\b(women|womens|women's|woman|womenswear|femme|femmes|donna|damen|mujer|ladies)\b/i
+/** "Menswear inspired", "borrowed from him", gifts for him: hers, or no evidence. */
+const NOT_A_MENS_SECTION = /\b(inspired|borrowed|style|styled|gifts?|unisex)\b/i
+
+/** The shop's own men's and women's sections, by the names it gives them. */
+export function pickGenderCollections(collections: NewInCollection[]): { men: string[]; women: string[] } {
+  const men: string[] = [], women: string[] = []
+  for (const c of collections) {
+    const hay = `${String(c.handle ?? '').replace(/[-_]+/g, ' ')} ${String(c.title ?? '')}`.replace(/\u2019/g, "'")
+    const his = MENS_SECTION.test(hay), hers = WOMENS_SECTION.test(hay)
+    if (hers && !his) women.push(c.handle)
+    else if (his && !hers && !NOT_A_MENS_SECTION.test(hay)) men.push(c.handle)
+  }
+  return { men, women }
+}
+
+/**
+ * The pieces a shop keeps in its Men section and in none of its Women ones. The Row, Fortela and
+ * others never say it on the piece: no word, no tag, only where it hangs. Null when the shop
+ * cannot be asked, or has no Men section; that is "unknown", never "all hers".
+ */
+export async function fetchMensHandles(baseUrl: string, opts: { timeoutMs?: number; maxCollections?: number } = {}): Promise<Set<string> | null> {
+  const timeoutMs = opts.timeoutMs ?? 15000
+  const base = baseUrl.replace(/\/+$/, '')
+  const list: NewInCollection[] = ((await getJson(`${base}/collections.json?limit=250`, timeoutMs))?.collections ?? []).map((c: any) => ({ handle: String(c?.handle ?? ''), title: String(c?.title ?? '') }))
+  const { men, women } = pickGenderCollections(list)
+  if (!men.length) return null
+  // The shortest names first: "men" and "women" hold everything their longer ones do.
+  const short = (l: string[]) => l.sort((a, b) => a.length - b.length).slice(0, opts.maxCollections ?? 6)
+  const his = new Set<string>(), hers = new Set<string>()
+  for (const h of short(men)) for (const p of await collectionProducts(base, h, timeoutMs, 4)) his.add(p)
+  if (!his.size) return null
+  for (const h of short(women)) for (const p of await collectionProducts(base, h, timeoutMs, 8)) hers.add(p)
+  return new Set(Array.from(his).filter((p) => !hers.has(p) && !/unisex/i.test(p)))
+}
+
 /**
  * The handles the shop has in its new-in section.
  *

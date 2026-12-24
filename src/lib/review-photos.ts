@@ -52,8 +52,13 @@ function piece(p: any, slot: string): PhotoPiece | null {
 export async function getLookPhoto(lookId: string, url: string): Promise<{ projectId: string; projectTitle: string; pieces: PhotoPiece[] } | null> {
   if (!isShoot(url)) return null
   const admin = createAdminClient() as any
-  const { data: look } = await admin.from('review_project_look')
-    .select('look_id, project_id, anchor, items, shoot_url, outfit_id').eq('look_id', lookId).maybeSingle()
+  const read = async (id: string) => (await admin.from('review_project_look').select('look_id, project_id, anchor, items, shoot_url, outfit_id').eq('look_id', id).maybeSingle()).data
+  let look = await read(lookId)
+  if (!look) {
+    // An outfit made outside a project: this is the first time a post uses it, so it is given its look.
+    const adopted = await (await import('@/lib/instagram-studio/made-outfits')).adoptOutfit(lookId)
+    look = adopted ? await read(adopted) : null
+  }
   if (!look) return null
   const [{ data: project }, { data: outfit }] = await Promise.all([
     admin.from('review_project').select('title').eq('project_id', look.project_id).maybeSingle(),
