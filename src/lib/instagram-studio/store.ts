@@ -278,7 +278,7 @@ const layoutImage = (layout: PostLayout, url = ''): PostImage => ({ url, templat
  * A new post in one of MYRA's own layouts (layouts.ts). A layout that shows one look makes a
  * slide for every photograph chosen; the others put them all on the one picture.
  */
-export async function createLayoutPost(input: { layout: unknown; photos: { lookId: string; url: string }[]; pieceIds?: string[]; endWithApp?: boolean; eachWay?: boolean }): Promise<Result & { postId?: string }> {
+export async function createLayoutPost(input: { layout: unknown; photos: { lookId: string; url: string }[]; pieceIds?: string[]; endWithApp?: boolean; eachWay?: boolean; /** A first line for the caption: the series a post belongs to. */ captionLead?: string }): Promise<Result & { postId?: string }> {
   const base = cleanLayout(input.layout)
   const def = layoutDef(base.layout)
   if (!def?.live) return { error: 'That template is no longer there' }
@@ -327,7 +327,7 @@ export async function createLayoutPost(input: { layout: unknown; photos: { lookI
     : await themeCaption(base.title || from[0].projectTitle, null, from.map((l) => l.pieces))
   const { data, error } = await db().from('instagram_post').insert({
     look_id: oneLook ? chosen[0].lookId : null, project_id: from[0]?.projectId ?? null, project_title: from[0]?.projectTitle ?? 'The MYRA app', photo_url: chosen[0]?.url ?? images[0].url,
-    pieces, images, caption, status: 'ready',
+    pieces, images, caption: input.captionLead && caption ? `${input.captionLead}\n\n${caption}` : caption, status: 'ready',
   }).select('post_id').single()
   return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : { postId: String(data.post_id) }
 }

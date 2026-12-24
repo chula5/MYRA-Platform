@@ -9,10 +9,12 @@
 // project; once that project has photographs, MAKE THE POST drafts the carousel (the looks as
 // slides, a caption on the theme) and the cover is chosen from five on the POSTS tab.
 // PLAN 5 POSTS opens the theme as a run of five posts across a row of the grid (./SeriesRun).
+// SERIES (./SeriesArc) is the other way round: one idea with a name across several themes and projects.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { StudioTheme, ThemesState } from '@/lib/instagram-studio/theme-types'
 import SeriesRun, { type RunOf } from './SeriesRun'
+import SeriesIdeas from './SeriesArc'
 
 const THEMES_API = '/api/admin/instagram/themes'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -278,6 +280,8 @@ export default function ThemesTab({ initial, onPosted, api: API = THEMES_API, la
         {note && <span className="text-[11px] tracking-[0.12em] text-[#4A4E57]">{note}</span>}
       </div>
       {error && <p className="mt-3 text-[12px] text-[#B83A3A] normal-case" role="alert">{error}</p>}
+
+      <SeriesIdeas api={API} layoutApi={layoutApi} onMade={onPosted} onThemes={take} />
 
       {runFor && <SeriesRun key={runFor.themeId ?? runFor.projectId} of={runFor} api={API} layoutApi={layoutApi} close={() => setRunFor(null)} onMade={onPosted} onThemes={take} />}
 
