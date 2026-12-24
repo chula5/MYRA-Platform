@@ -23,7 +23,7 @@ export interface AskAnswer { subject: string; outfits: MadeOutfit[]; options: Po
 const READER = `Chloe runs MYRA, a styling service. She types, quickly and with typos, what she wants an Instagram post to be about. Read it.
 - "subject": the pieces, colour, cloth, brand or occasion the outfits must be about, in plain words, corrected: "silk coats", "chocolate brown knitwear", "Christmas party". Only what she said.
 - "titles": four different titles for the picture, in capitals, at most 26 characters each, a magazine coverline and not a label: SMOOTH OVER EVERYTHING, THE COAT DOES THE TALKING. British spelling; no exclamation marks; never elevated, timeless, effortless, curated, chic or must-have. If she gave a title, it comes first, as she gave it.
-- "kicker": a small line of one to three words above the title, in capitals.
+- "kicker": a small line of one to three words under the title, in capitals. It is read after the title, so it never leads into it.
 Reply with JSON only: {"subject":"…","titles":["…","…","…","…"],"kicker":"…"}`
 
 async function readAsk(text: string): Promise<{ subject: string; titles: string[]; kicker: string }> {

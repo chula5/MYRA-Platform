@@ -125,36 +125,37 @@ export async function composeAppSlide(slide: AppSlide): Promise<Buffer> {
       { input: ROOM_LIGHT, left: 0, top: 0 },
       await coverPicture(sharp, view),
       { input: COVER_SHADE, left: 0, top: 0 },
-      await letter(page({ color: '#FFFFFF', justifyContent: 'flex-end', padding: `0 ${SIDE}px ${FOOT}px` }, kicker ? label(kicker, 500) : null, title ? label(title, 800) : null)),
+      await letter(page({ color: '#FFFFFF', justifyContent: 'flex-end', padding: `0 ${SIDE}px ${FOOT}px` }, title ? label(title, 800) : null, kicker ? label(kicker, 500) : null)),
     ])
   }
 
   const { size, lines } = fitTitle(title, W - SIDE * 2)
   const lead = lines.slice(0, -1).some((l) => /[,;Q]/.test(l)) ? TITLE_LEAD_LOOSE : TITLE_LEAD
-  const kickerEl = (height: number) => h('div', { style: { display: 'flex', alignItems: 'center', height, fontWeight: 500, fontSize: KICKER, letterSpacing: KICKER * KICKER_TRACK, whiteSpace: 'nowrap' } }, kicker ?? '')
+  // The rule (Chloe, 2026-12-24): the title, bold, on top; the small line, not bold, under it. Never a thin line above a title.
+  const kickerEl = (height: number, marginTop = 0) => h('div', { style: { display: 'flex', alignItems: 'center', height, marginTop, fontWeight: 500, fontSize: KICKER, letterSpacing: KICKER * KICKER_TRACK, whiteSpace: 'nowrap' } }, kicker ?? '')
   const titleEl = (marginTop: number) => h('div', { style: { display: 'flex', flexDirection: 'column', marginTop, fontWeight: 800, fontSize: size, lineHeight: lead, letterSpacing: size * TITLE_TRACK } },
     ...lines.map((line, i) => h('div', { key: i, style: { display: 'flex', whiteSpace: 'nowrap' } }, line)))
 
   // No phone: the colour slide. Flat colour, the words bottom left, nothing else.
   if (!view) {
     return finish([await letter(page({ color: ground.ink, justifyContent: 'flex-end', padding: `0 ${SIDE}px ${FOOT}px` },
-      kicker ? kickerEl(KICKER * 1.2) : null, lines.length ? titleEl(kicker ? 35 : 0) : null))])
+      lines.length ? titleEl(0) : null, kicker ? kickerEl(KICKER * 1.2, lines.length ? 35 : 0) : null))])
   }
 
   // A slide inside the carousel: the words open it and the phone runs off the foot. The end
-  // slide adds the logo beside the small line and the App Store badge under the headline.
+  // slide adds the logo beside the small line (under the headline) and the App Store badge under both.
   const light = ground.ink !== '#111111'
   const logoHeight = 50
   const kickerHeight = kicker || slide.button ? Math.max(KICKER * 1.2, slide.button ? logoHeight : 0) : 0
   const gap = kickerHeight && lines.length ? 35 : 0
   const wordsFoot = TOP + kickerHeight + gap + lines.length * size * lead
-  const layers: Layer[] = [await letter(page({ color: ground.ink, padding: `${TOP}px ${SIDE}px 0` }, kickerHeight ? kickerEl(kickerHeight) : null, lines.length ? titleEl(gap) : null))]
+  const layers: Layer[] = [await letter(page({ color: ground.ink, padding: `${TOP}px ${SIDE}px 0` }, lines.length ? titleEl(0) : null, kickerHeight ? kickerEl(kickerHeight, gap) : null))]
 
   if (slide.button) {
     const [logoFile, badgeFile] = await Promise.all([loadAsset(light ? 'myra-logo-white.png' : 'myra-logo-black.png'), loadAsset('instagram/app-store-badge.png')])
     if (!logoFile || !badgeFile) throw new Error('The logo or the App Store badge could not be read, so the slide was not drawn. Try again')
     const logo = await sharp(logoFile).trim().resize({ height: logoHeight }).png().toBuffer({ resolveWithObject: true })
-    layers.push({ input: logo.data, left: W - SIDE - logo.info.width, top: Math.round(TOP + kickerHeight / 2 - logoHeight / 2) })
+    layers.push({ input: logo.data, left: W - SIDE - logo.info.width, top: Math.round(wordsFoot - kickerHeight / 2 - logoHeight / 2) })
     layers.push({ input: await sharp(badgeFile).resize({ height: BADGE_HEIGHT }).png().toBuffer(), left: SIDE, top: Math.round(wordsFoot + 44) })
   }
 

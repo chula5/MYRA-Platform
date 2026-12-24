@@ -18,7 +18,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { listProjectPhotos, type PhotoPiece } from '@/lib/review-photos'
 import { composeCover, loadSharp } from './cover-draw'
 import { shootCoverPhoto } from './cover-shot'
-import { COVER_SLIDE_NAME, coverSet, type PostCover } from './covers'
+import { COVER_SLIDE_NAME, coverSet, type PostCover, isCoverPicture, isDrawnSlide } from './covers'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type PostImage, type StudioPost } from './types'
 
 const SETUP_HINT = 'Run migration 0134_instagram_covers_themes.sql in Supabase first'
@@ -90,7 +90,8 @@ const coverImage = (cover: PostCover, url: string): PostImage => ({ url, templat
 /** This cover becomes the post's first slide, in place of any cover it had. */
 export async function setCover(postId: string, cover: PostCover): Promise<Result> {
   if (!cover.title) return { error: 'A cover needs its title' }
-  if (!isCloudinaryUrl(cover.photo)) return { error: 'Choose a picture for the cover first' }
+  if (isDrawnSlide(cover.photo)) return { error: 'That picture already has words on it. Choose a photograph for the cover' }
+  if (!isCoverPicture(cover.photo)) return { error: 'Choose a picture for the cover first' }
   // A video is one film: Instagram takes its cover from the film itself.
   if ((await getPost(postId))?.images.some((s) => !!s.video_url)) return { error: 'That post is a video, so it has no cover slide' }
   const post = await claim(postId)
