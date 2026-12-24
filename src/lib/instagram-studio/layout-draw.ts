@@ -740,8 +740,8 @@ async function drawAcross(c: Ctx): Promise<Buffer> {
  * dark, changing at the garment's edge, so every letter can be read whatever she wears. On a
  * coloured wall (the slate, the rose) it is white throughout, and black only over pale cloth.
  */
-async function twoInks(sharp: Sharp, picture: Buffer, sheet: Buffer): Promise<Buffer> {
-  const under = await sharp(picture).greyscale().blur(5).raw().toBuffer({ resolveWithObject: true })
+async function twoInks(sharp: Sharp, picture: Buffer, sheet: Buffer, soft = 5): Promise<Buffer> {
+  const under = await sharp(picture).greyscale().blur(soft).raw().toBuffer({ resolveWithObject: true })
   const ink = await sharp(sheet).ensureAlpha().raw().toBuffer()
   const step = under.info.channels
   // The wall, read beside her at the height of the line: the edges of the post.
@@ -884,6 +884,190 @@ async function drawLogoFour(c: Ctx): Promise<Buffer> {
     left: (i % 2) * (W / 2), top: i > 1 ? H / 2 : 0,
   })))
   return jpeg(sharp, await canvas(sharp, '#F6F6F6').composite(cells).png().toBuffer())
+}
+
+// ─── one piece, three ways ───────────────────────────────────────────────────
+// Chloe, 2026-12-24: STYLE IT 3 WAYS in the bold and the piece in the lighter weight; black only,
+// never a grey.
+const BLACK = '#000000'
+
+/** Three outfits side by side, each numbered over her head, the piece named at the foot. */
+async function drawWaysRow(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const w = W / 3
+  const tiles = await Promise.all([0, 1, 2].map(async (i) => ({ input: await standing(sharp, await c.photo(i), 205, 1130, w, H), left: i * w, top: 0 })))
+  const picture = await grained(sharp, await canvas(sharp, '#FFFFFF').composite([...tiles, { input: svg([1, 2].map((i) => `<rect x="${i * w - 2}" width="4" height="100%" fill="#fff"/>`).join('')), left: 0, top: 0 }]).png().toBuffer())
+  const numbers = await Promise.all([0, 1, 2].map(async (i) => {
+    const at: Word = { text: String(i + 1), weight: BOLD, track: 0, size: 76, x: i * w + w / 2, capTop: 88, align: 'centre', ink: WHITE }
+    const white = (await word(sharp, at))!
+    return (await brightness(sharp, picture, [white.box])) > 150 ? (await word(sharp, { ...at, ink: BLACK }))! : white
+  }))
+  // On pale floors the words are black, so nothing has to be laid over the shoes for white to hold.
+  const pale = (await brightness(sharp, picture, [{ left: SIDE, top: 1190, width: W - SIDE * 2, height: 110 }])) > 170
+  const mark = await logo(sharp, pale ? 'black' : 'white', 130)
+  const foot = pale ? (await words(sharp, [
+    { text: c.l.kicker ?? '', weight: BOLD, track: LABEL_TRACK, size: LABEL, x: SIDE, capTop: 1197, align: 'left', ink: BLACK, max: W - SIDE * 2 - 170 },
+    { text: c.l.title, weight: MEDIUM, track: LABEL_TRACK, size: LABEL, x: SIDE, capTop: 1258, align: 'left', ink: BLACK, max: W - SIDE * 2 },
+  ])).layers : await photoWords(sharp, picture, c.l.kicker, c.l.title, false)
+  return jpeg(sharp, picture, [...foot, ...numbers.map((n) => n.layer), { input: mark.png, left: W - SIDE - mark.width, top: 1210 - Math.round(mark.height / 2) }])
+}
+
+/** The three outfits on one white wall, the words huge across them as the logo is on Big logo. */
+async function drawWaysWall(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const each = await Promise.all([0, 1, 2].map(async (i) => whitened(sharp, await standing(sharp, await c.photo(i), 236, 1180))))
+  const STEP = 338
+  let base: Buffer
+  const pale = each.every((e) => e.pale)
+  if (pale) {
+    // Every wall is the same near-white by now, so the darker of the two at each point is always
+    // a figure: laid over each other they stand along one wall with no join.
+    const wall = { r: PAPER_WHITE, g: PAPER_WHITE, b: PAPER_WHITE }
+    const moved = await Promise.all(each.map(async (e, i) => {
+      const by = (i - 1) * STEP
+      if (!by) return e.png
+      const part = await sharp(e.png).extract({ left: Math.max(0, -by), top: 0, width: W - Math.abs(by), height: H }).toBuffer()
+      return sharp({ create: { width: W, height: H, channels: 3, background: wall } }).composite([{ input: part, left: Math.max(0, by), top: 0 }]).png().toBuffer()
+    }))
+    base = await sharp(moved[0]).composite([{ input: moved[1], blend: 'darken' }, { input: moved[2], blend: 'darken' }]).removeAlpha().png().toBuffer()
+  } else {
+    const tiles = await Promise.all([0, 1, 2].map(async (i) => ({ input: await standing(sharp, await c.photo(i), 236, 1180, W / 3, H), left: (i * W) / 3, top: 0 })))
+    base = await canvas(sharp, '#FFFFFF').composite(tiles).png().toBuffer()
+  }
+  const picture = await grained(sharp, base, 7)
+  const ink = pale ? BLACK : WHITE
+  const mark = await logo(sharp, pale ? 'black' : 'white', 150)
+  const set = await words(sharp, [
+    { text: c.l.kicker || '3 WAYS', weight: BOLD, track: -0.02, size: 262, x: W / 2, capTop: 640, align: 'centre', ink, max: 960, keepFoot: false },
+    { text: c.l.title, weight: MEDIUM, track: LABEL_TRACK, size: 40, x: W / 2, capTop: 1254, align: 'centre', ink, max: W - SIDE * 2 },
+  ])
+  // Black on the wall and white on dark cloth, or the words go missing over a navy skirt.
+  const sheet = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(set.layers).png().toBuffer()
+  return jpeg(sharp, picture, [{ input: mark.png, left: Math.round((W - mark.width) / 2), top: 78 }, { input: pale && (await darkUnder(sharp, picture, sheet)) > 0.3 ? await twoInks(sharp, picture, sheet, 16) : sheet, left: 0, top: 0 }])
+}
+/** How much of the big words lies over dark cloth, 0 to 1. A little (a belt) is no reason to change ink. */
+async function darkUnder(sharp: Sharp, picture: Buffer, sheet: Buffer): Promise<number> {
+  const under = await sharp(picture).greyscale().blur(16).raw().toBuffer({ resolveWithObject: true })
+  const ink = await sharp(sheet).ensureAlpha().raw().toBuffer()
+  let dark = 0, n = 0
+  for (let p = 0; p < W * 1180; p++) if (ink[p * 4 + 3] > 128) { n++; if (under.data[p * under.info.channels] < 112) dark++ }
+  return n ? dark / n : 0
+}
+
+/**
+ * Whether a cut-out is a person wearing the piece, not the piece: a white top goes with the
+ * white wall and leaves a head over a gap, and a whole figure is far taller than it is wide.
+ */
+async function onSomeone(sharp: Sharp, cut: { png: Buffer; width: number; height: number }): Promise<boolean> {
+  if (cut.height > cut.width * 2.9) return true
+  const { data, info } = await sharp(cut.png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  let empty = 0
+  for (let y = 0; y < info.height; y++) {
+    let any = false
+    for (let x = 0; x < info.width && !any; x++) any = data[(y * info.width + x) * 4 + 3] > 60
+    if (!any && y > 4 && y < info.height - 5) empty++
+  }
+  return empty > 3
+}
+
+/** The piece on its own: cut out where its shop shows it alone, else come in on it in her own photograph. */
+async function pieceAlone(c: Ctx, w: number, h: number): Promise<{ cut: { png: Buffer; width: number; height: number; lifted: boolean } } | { close: Buffer }> {
+  const piece = c.l.pieces[0]
+  // A shop that will not hand its picture over (some refuse a server) is no reason to have no post.
+  const cut = piece ? await cutOut(c.sharp, piece, w, h).catch(() => null) : null
+  if (cut?.lifted && !(await onSomeone(c.sharp, cut))) return { cut }
+  const what = `${c.l.title} ${piece?.name ?? ''}`
+  const [from, to] = /skirt|trouser|jean|pant|short/i.test(what) ? [0.36, 0.86] : /shoe|boot|heel|loafer|pump/i.test(what) ? [0.8, 1.03] : /dress|coat/i.test(what) ? [0.1, 0.8] : [0.08, 0.5]
+  return { close: await partOf(c.sharp, await c.photo(0), w, h, from, to) }
+}
+
+/** A look sheet: the piece first, then the three ways, each with its occasion when they have different ones. */
+async function drawWaysSheet(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const HW = W / 2, HH = H / 2
+  const looks = await Promise.all([1, 2, 3].map(async (n) => ({
+    input: await sharp(await bigLogo({ ...c, l: { ...c.l, kicker: null, title: '' } }, n - 1, { logo: false })).resize(HW, HH).png().toBuffer(),
+    left: (n % 2) * HW, top: n > 1 ? HH : 0,
+  })))
+  const [alone, mark] = await Promise.all([pieceAlone(c, 300, 430), logo(sharp, 'black', 130)])
+  const base = await canvas(sharp, '#F6F6F6').composite([...looks, ...('cut' in alone
+    ? await laid(sharp, alone.cut, HW / 2, 370)
+    : [{ input: await sharp(alone.close).resize(300, 430).png().toBuffer(), left: Math.round(HW / 2 - 150), top: 155 }])]).png().toBuffer()
+  // A long occasion goes on two lines, clear of her face.
+  const fors = await Promise.all([0, 1, 2].map((i) => (c.l.captions[i] ? wrapped(sharp, c.l.captions[i], MEDIUM, 0.04, 22, 150, 2) : Promise.resolve([] as string[]))))
+  const set = await words(sharp, [
+    { text: c.l.kicker ?? '', weight: BOLD, track: 0.02, size: 32, x: 45, capTop: 54, align: 'left', ink: BLACK, max: HW - 80 },
+    { text: c.l.title, weight: MEDIUM, track: 0.04, size: 27, x: 45, capTop: 95, align: 'left', ink: BLACK, max: HW - 80, keepFoot: false },
+    // Beside her head: which way it is, and what it is for when there is an occasion.
+    ...[1, 2, 3].flatMap((n) => {
+      const occasion = c.l.captions[n - 1] ?? '', x = ((n % 2) + 1) * HW - 45, top = (n > 1 ? HH : 0) + 54
+      return [
+        { text: `WAY ${n}`, weight: BOLD, track: 0.04, size: 24, x, capTop: top, align: 'right' as const, ink: BLACK, max: 180 },
+        ...fors[n - 1].map((text, k) => ({ text, weight: MEDIUM, track: 0.04, size: 22, x, capTop: top + 32 + k * 27, align: 'right' as const, ink: BLACK, max: 156 })),
+      ]
+    }),
+  ])
+  return jpeg(sharp, base, [{ input: mark.png, left: 45, top: H - 45 - mark.height }, ...set.layers])
+}
+
+/** The piece on creased paper, three white-edged prints of it worn laid down the right. */
+async function drawWaysPaper(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const PW = 330, PH = 400, EDGE = 12
+  const spots = [{ x: 862, y: 252, turn: 1.6 }, { x: 720, y: 672, turn: -1.8 }, { x: 862, y: 1096, turn: 1.2 }]
+  const [sheet, alone, prints] = await Promise.all([paper(sharp), pieceAlone(c, 470, 760), Promise.all(spots.map(async (s, i) => {
+    const number = (await word(sharp, { text: String(i + 1), weight: BOLD, track: 0, size: 44, x: 26, capTop: 24, align: 'left', ink: BLACK }))!
+    const shown = await standing(sharp, await c.photo(i), 24, PH - 16, PW, PH)
+    const dark = (await sharp(await sharp(shown).extract({ left: 20, top: 20, width: 40, height: 40 }).greyscale().png().toBuffer()).stats()).channels[0].mean < 120
+    const flat = await sharp(shown).composite([dark ? { ...number.layer, input: await inkedWhite(sharp, number.layer.input) } : number.layer])
+      .extend({ top: EDGE, bottom: EDGE, left: EDGE, right: EDGE, background: '#FDFDFB' }).png().toBuffer()
+    const turned = await sharp(flat).ensureAlpha().rotate(s.turn, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer({ resolveWithObject: true })
+    return { png: turned.data, width: turned.info.width, height: turned.info.height, lifted: false }
+  }))])
+  const piece = 'cut' in alone ? alone.cut
+    : { png: await sharp(alone.close).resize(400, 646).extend({ top: EDGE, bottom: EDGE, left: EDGE, right: EDGE, background: '#FDFDFB' }).png().toBuffer(), width: 424, height: 670, lifted: false }
+  const layers: Layer[] = [...await laid(sharp, piece, 'cut' in alone ? 290 : 272, 560)]
+  for (let i = 0; i < 3; i++) layers.push(...await laid(sharp, prints[i], spots[i].x, spots[i].y))
+  const picture = await grained(sharp, await sharp(sheet).composite(layers).removeAlpha().png().toBuffer(), 9)
+  const lines = await wrapped(sharp, c.l.title, MEDIUM, -0.01, 70, 560, 3)
+  const mark = await logo(sharp, 'black', 130)
+  const top = 1290 - lines.length * 66
+  const set = await words(sharp, [
+    { text: c.l.kicker ?? '', weight: BOLD, track: 0.02, size: 46, x: 60, capTop: top - 58, align: 'left', ink: BLACK, max: 560 },
+    ...lines.map((text, i) => ({ text, weight: MEDIUM, track: -0.01, size: 70, x: 60, capTop: top + i * 66, align: 'left' as const, ink: BLACK, max: 560 })),
+  ])
+  return jpeg(sharp, picture, [{ input: mark.png, left: 60, top: 60 }, ...set.layers])
+}
+/** Black lettering turned white, by its own shape. */
+const inkedWhite = async (sharp: Sharp, png: Buffer) => sharp(png).negate({ alpha: false }).png().toBuffer()
+
+/** One way: its number large at the left, her at the right, what the piece is worn with at the foot. */
+async function drawWaysOne(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const { png, pale } = await whitened(sharp, await standing(sharp, await c.photo(0), 76, 1270))
+  const BY = 185
+  const base = pale
+    ? await sharp({ create: { width: W, height: H, channels: 3, background: { r: PAPER_WHITE, g: PAPER_WHITE, b: PAPER_WHITE } } }).composite([{ input: await sharp(png).extract({ left: 0, top: 0, width: W - BY, height: H }).toBuffer(), left: BY, top: 0 }]).png().toBuffer()
+    : png
+  const picture = await grained(sharp, base, 7)
+  const ink = pale ? BLACK : WHITE
+  const mark = await logo(sharp, pale ? 'black' : 'white', 150)
+  const MAX = 330, SMALL = 23, PITCH = 31
+  const list: Word[] = [
+    { text: c.l.kicker || '1', weight: BOLD, track: -0.02, size: 440, x: 72, capTop: 196, align: 'left', ink, max: 330, keepFoot: false },
+    { text: c.l.title, weight: MEDIUM, track: 0.04, size: 30, x: SIDE, capTop: 566, align: 'left', ink, max: MAX },
+  ]
+  const rows: { brand: string; name: string[] }[] = []
+  for (const p of c.l.pieces.slice(0, 4)) rows.push({ brand: p.brand, name: await wrapped(sharp, shortName(p.name, p.brand), MEDIUM, 0.04, SMALL, MAX, 2) })
+  const tall = rows.reduce((s, r) => s + (r.brand ? 1 : 0) + r.name.length, 0) * PITCH + (rows.length - 1) * 20
+  let y = 1262 - tall
+  if (rows.length) list.push({ text: 'WORN WITH', weight: MEDIUM, track: LABEL_TRACK, size: SMALL, x: SIDE, capTop: y - 48, align: 'left', ink, max: MAX })
+  for (const r of rows) {
+    if (r.brand) { list.push({ text: r.brand, weight: BOLD, track: 0.04, size: SMALL, x: SIDE, capTop: y, align: 'left', ink, max: MAX }); y += PITCH }
+    for (const text of r.name) { list.push({ text, weight: MEDIUM, track: 0.04, size: SMALL, x: SIDE, capTop: y, align: 'left', ink, max: MAX }); y += PITCH }
+    y += 20
+  }
+  return jpeg(sharp, picture, [{ input: mark.png, left: SIDE, top: 73 }, ...(await words(sharp, list)).layers])
 }
 
 // ─── brand slides ────────────────────────────────────────────────────────────
@@ -1125,7 +1309,7 @@ export async function composeLayout(l: PostLayout): Promise<Buffer> {
   const sharp = await loadSharp()
   const needsPhoto = def.photos > 0 && !(def.id === 'phone' && l.screen !== 'photo')
   if (needsPhoto && !l.photos.length) throw new Error(def.photos === 1 ? 'Choose a photograph for it first' : 'Choose its photographs first')
-  if (def.pieces && !def.brand && !l.pieces.length) throw new Error('Choose the piece it shows first')
+  if (def.pieces && !def.brand && !def.ways && !l.pieces.length) throw new Error('Choose the piece it shows first')
   // A layout with more places than photographs goes round them again, so it always draws.
   const photo = (i: number) => fetchPicture(sized(l.photos[i % l.photos.length]))
   const c: Ctx = { sharp, l, photo }
@@ -1149,6 +1333,11 @@ export async function composeLayout(l: PostLayout): Promise<Buffer> {
     case 'logo-big': return jpeg(sharp, await bigLogo(c, 0, { name: true }))
     case 'logo-soft': return jpeg(sharp, await softLogo(c))
     case 'logo-four': return drawLogoFour(c)
+    case 'ways-row': return drawWaysRow(c)
+    case 'ways-wall': return drawWaysWall(c)
+    case 'ways-sheet': return drawWaysSheet(c)
+    case 'ways-paper': return drawWaysPaper(c)
+    case 'ways-one': return drawWaysOne(c)
     case 'brand-cover': return drawBrandCover(c)
     case 'brand-name': return drawBrandName(c)
     case 'brand-side': return drawBrandSide(c)

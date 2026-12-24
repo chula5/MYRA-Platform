@@ -39,6 +39,8 @@ import { recordStyleDecision } from '@/lib/style-brain-store'
 import { recordMaterialPairings } from '@/lib/house-style-store'
 import { reviewFeature } from '@/lib/review-compose'
 import { toHouseItem } from '@/lib/house-item'
+import { isSecondHand } from '@/lib/second-hand'
+import { misfiled, occasionPull, stylingFor, suitsOccasion } from '@/lib/occasion-styling'
 
 export type ProjectKind = 'looks' | 'three_ways' | 'inspiration'
 export type ProjectStatus = 'queued' | 'running' | 'done' | 'failed' | 'paused'
@@ -59,7 +61,7 @@ export interface ProjectAnchor {
 }
 
 /** One planned anchor: the ask it came from (null = the piece itself) and the piece. */
-interface PlanStep { anchorId: string; ask: string | null; occasion?: string | null; way?: string | null }
+interface PlanStep { anchorId: string; ask: string | null; occasion?: string | null; way?: string | null; /** THREE WAYS by occasion (instagram-studio/three-ways): an outfit for each, in order. With `mood` they are only WAY 1, 2, 3, all dressed for that one thing ('' = anything). */ occasions?: string[]; mood?: string }
 
 export interface ReviewProject {
   project_id: string
@@ -246,6 +248,8 @@ export async function createReviewProject(input: {
   hold?: boolean
   /** MYRA checks every anchor's looks, picks the best and sends it to Higgsfield. */
   autoPick?: boolean
+  /** The pieces already chosen, for a caller that plans the project itself. */
+  plan?: PlanStep[]
 }): Promise<{ project?: ReviewProject; error?: string }> {
   const brief = (input.brief ?? '').trim() || null
   const inspiration = input.inspiration ?? null
@@ -265,6 +269,7 @@ export async function createReviewProject(input: {
     ...(inspiration ? { inspiration } : {}),
     // Likewise only named when asked for, so projects work before migration 0132.
     ...(input.autoPick ? { auto_pick: true } : {}),
+    ...(input.plan?.length ? { plan: input.plan, anchors_total: input.plan.length, target_anchors: input.plan.length } : {}),
   }).select('*').single()
   if (error) return { error: migrationError(error.message) }
   if (!input.hold) kickReviewProjectsDrain()
@@ -802,6 +807,30 @@ async function composeStep(project: ReviewProject, step: PlanStep, index: number
     const anchorRow: any = await getItem(step.anchorId)
     if (!anchorRow) return []
     const out: LookInsert[] = []
+    if (step.occasions?.length) {
+      // One outfit an occasion. What an earlier one wears is left out of the next, so the three
+      // share the hero and nothing else; what the occasion asks is loosened only for a set left empty.
+      const worn = new Set<string>(redo?.exclude ?? [])
+      // The same shoe in another colour is the same shoe (Anonymous Copenhagen's Jasmina, 2026-12-24).
+      const styles = new Set<string>()
+      const styleKey = (brand?: string | null, name?: string | null) => `${brand ?? ''}|${String(name ?? '').toLowerCase().replace(String(brand ?? '').toLowerCase(), '').trim().split(/\s+/).slice(0, 2).join(' ')}`
+      for (const label of step.occasions) {
+        const o = stylingFor(step.mood ?? label)
+        const free = step.mood === ''
+        if ((!o && !free) || (redo?.way && label !== redo.way)) continue
+        for (const hold of ['strict', 'types', 'nevers'] as const) {
+          const res = await composeForReview(step.anchorId, { libraryFilter: (it) => !isSecondHand(it) && !styles.has(styleKey(it.brand?.name, it.product_name)) && (o ? suitsOccasion(it, o, hold) : !misfiled(it)), count: 3, occasion: (step.mood ?? label).toLowerCase() || null, prefer: (it) => (o ? occasionPull(it, o) : 0), exclude: worn, strictGate: redo?.strictGate })
+          const found = (res.candidates ?? []).slice(0, 3)
+          if (!res.anchor || !found.length) continue
+          for (const c of found) {
+            out.push(stamp(toInsert(project, index, asAnchor(res.anchor), c, label)))
+            for (const i of c.items) { worn.add(i.item_id); styles.add(styleKey(i.brand_name, i.product_name)) }
+          }
+          break
+        }
+      }
+      return out
+    }
     for (const way of waysFor(String(anchorRow.item_type))) {
       if (redo?.way && way.label !== redo.way) continue
       const res = await composeForReview(step.anchorId, { libraryFilter: way.keep, count: 2, occasion: step.occasion ?? null, prefer, exclude: redo?.exclude, strictGate: redo?.strictGate })

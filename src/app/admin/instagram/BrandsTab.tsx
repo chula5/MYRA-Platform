@@ -124,9 +124,10 @@ function AddBrand({ add, full }: { add: (name: string) => void; full: boolean })
   )
 }
 
-export default function BrandsTab({ make }: { make: (body: { title: string; slides: PostLayout[]; endWithApp: boolean }) => void }) {
-  const [slides, setSlides] = useState<Slide[]>([])
-  const [from, setFrom] = useState<string | null>(null)
+/** `first`: a slide style chosen on MAKE A POST; the tab opens on a post of her own with it. */
+export default function BrandsTab({ make, first }: { first?: LayoutId | null; make: (body: { title: string; slides: PostLayout[]; endWithApp: boolean }) => void }) {
+  const [slides, setSlides] = useState<Slide[]>(() => (first ? [cover('YOU NEED TO KNOW', '5 NICHE BRANDS')] : []))
+  const [from, setFrom] = useState<string | null>(first ? 'own' : null)
   const [open, setOpen] = useState<string | null>(null)
   const [endWithApp, setEndWithApp] = useState(false)
   const most = CAROUSEL_LIMIT - (endWithApp ? 1 : 0)
@@ -187,7 +188,7 @@ export default function BrandsTab({ make }: { make: (body: { title: string; slid
           })}
         </div>
         <div className="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center gap-4 border-t border-[#E2E0DB] bg-white/95 px-6 py-3 backdrop-blur">
-          <AddBrand full={slides.length >= most} add={(name) => { const s = slide('brand-name', name); setSlides((all) => [...all, s]); setOpen(s.key) }} />
+          <AddBrand full={slides.length >= most} add={(name) => { const s = slide(first && first !== 'brand-cover' ? first : 'brand-name', name); setSlides((all) => [...all, s]); setOpen(s.key) }} />
           <span className="text-[13px] normal-case text-[#4A4E57]">{slides.length} {slides.length === 1 ? 'slide' : 'slides'}{wants ? <span className="text-[#B83A3A]"> · {wants}</span> : null}</span>
           <label className="ml-auto flex items-center gap-2 text-[13px] normal-case text-[#4A4E57]"><input type="checkbox" checked={endWithApp} onChange={(e) => setEndWithApp(e.target.checked)} />End with the app slide</label>
           <button type="button" className={DARK} disabled={!!wants || slides.length < 2 || slides.length > most} onClick={() => make({ title, slides: slides.map((s) => s.l), endWithApp })}>MAKE THE POST</button>

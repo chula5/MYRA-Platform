@@ -16,7 +16,8 @@ export default async function InstagramStudioPage({ searchParams }: { searchPara
         <p className="mt-3 max-w-[760px] text-[12px] tracking-[0.04em] text-[#6B6B6B] leading-relaxed">
           THEMES brings in ideas for posts every morning; press one and MYRA composes outfits around it. Or choose a template and an outfit photo:
           MYRA remakes the template with that outfit and writes the caption. Any draft can be given a cover, chosen from five. Under VIDEOS, a theme
-          or an icon becomes a short film. Nothing goes to Instagram until you press POST.
+          or an icon becomes a short film. 3 WAYS
+          styles one piece for three occasions and makes the posts in batches. Nothing goes to Instagram until you press POST or give it a time.
         </p>
       </div>
       <InstagramClient
