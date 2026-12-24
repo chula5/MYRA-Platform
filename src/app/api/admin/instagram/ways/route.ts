@@ -3,14 +3,16 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { isAdminRequest } from '@/lib/admin-request'
-import { changeWaysLook, listWays, makeWaysPost, photographWays, regenerate, startWays, undoWays } from '@/lib/instagram-studio/three-ways'
+import { changeWaysLook, listWays, makeWaysPost, photographWays, regenerate, searchWays, startWays, undoWays } from '@/lib/instagram-studio/three-ways'
 import { deleteReviewProject, nudgeShootQueue } from '@/lib/review-projects'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   if (!(await isAdminRequest())) return NextResponse.json({ error: 'Not authorised' }, { status: 401 })
+  const q = (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 80)
+  if (q) return NextResponse.json(await searchWays(q))
   // On a machine that can take photographs, waiting ones start now.
   void nudgeShootQueue()
   return NextResponse.json(await listWays())
@@ -26,7 +28,7 @@ export async function POST(req: NextRequest) {
   let postId: string | undefined
   let done: Record<string, unknown> = {}
   switch (str(body?.action)) {
-    case 'start': error = (await startWays({ title: str(body?.title), ask: str(body?.ask), occasions: list(body?.occasions), mood: typeof body?.mood === 'string' ? body.mood : null, count: Number(body?.count) || 1 })).error; break
+    case 'start': error = (await startWays({ title: str(body?.title), ask: str(body?.ask), occasions: list(body?.occasions), mood: typeof body?.mood === 'string' ? body.mood : null, count: Number(body?.count) || 1, itemIds: list(body?.itemIds) })).error; break
     case 'photograph': error = (await photographWays(list(body?.lookIds))).error; break
     case 'post': { const r = await makeWaysPost(str(body?.projectId), Number(body?.index), list(body?.lookIds), str(body?.layout)); error = r.error; postId = r.postId; break }
     case 'change': { const { error: e, ...r } = await changeWaysLook(str(body?.lookId), { out: str(body?.out) || undefined, in: body?.in && typeof body.in === 'object' ? body.in : undefined }); error = e; done = r; break }

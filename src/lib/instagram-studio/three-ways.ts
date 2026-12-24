@@ -24,25 +24,44 @@ import { isSecondHand } from '@/lib/second-hand'
 import type { PhotoPiece } from '@/lib/review-photos'
 import { createLayoutPost } from './store'
 import { waysTitle } from './layouts'
-import { WAYS_LAYOUTS, WAYS_MOST, WAYS_PLAIN, chosenLook, madeWith, type WaysLayout, type WaysLook, type WaysPost, type WaysUndo, type WaysRun, type WaysState } from './ways-themes'
+import { findPieces } from './ways-search'
+import { WAYS_LAYOUTS, WAYS_MOST, WAYS_PLAIN, chosenLook, madeWith, type WaysFound, type WaysLayout, type WaysLook, type WaysPost, type WaysUndo, type WaysRun, type WaysState } from './ways-themes'
 
 const db = () => createAdminClient() as any
 const RUNS = 12
 
+/** A piece three outfits can be built around: clothes, in the shops, with a price, not a pre-loved one-off. */
+const heroable = (i: any) => Number(i.price_gbp) > 0 && sellable(i) && !isSecondHand(i) && !misfiled(i) && !!reviewAnchorKind(i.item_type)
+
+/** Every piece already styled three ways here. */
+async function styledBefore(): Promise<Set<string>> {
+  const { data } = await db().from('review_project').select('plan').eq('kind', 'three_ways').order('created_at', { ascending: false }).limit(60)
+  return new Set(((data ?? []) as any[]).flatMap((p) => (Array.isArray(p.plan) ? p.plan : [])).filter((s: any) => s?.occasions).map((s: any) => String(s.anchorId)))
+}
+
+/** What she typed, as pieces to choose from. */
+export async function searchWays(q: string): Promise<{ found: WaysFound[]; note?: string }> {
+  const [library, before] = await Promise.all([getReadyAndLiveItems({ allowStale: true }), styledBefore()])
+  if (!library.length) return { found: [], note: 'The library did not load. Try again in a moment' }
+  const { items, label } = findPieces(library.filter((i: any) => heroable(i) && !/\b(?:clutch|bag|handbag|tote|purse)s?\b/i.test(String(i.product_name ?? ''))) as any[], q, 24)
+  if (items.length) return { note: label ? `MYRA has nothing like that from ${label} to build around. These are its other pieces` : undefined, found: items.map((i) => ({ item_id: String(i.item_id), image_url: String(i.image_url ?? ''), name: String(i.product_name ?? '').replace(/<[^>]*>/g, '').trim(), brand: i.brand?.name ?? null, price: `£${Math.round(Number(i.price_gbp)).toLocaleString('en-GB')}`, slot: String(i.item_type), styled: before.has(String(i.item_id)) })) }
+  const other = findPieces(library as any[], q, 1).items[0]
+  return { found: [], note: !other ? `Nothing in MYRA matches “${q}”` : reviewAnchorKind(other.item_type) ? `MYRA has “${q}”, but none that can be bought new right now` : 'MYRA builds three outfits around clothes, not a bag, shoes or jewellery' }
+}
+
 /** The pieces the posts are about: in the shops (not a pre-loved one-off a follower cannot buy), newest first, a brand once where there is choice, none used before. */
 async function heroesFor(ask: string, count: number): Promise<{ ids: string[]; error?: string }> {
-  const [res, library, before] = await Promise.all([
+  const [res, library, used] = await Promise.all([
     composeFromAsk(ask, null, { surface: 'review', alternatives: 80 }),
     getReadyAndLiveItems({ allowStale: true }),
-    db().from('review_project').select('plan').eq('kind', 'three_ways').order('created_at', { ascending: false }).limit(60),
+    styledBefore(),
   ])
   if (!library.length) return { ids: [], error: 'The library did not load. Try again in a moment' }
   if (res.error || !res.anchor) return { ids: [], error: `MYRA found no “${ask}” in the library` }
-  const used = new Set<string>(((before.data ?? []) as any[]).flatMap((p) => (Array.isArray(p.plan) ? p.plan : [])).filter((s: any) => s?.occasions).map((s: any) => String(s.anchorId)))
   const row = new Map(library.map((i: any) => [i.item_id, i]))
   const found = [res.anchor.item_id, ...(res.anchorAlternatives ?? []).map((a) => a.item_id)]
     .map((id) => row.get(id) as any)
-    .filter((i) => i && Number(i.price_gbp) > 0 && sellable(i) && !isSecondHand(i) && !misfiled(i) && reviewAnchorKind(i.item_type) && !used.has(i.item_id))
+    .filter((i) => i && heroable(i) && !used.has(i.item_id))
   const order = newestFirst(found)
   const brands = new Set<string>(), first: any[] = [], rest: any[] = []
   for (const i of order) { const b = String(i.brand?.name ?? i.item_id); (brands.has(b) ? rest : first).push(i); brands.add(b) }
@@ -51,7 +70,7 @@ async function heroesFor(ask: string, count: number): Promise<{ ids: string[]; e
 }
 
 /** Start a run: `count` pieces, each to be styled for the three occasions. */
-export async function startWays(input: { title: string; ask: string; occasions: string[]; mood?: string | null; count: number; hold?: boolean }): Promise<{ projectId?: string; error?: string }> {
+export async function startWays(input: { title: string; ask: string; occasions: string[]; mood?: string | null; count: number; /** The pieces she chose herself. */ itemIds?: string[]; hold?: boolean }): Promise<{ projectId?: string; error?: string }> {
   const ask = input.ask.replace(/\s+/g, ' ').trim().slice(0, 80)
   // Three looks for the same sort of day carry no occasions (she, of three party looks: "it does
   // not really make sense to have the occasions").
@@ -61,10 +80,22 @@ export async function startWays(input: { title: string; ask: string; occasions: 
   if (occasions.length !== 3 || new Set(occasions).size !== 3) return { error: 'Choose three different occasions' }
   const unknown = (mood !== null ? [mood].filter(Boolean) : occasions).find((o) => !stylingFor(o))
   if (unknown) return { error: `MYRA does not know how to dress for “${unknown.toLowerCase()}” yet. Choose one from the list` }
-  const { ids, error } = await heroesFor(ask, Math.min(WAYS_MOST, Math.max(1, Math.round(input.count) || 1)))
-  if (error) return { error }
+  const chosen = Array.from(new Set(input.itemIds ?? [])).slice(0, WAYS_MOST)
+  let title = input.title.trim() || ask
+  let ids: string[]
+  if (chosen.length) {
+    const row = new Map((await getReadyAndLiveItems({ allowStale: true })).map((i: any) => [String(i.item_id), i]))
+    ids = chosen.filter((id) => { const i = row.get(id); return i && heroable(i) })
+    if (ids.length < chosen.length) return { error: 'One of those pieces can no longer be bought. Search again' }
+    const one = ids.length === 1 ? row.get(ids[0]) as any : null
+    if (one) title = `${one.brand?.name ?? ''} ${String(one.product_name).replace(/<[^>]*>/g, '')}`.trim().slice(0, 70)
+  } else {
+    const found = await heroesFor(ask, Math.min(WAYS_MOST, Math.max(1, Math.round(input.count) || 1)))
+    if (found.error) return { error: found.error }
+    ids = found.ids
+  }
   const made = await createReviewProject({
-    brief: ask, kind: 'three_ways', title: `${input.title.trim() || ask} · 3 ways`, hold: input.hold,
+    brief: ask, kind: 'three_ways', title: `${title} · 3 ways`, hold: input.hold,
     plan: ids.map((anchorId) => ({ anchorId, ask: null, occasions, ...(mood !== null ? { mood } : {}) })),
   })
   return made.project ? { projectId: made.project.project_id } : { error: made.error }
