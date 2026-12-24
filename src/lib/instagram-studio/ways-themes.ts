@@ -2,6 +2,7 @@
 // and the server share. No server code here.
 
 import type { PhotoPiece } from '@/lib/review-photos'
+import type { ReviewItem } from '@/app/admin/outfit-review/actions'
 
 export interface WaysTheme {
   id: string
@@ -54,8 +55,8 @@ export interface WaysPost {
   title: string
   /** The occasions in order, each with the outfits MYRA built for it, best first. */
   ways: { occasion: string; looks: WaysLook[] }[]
-  /** The Instagram post made from it, once there is one. */
-  postId: string | null
+  /** The Instagram posts made from it: the photographs in each, and its template. */
+  made: { postId: string; layout: string; photos: string[] }[]
 }
 export interface WaysRun {
   projectId: string
@@ -67,6 +68,17 @@ export interface WaysRun {
   tried: number
   posts: WaysPost[]
 }
+/** What puts a change back: the pieces an outfit had, or which outfits go and which return. */
+export interface WaysUndo { lookId?: string; items?: ReviewItem[]; drop?: string[]; bring?: string[] }
+
+/** The templates a post can be made in. */
+export const WAYS_LAYOUTS = ['ways-sheet', 'ways-row', 'ways-wall', 'ways-paper', 'ways-one'] as const
+export type WaysLayout = (typeof WAYS_LAYOUTS)[number]
+
+/** The post these photographs are already in; in this template, when one is named. */
+export const madeWith = (post: Pick<WaysPost, 'made'>, photos: (string | null | undefined)[], layout?: string): string | null =>
+  post.made.find((m) => (!layout || m.layout === layout) && photos.length === 3 && photos.every((u) => !!u && m.photos.includes(u)))?.postId ?? null
+
 export interface WaysState { runs: WaysRun[]; shootsHere: boolean; error?: string }
 
 /** The look a way uses: the one she is looking at, else the one chosen last, else MYRA's first. */

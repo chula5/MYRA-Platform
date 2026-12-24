@@ -340,6 +340,11 @@ export async function pickReviewLook(lookId: string, by: 'chloe' | 'myra' = 'chl
   return { look: rowToLook(updated) }
 }
 
+export async function getReviewLook(lookId: string): Promise<ReviewProjectLook | null> {
+  const { data } = await (createAdminClient() as any).from('review_project_look').select('*').eq('look_id', lookId).maybeSingle()
+  return data ? rowToLook(data) : null
+}
+
 export async function skipReviewLook(lookId: string): Promise<{ look?: ReviewProjectLook; error?: string }> {
   const admin = createAdminClient() as any
   const { data: l } = await admin.from('review_project_look').select('*').eq('look_id', lookId).maybeSingle()
@@ -521,10 +526,13 @@ const OCCASION_ASKS: { test: RegExp; asks: string[]; occasion: string }[] = [
  * four asks in the composer's vocabulary, with the occasion kept for the
  * constitution; without an API, the occasion table above.
  */
-export async function expandBrief(brief: string, knownBrands: string[]): Promise<{ asks: string[]; occasion: string | null; notes: string[] }> {
+export async function expandBrief(brief: string, knownBrands: string[], opts: { split?: boolean } = {}): Promise<{ asks: string[]; occasion: string | null; notes: string[] }> {
   const text = brief.trim()
   const parses = (s: string) => parseOutfitAsk(s, knownBrands).pieces.length > 0
-  if (parses(text)) return { asks: [text], occasion: null, notes: [] }
+  // `split`: the brief read as one outfit found nothing ("satin and silk coats"
+  // is two kinds of coat, not a satin piece worn with a silk coat), so it is
+  // read again as a list of things to feature.
+  if (!opts.split && parses(text)) return { asks: [text], occasion: null, notes: [] }
   const notes: string[] = []
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (apiKey) {
@@ -532,8 +540,12 @@ export async function expandBrief(brief: string, knownBrands: string[]): Promise
       const client = new Anthropic({ apiKey })
       const response = await client.messages.create({
         model: 'claude-haiku-5-5',
-        max_tokens: 400,
-        system: `You turn a fashion content brief into three or four short outfit asks a deterministic composer can read. Each ask names one or two garments from this list — ${TYPE_WORDS} — optionally with a colour or one of these cloths: ${CLOTH_WORDS}. Plain words, no brands, no adjectives the list does not have. Different asks should lead with different garments so the content has range. Reply with JSON only: {"asks": ["…", "…", "…"], "occasion": "two or three words for the occasion, or null"}.`,
+        // Thinking off and room to spare: with thinking on, the 400 tokens this
+        // call once had were spent before the answer began, and every occasion
+        // brief fell back to the table below ("could not read the brief").
+        max_tokens: 1000,
+        thinking: { type: 'disabled' },
+        system: `You turn a fashion content brief into three or four short outfit asks a deterministic composer can read. Each ask names one or two garments from this list — ${TYPE_WORDS} — optionally with a colour or one of these cloths: ${CLOTH_WORDS}. Plain words, no brands, no adjectives the list does not have. When the brief itself names garments, every ask leads with one of those garments and no other; otherwise different asks should lead with different garments so the content has range. Reply with JSON only: {"asks": ["…", "…", "…"], "occasion": "two or three words for the occasion, or null"}.`,
         messages: [{ role: 'user', content: `Brief: ${text}` }],
       })
       const raw = response.content.filter((b) => b.type === 'text').map((b: any) => b.text).join('\n')
@@ -656,12 +668,30 @@ async function planProject(project: ReviewProject): Promise<{ plan: PlanStep[]; 
     return { plan: planned.anchorIds.map((anchorId) => ({ anchorId, ask: null, occasion: null })), notes: planned.notes, error: planned.error }
   }
   const brands = Array.from(new Set(library.map((i) => i.brand?.name).filter(Boolean) as string[]))
-  const { asks, occasion, notes } = await expandBrief(project.brief ?? '', brands)
-  if (asks.length === 0) return { plan: [], notes, error: notes[0] ?? 'Nothing to compose' }
-  const perAsk = Math.max(1, Math.ceil(project.target_anchors / asks.length))
+  const brief = (project.brief ?? '').trim()
+  const read = await expandBrief(brief, brands)
+  const notes = read.notes
+  if (read.asks.length === 0) return { plan: [], notes, error: notes[0] ?? 'Nothing to compose' }
+  const rowOf = new Map(library.map((i) => [i.item_id, i]))
+  let plan = await anchorsForAsks(read.asks, read.occasion, project.target_anchors, rowOf, notes)
+  if (plan.length === 0 && read.asks.length === 1 && read.asks[0] === brief) {
+    const again = await expandBrief(brief, brands, { split: true })
+    const fresh = again.asks.filter((a) => a !== brief)
+    if (fresh.length) {
+      notes.push(...again.notes)
+      plan = await anchorsForAsks(fresh, again.occasion, project.target_anchors, rowOf, notes)
+    }
+  }
+  if (plan.length === 0) return { plan, notes, error: 'Nothing in the library matches that brief' }
+  notes.push('Newest arrivals first; marked-down and archive pieces last')
+  return { plan: plan.slice(0, project.target_anchors), notes }
+}
+
+/** The anchors each ask finds, shared evenly between the asks, the newest matches leading. */
+async function anchorsForAsks(asks: string[], occasion: string | null, target: number, rowOf: Map<string, unknown>, notes: string[]): Promise<PlanStep[]> {
+  const perAsk = Math.max(1, Math.ceil(target / asks.length))
   const plan: PlanStep[] = []
   const seen = new Set<string>()
-  const rowOf = new Map(library.map((i) => [i.item_id, i]))
   for (const ask of asks) {
     // Three times as many matches as are needed, so the newest of them can lead.
     const res = await composeFromAsk(ask, null, { surface: 'review', alternatives: perAsk * NEWEST_OF - 1 })
@@ -676,9 +706,7 @@ async function planProject(project: ReviewProject): Promise<{ plan: PlanStep[]; 
     }
     notes.push(`“${ask}” → ${added} anchor${added === 1 ? '' : 's'}`)
   }
-  if (plan.length === 0) return { plan, notes, error: 'Nothing in the library matches that brief' }
-  notes.push('Newest arrivals first; marked-down and archive pieces last')
-  return { plan: plan.slice(0, project.target_anchors), notes }
+  return plan
 }
 
 /**
@@ -761,7 +789,7 @@ async function planInspiration(project: ReviewProject): Promise<{ plan: PlanStep
 }
 
 /** What a redo asks of the composer: leave these pieces out, hold every look to the styling checks. */
-interface Redo { exclude: Set<string>; strictGate: (all: any[]) => boolean; way: string | null; attempt: number }
+interface Redo { exclude: Set<string>; strictGate?: (all: any[]) => boolean; way: string | null; attempt: number; /** THREE WAYS: what the other ways wear, so this one repeats none of it. */ beside?: ReviewItem[] }
 /** A soft "avoid" strong enough to keep a piece out of the sentence composer's looks, which has no hard exclude. */
 const AVOID_HARD = 20
 /** How far a labels project leans to its own labels for shoes and bags (pairCompat units). */
@@ -814,6 +842,7 @@ async function composeStep(project: ReviewProject, step: PlanStep, index: number
       // The same shoe in another colour is the same shoe (Anonymous Copenhagen's Jasmina, 2026-12-24).
       const styles = new Set<string>()
       const styleKey = (brand?: string | null, name?: string | null) => `${brand ?? ''}|${String(name ?? '').toLowerCase().replace(String(brand ?? '').toLowerCase(), '').trim().split(/\s+/).slice(0, 2).join(' ')}`
+      for (const i of redo?.beside ?? []) { worn.add(i.item_id); styles.add(styleKey(i.brand_name, i.product_name)) }
       for (const label of step.occasions) {
         const o = stylingFor(step.mood ?? label)
         const free = step.mood === ''
@@ -849,6 +878,59 @@ async function composeStep(project: ReviewProject, step: PlanStep, index: number
   const res = await composeForReview(step.anchorId, { occasion: step.occasion ?? null, prefer, exclude: redo?.exclude, strictGate: redo?.strictGate })
   if (res.error || !res.anchor) return []
   return (res.candidates ?? []).map((c) => stamp(toInsert(project, index, asAnchor(res.anchor), c, null)))
+}
+
+/**
+ * REGENERATE on the 3 WAYS tab: other outfits for one way of a piece, or for all three. What it
+ * has already been offered in is left out. The outfits they replace are set aside (not learned
+ * from, as a skip of hers is) and come back with an undo; one already photographed stays.
+ */
+export async function regenerateWays(projectId: string, index: number, way: string | null): Promise<{ fresh: { lookId: string; way: string }[]; aside: string[]; error?: string }> {
+  const none = (error: string) => ({ fresh: [], aside: [], error })
+  const admin = createAdminClient() as any
+  const [{ data: p }, { data: rows }] = await Promise.all([
+    admin.from('review_project').select('*').eq('project_id', projectId).maybeSingle(),
+    admin.from('review_project_look').select('*').eq('project_id', projectId).eq('anchor_index', index),
+  ])
+  const project = p ? rowToProject(p) : null
+  const step = project?.plan?.[index]
+  if (!project || !step?.occasions?.length) return none('Those outfits are no longer there')
+  if (way && !step.occasions.includes(way)) return none('That is not one of its three outfits')
+  const looks = ((rows ?? []) as any[]).map(rowToLook)
+  const shown = looks.filter((l) => l.decision !== 'skipped')
+  const redoing = (l: ReviewProjectLook) => !way || l.way_label === way
+  const beside = shown.filter((l) => !redoing(l)).flatMap((l) => l.items)
+  const ids = (from: ReviewProjectLook[]) => new Set(from.filter(redoing).flatMap((l) => l.items.map((i) => i.item_id)))
+  const attempt = Math.max(1, ...looks.map((l) => l.attempt)) + 1
+  let made = await composeStep(project, step, index, [], null, { exclude: ids(looks), way, attempt, beside })
+  // Everything has been offered once: then only what is on the page is left out.
+  if (!made.length) made = await composeStep(project, step, index, [], null, { exclude: ids(shown), way, attempt, beside })
+  if (!made.length) return none(`MYRA found no other outfit ${way && !/^WAY \d$/.test(way) ? `for ${way.toLowerCase()}` : 'for it'}. Swap a piece instead`)
+  const { data: put, error } = await admin.from('review_project_look').insert(made).select('look_id, way_label, score')
+  if (error) return none('The new outfits could not be saved. Try again')
+  const fresh = ((put ?? []) as any[]).sort((a, b) => Number(b.score ?? 0) - Number(a.score ?? 0)).map((l) => ({ lookId: String(l.look_id), way: String(l.way_label) }))
+  const done = new Set(fresh.map((f) => f.way))
+  const old = shown.filter((l) => l.decision === 'pending' && l.way_label && done.has(l.way_label)).map((l) => l.look_id)
+  return { fresh, aside: await setAsideLooks(old), error: undefined }
+}
+
+/** Take looks nobody picked off the page, or put them back, teaching nothing either way. Answers with the ones moved. */
+export async function setAsideLooks(lookIds: string[], back = false): Promise<string[]> {
+  if (!lookIds.length) return []
+  const { data } = await (createAdminClient() as any).from('review_project_look').update({ decision: back ? 'pending' : 'skipped' }).in('look_id', lookIds).eq('decision', back ? 'skipped' : 'pending').select('look_id')
+  return ((data ?? []) as any[]).map((l) => String(l.look_id))
+}
+
+/** A second copy of a look, not picked: a photographed outfit is changed on its copy, so the photograph keeps its outfit. */
+export async function copyReviewLook(lookId: string): Promise<{ look?: ReviewProjectLook; error?: string }> {
+  const admin = createAdminClient() as any
+  const { data: l } = await admin.from('review_project_look').select('*').eq('look_id', lookId).maybeSingle()
+  if (!l) return { error: 'That outfit is no longer there' }
+  const { data, error } = await admin.from('review_project_look').insert({
+    project_id: l.project_id, anchor_index: l.anchor_index, anchor_item_id: l.anchor_item_id, anchor: l.anchor, way_label: l.way_label,
+    items: l.items, score: l.score, confidence: l.confidence, lane: l.lane, reasons: l.reasons, statement: l.statement, echoes: l.echoes, attempt: l.attempt,
+  }).select('*').single()
+  return error ? { error: 'The change could not be saved. Try again' } : { look: rowToLook(data) }
 }
 
 /** Pieces already in the project's looks, so the next anchors lean elsewhere (as the Review run does). */

@@ -17,13 +17,14 @@ import { composeFromAsk } from '@/app/admin/composer/ask-actions'
 import { newestFirst } from '@/lib/review-brand-brief'
 import { reviewAnchorKind } from '@/lib/review-compose'
 import { sellable } from '@/lib/stock-sellable'
-import { canShootHere, createReviewProject, pickReviewLook, reshootReviewLook, type ReviewProject } from '@/lib/review-projects'
+import { canShootHere, copyReviewLook, createReviewProject, editReviewLook, getReviewLook, pickReviewLook, regenerateWays, reshootReviewLook, setAsideLooks, type ReviewProject } from '@/lib/review-projects'
+import type { ReviewItem } from '@/app/admin/outfit-review/actions'
 import { misfiled, occasionLabel, stylingFor } from '@/lib/occasion-styling'
 import { isSecondHand } from '@/lib/second-hand'
 import type { PhotoPiece } from '@/lib/review-photos'
 import { createLayoutPost } from './store'
 import { waysTitle } from './layouts'
-import { WAYS_MOST, WAYS_PLAIN, chosenLook, type WaysLook, type WaysPost, type WaysRun, type WaysState } from './ways-themes'
+import { WAYS_LAYOUTS, WAYS_MOST, WAYS_PLAIN, chosenLook, madeWith, type WaysLayout, type WaysLook, type WaysPost, type WaysUndo, type WaysRun, type WaysState } from './ways-themes'
 
 const db = () => createAdminClient() as any
 const RUNS = 12
@@ -86,7 +87,7 @@ export async function listWays(only?: string): Promise<WaysState> {
     db().from('instagram_post').select('post_id, project_id, images').in('project_id', ids),
   ])
   if (lookError) return { runs: [], shootsHere, error: lookError.message }
-  const madeOf = ((posts ?? []) as any[]).map((p) => ({ postId: String(p.post_id), photos: new Set<string>((p.images ?? []).flatMap((i: any) => i?.layout?.photos ?? [])) }))
+  const madeOf = ((posts ?? []) as any[]).map((p) => ({ postId: String(p.post_id), layout: String((p.images ?? []).find((i: any) => i?.layout?.photos?.length)?.layout?.layout ?? ''), photos: ((p.images ?? []) as any[]).flatMap((i) => (i?.layout?.photos ?? []) as string[]) }))
   return {
     shootsHere,
     runs: runs.map((p): WaysRun => {
@@ -113,7 +114,7 @@ export async function listWays(only?: string): Promise<WaysState> {
           key: `${p.project_id}:${index}`, projectId: String(p.project_id), index, piece: hero, ways,
           // "THE SKIRT" says less than the theme it was found for.
           title: named === 'ONE PIECE' || !/ .* /.test(named) ? String(p.title).replace(/ · 3 ways$/i, '').toUpperCase() : named,
-          postId: madeOf.find((m) => ways.every((w) => w.looks.some((l) => l.photo && m.photos.has(l.photo))))?.postId ?? null,
+          made: madeOf.filter((m) => ways.every((w) => w.looks.some((l) => l.photo && m.photos.includes(l.photo)))),
         })
       }
       return { projectId: String(p.project_id), title: String(p.title).replace(/ · 3 ways$/i, '').toUpperCase(), status: String(p.status), error: p.error ?? null, createdAt: String(p.created_at), planned: Number(p.anchors_total ?? 0), tried: Number(p.anchors_tried ?? 0), posts: cards }
@@ -139,16 +140,56 @@ export async function photographWays(lookIds: string[]): Promise<{ asked: number
   return { asked, error }
 }
 
-/** The post: the look sheet of a piece's three photographed outfits, each with its occasion. */
-export async function makeWaysPost(projectId: string, index: number, lookIds: string[] = []): Promise<{ postId?: string; error?: string }> {
+/** Swap, add or take out a piece. An outfit already photographed keeps its pieces and its photograph: the change is a new outfit beside it. */
+export async function changeWaysLook(lookId: string, change: { out?: string; in?: ReviewItem }): Promise<{ lookId?: string; undo?: WaysUndo; error?: string }> {
+  const look = await getReviewLook(lookId)
+  if (!look) return { error: 'That outfit is no longer there' }
+  const at = change.out ? look.items.findIndex((i) => i.item_id === change.out) : -1
+  if (change.out && at < 0) return { error: 'That piece is no longer in the outfit' }
+  if (change.in && [look.anchor_item_id, ...look.items.map((i) => i.item_id)].includes(change.in.item_id)) return { error: 'That piece is already in the outfit' }
+  const items = change.in ? (at >= 0 ? look.items.map((i, n) => (n === at ? change.in! : i)) : [...look.items, change.in]) : look.items.filter((_, n) => n !== at)
+  if (!change.in && at < 0) return { error: 'Nothing was changed' }
+  if (!items.length) return { error: 'An outfit needs at least one piece beside the one the post is about' }
+  let id = lookId
+  if (look.decision === 'picked') {
+    const copy = await copyReviewLook(lookId)
+    if (!copy.look) return { error: copy.error }
+    id = copy.look.look_id
+  }
+  const { error } = await editReviewLook(id, items)
+  if (error) { if (id !== lookId) await setAsideLooks([id]); return { error } }
+  return { lookId: id, undo: id === lookId ? { lookId, items: look.items } : { drop: [id] } }
+}
+
+/** Other outfits for one way of a piece, or for all three. */
+export async function regenerate(projectId: string, index: number, way: string | null): Promise<{ show?: Record<string, string>; undo?: WaysUndo; error?: string }> {
+  const r = await regenerateWays(projectId, index, way)
+  if (r.error) return { error: r.error }
+  const show: Record<string, string> = {}
+  for (const f of r.fresh) show[f.way] ??= f.lookId
+  return { show, undo: { drop: r.fresh.map((f) => f.lookId), bring: r.aside } }
+}
+
+export async function undoWays(undo: WaysUndo): Promise<{ error?: string }> {
+  if (undo.lookId && undo.items?.length) return { error: (await editReviewLook(undo.lookId, undo.items)).error }
+  // One photographed since is kept: only outfits nobody chose are taken away.
+  if (undo.bring?.length) await setAsideLooks(undo.bring, true)
+  if (undo.drop?.length) await setAsideLooks(undo.drop)
+  return {}
+}
+
+/** The post: a piece's three photographed outfits in the template chosen; the look sheet carries the occasions. */
+export async function makeWaysPost(projectId: string, index: number, lookIds: string[] = [], template = 'ways-sheet'): Promise<{ postId?: string; error?: string }> {
   const run = (await listWays(projectId)).runs[0]
   const card = run?.posts.find((p) => p.index === index)
   if (!card) return { error: 'Those outfits are no longer there' }
-  if (card.postId) return { postId: card.postId }
+  const layout: WaysLayout = WAYS_LAYOUTS.find((l) => l === template) ?? 'ways-sheet'
   const shot = card.ways.map((w) => chosenLook(w.looks, w.looks.find((l) => lookIds.includes(l.lookId))?.lookId))
   if (shot.some((l) => !l?.photo)) return { error: 'One of the three is not photographed yet' }
+  const already = madeWith(card, shot.map((l) => l!.photo), layout)
+  if (already) return { postId: already }
   return createLayoutPost({
-    layout: { layout: 'ways-sheet', title: card.title, captions: card.ways.map((w) => (WAYS_PLAIN.includes(w.occasion) ? '' : w.occasion)) },
+    layout: { layout, title: card.title, captions: layout !== 'ways-sheet' ? [] : card.ways.map((w) => (WAYS_PLAIN.includes(w.occasion) ? '' : w.occasion)) },
     photos: shot.map((l) => ({ lookId: l!.lookId, url: l!.photo! })),
   })
 }

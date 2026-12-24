@@ -166,7 +166,7 @@ export const MODELS: EditorialModel[] = [
   { key: 'm24', age: 44, size: 10, text: 'a Danish woman in her mid 40s with fair skin and a dark-blonde chin-length bob, blow-dried smooth and sharp' },
   { key: 'm25', age: 33, size: 8, text: 'a French woman in her early 30s with fair skin and shoulder-length brunette hair, blow-dried smooth, with a soft polished fringe' },
   { key: 'm26', age: 48, size: 10, text: 'a French woman in her late 40s with light skin and a sleek collar-length dark-blonde bob, blow-dried smooth and tucked neatly behind her ears' },
-  { key: 'm27', age: 36, size: 6, text: 'a Norwegian woman in her mid 30s with pale freckled skin and long strawberry-blonde hair worn down with a centre parting, blow-dried smooth, glossy and full' },
+  { key: 'm27', age: 36, size: 6, text: 'a Norwegian woman in her mid 30s with pale freckled skin and strawberry-blonde hair pulled back into a sleek, glossy low bun with a clean centre parting' },
 ]
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dayValue, spreadTimes } from '../instagram-studio/schedule-plan'
 import { misfiled, occasionPull, stylingFor, suitsOccasion } from '../occasion-styling'
-import { OCCASIONS, WAYS_PLAIN, WAYS_THEMES, chosenLook } from '../instagram-studio/ways-themes'
+import { OCCASIONS, WAYS_PLAIN, WAYS_THEMES, chosenLook, madeWith } from '../instagram-studio/ways-themes'
 
 const show = (d: Date) => `${dayValue(d)} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
 const all = [0, 1, 2, 3, 4, 5, 6]
@@ -67,5 +67,17 @@ describe('looks that are all for the same thing', () => {
     expect(WAYS_THEMES.find((t) => t.id === 'sequin-skirt')?.mood).toBe('Party')
     for (const t of WAYS_THEMES) if (t.mood) expect(stylingFor(t.mood)).not.toBeNull()
     expect(WAYS_PLAIN).toHaveLength(3)
+  })
+})
+
+describe('the post some photographs are already in', () => {
+  const made = [{ postId: 'p1', layout: 'ways-sheet', photos: ['a', 'b', 'c'] }]
+  it('is found by its three photographs, and by its template when one is named', () => {
+    expect(madeWith({ made }, ['a', 'b', 'c'])).toBe('p1')
+    expect(madeWith({ made }, ['a', 'b', 'c'], 'ways-row')).toBeNull()
+  })
+  it('is not found once an outfit was changed or has no photograph', () => {
+    expect(madeWith({ made }, ['a', 'b', 'd'])).toBeNull()
+    expect(madeWith({ made }, ['a', 'b', null])).toBeNull()
   })
 })
