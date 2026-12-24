@@ -19,7 +19,8 @@ import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
 import { TYPE_WORDS, CLOTH_WORDS } from '@/lib/ask-words'
 import { matchesPiece, parseOutfitAsk } from '@/lib/outfit-ask'
-import { passing, rankForNote, RIGHT, spread, type NotePiece } from '@/lib/style-note-rank'
+import { separateAsks } from '@/lib/review-brief'
+import { passing, rankForNote, RIGHT, spread, standing, type NotePiece } from '@/lib/style-note-rank'
 
 const MODEL = 'claude-sonnet-5-5'
 
@@ -168,10 +169,14 @@ const PER_SHEET = 30
 export interface StyledStep { anchorId: string; ask: string }
 
 /** The pieces the project is built around, best first and from different labels and asks. */
-export async function chooseByStyle(s: StyleNote, library: NotePiece[], brands: string[], count: number): Promise<{ steps: StyledStep[]; notes: string[] }> {
+export async function chooseByStyle(s: StyleNote, library: NotePiece[], brands: string[], count: number, brief = ''): Promise<{ steps: StyledStep[]; notes: string[] }> {
   const notes: string[] = []
   const taken = new Set<string>()
   const sheets: { ask: string; pieces: NotePiece[] }[] = []
+  // What the brief names outright, garment and cloth or colour; nothing when it is looser than that.
+  const named = brief ? separateAsks(brief, parseOutfitAsk(brief, brands).pieces).map((a) => parseOutfitAsk(a, brands).pieces[0])
+    .filter((p) => p && p.itemTypes.length > 0 && (p.materials.length > 0 || p.colours.length > 0)) : []
+  const literal = (i: NotePiece) => named.some((p) => matchesPiece(i as any, p))
   const byLead = new Map<string, string[]>()
   for (const a of s.asks) {
     const lead = parseOutfitAsk(a, brands).pieces[0]
@@ -186,6 +191,12 @@ export async function chooseByStyle(s: StyleNote, library: NotePiece[], brands: 
     // One garment asked for several ways: its pieces are shared out among the ways.
     for (let i = 0; i < found.length; i += PER_SHEET) sheets.push({ ask: asks.join('\n'), pieces: found.slice(i, i + PER_SHEET) })
     if (!found.length) notes.push(`\u201c${asks[0]}\u201d: nothing in the library`)
+  }
+  // The pieces the brief names are always looked at, whatever words the note chose for its asks.
+  const missed = named.length ? rankForNote(library.filter((i) => !taken.has(i.item_id) && literal(i)), s.signs, PER_SHEET) : []
+  if (missed.length) {
+    missed.forEach((f) => taken.add(f.item_id))
+    sheets.push({ ask: s.asks.join('\n'), pieces: missed })
   }
   const lookAt = async (list: typeof sheets) => (await Promise.all(list.map(async ({ ask: asks, pieces }) => {
     const scores = await look(s, pieces.map((p) => [String(p.image_url)]), 6, 'Each numbered picture is one product. Score it as the piece an outfit in this style is built around.', pieces.map((p) => `${p.brand?.name ?? ''} ${p.product_name ?? ''}`.trim()))
@@ -209,10 +220,9 @@ export async function chooseByStyle(s: StyleNote, library: NotePiece[], brands: 
     }
     scored.push(...await lookAt(wider))
   }
-  const right = scored.filter((x) => x.score >= RIGHT).sort((a, b) => b.score - a.score)
-  // The right ones lead; the next best stand behind them as spares, never one that is plainly
-  // wrong. An outfit built on a spare still has to pass the same eye.
-  const pool = scored.filter((x) => x.score >= (right.length >= 3 ? RIGHT - 1 : RIGHT - 2)).sort((a, b) => b.score - a.score)
+  const right = scored.filter((x) => x.score >= RIGHT)
+  // An outfit built on a spare still has to pass the same eye.
+  const pool = standing(scored.map((x) => ({ ...x, literal: literal(x.piece) })), count)
   const chosen = spread(pool, count)
   const turn = new Map<string, number>()
   const steps = chosen.map((c) => {
