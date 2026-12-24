@@ -40,12 +40,19 @@ export function frontPictures(html: string, base: string): string[] {
 }
 
 export async function brandPictures(input: { brandId?: string; name?: string }): Promise<BrandPictures | null> {
+  const named = (input.name ?? '').replace(/[%_,()\\]/g, ' ').trim()
+  if (!input.brandId && !named) return null
+  // A label can be on more than one row (its name, and a second row a shop's address made:
+  // "heirlome.com"). Every row that starts with the name is that label; it is called by the
+  // row that is the name itself.
   const ask = db().from('brand').select('brand_id, name')
-  const { data: rows } = input.brandId ? await ask.eq('brand_id', input.brandId).limit(1) : await ask.ilike('name', `${(input.name ?? '').replace(/[%_,()\\]/g, ' ')}%`).limit(1)
-  const brand = rows?.[0] as { brand_id: string; name: string } | undefined
+  const { data: rows } = input.brandId ? await ask.eq('brand_id', input.brandId).limit(1) : await ask.ilike('name', `${named}%`).order('vector_item_count', { ascending: false, nullsFirst: false }).limit(4)
+  const all = (rows ?? []) as { brand_id: string; name: string }[]
+  const brand = all.find((r) => r.name.toLowerCase() === named.toLowerCase()) ?? all[0]
   if (!brand) return null
+  const ids = all.map((r) => r.brand_id)
   // Never a member's own clothes: only what the shops sell.
-  const { data } = await db().from('item').select('product_name, image_url, retailer_url').eq('brand_id', brand.brand_id).eq('ownership', 'retail').eq('status', 'ready').neq('stock_status', 'out_of_stock').limit(200)
+  const { data } = await db().from('item').select('product_name, image_url, retailer_url').in('brand_id', ids).eq('ownership', 'retail').eq('status', 'ready').neq('stock_status', 'out_of_stock').limit(200)
   const items = (data ?? []) as { product_name: string; image_url: string | null; retailer_url: string | null }[]
   const held = items.filter((i) => CDN.test(i.image_url ?? '')).map((i) => ({ url: i.image_url!.split('?')[0], name: i.product_name }))
 
@@ -55,12 +62,14 @@ export async function brandPictures(input: { brandId?: string; name?: string }):
   let campaign: BrandPicture[] = [], pieces: BrandPicture[] = []
   if (host) {
     // A shop that sells other brands too is not this brand's own: its front page is not theirs.
-    const { data: others } = await db().from('item').select('brand_id').ilike('retailer_url', `%//${host}/%`).neq('brand_id', brand.brand_id).limit(5)
+    const { data: others } = await db().from('item').select('brand_id').ilike('retailer_url', `%//${host}/%`).not('brand_id', 'in', `(${ids.join(',')})`).limit(5)
     if (!((others ?? []) as unknown[]).length) {
       const [front, list] = await Promise.all([read(`https://${host}/`).catch(() => ''), read(`https://${host}/products.json?limit=60`).catch(() => '')])
       let products: { title: string; images: { src: string; width?: number }[] }[] = []
       try { products = JSON.parse(list).products ?? [] } catch { /* not a Shopify shop */ }
-      const base = products.flatMap((p) => p.images)[0]?.src.match(/^https:\/\/cdn\.shopify\.com\/s\/files\/1\/[\d/]+?\/(?=files|products)/)?.[0]
+      // Where the shop keeps its pictures: from its list of pieces, or, when the shop will not
+      // give the list just now (it turns away a busy address), from the pictures MYRA holds.
+      const base = [...products.flatMap((p) => p.images).map((i) => i.src), ...held.map((h) => h.url)].map((u) => u.match(/^https:\/\/cdn\.shopify\.com\/s\/files\/1\/[\d/]+?\/(?=files|products)/)?.[0]).find(Boolean)
       if (base) campaign = frontPictures(front, base).slice(0, 60).map((url) => ({ url, name: '' }))
       // The first and the last picture of each: one is usually worn, the other the piece alone.
       pieces = products.flatMap((p) => [p.images[0], p.images[p.images.length - 1]].filter((i) => i && CDN.test(i.src) && (i.width ?? 1000) >= 700 && !NOT_A_PICTURE.test(i.src)).map((i) => ({ url: i.src.split('?')[0], name: p.title })))

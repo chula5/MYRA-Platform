@@ -19,7 +19,7 @@ import ThemesTab from './ThemesTab'
 import WaysTab from './WaysTab'
 import SchedulePanel from './SchedulePanel'
 import CoverPicker from './CoverPicker'
-import BrandsTab from './BrandsTab'
+import BrandsTab, { Pictures as BrandPictures } from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
 import AskBar from './AskBar'
 import PostChat from './PostChat'
@@ -468,6 +468,7 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
   const [layoutAt, setLayoutAt] = useState<number | null>(null)
   // The slide whose photographs are being changed (SlidePhotos); null when closed.
   const [photosAt, setPhotosAt] = useState<number | null>(null)
+  const [brandCoverAt, setBrandCoverAt] = useState<number | null>(null)
   const endsOnApp = !!post.images[post.images.length - 1]?.app?.button
   const [coverOpen, setCoverOpen] = useState(false)
   const hasCover = !!post.images[0]?.cover
@@ -515,6 +516,7 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
                   {!locked && s.app && <button type="button" className={LINK} onClick={() => setAppEditor(appEditor === i ? null : i)}>CHANGE</button>}
                   {!locked && s.layout && s.layout.layout !== 'shop-look' && <button type="button" className={LINK} onClick={() => setLayoutAt(layoutAt === i ? null : i)}>{s.layout.layout === 'phone' ? 'CHANGE' : 'CHANGE THE WORDS'}</button>}
                   {!locked && s.layout && s.layout.photos.length > 0 && !isBrandLayout(s.layout.layout) && <button type="button" className={LINK} onClick={() => setPhotosAt(photosAt === i ? null : i)}>{s.layout.photos.length > 1 ? 'CHANGE AN OUTFIT' : 'CHANGE THE OUTFIT'}</button>}
+                  {!locked && s.layout?.layout === 'brand-cover' && <button type="button" className={LINK} aria-expanded={brandCoverAt === i} onClick={() => setBrandCoverAt(brandCoverAt === i ? null : i)}>{s.layout.photos.length ? 'CHANGE THE COVER PHOTO' : 'ADD A COVER PHOTO'}</button>}
                   {!locked && s.cover && <button type="button" className={LINK} onClick={() => setCoverOpen(!coverOpen)}>CHANGE</button>}
                   {!locked && !s.video_url && (s.template_id || ((s.app || s.cover || s.layout) && !s.url)) && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
                   {s.video_url ? <a className={LINK} href={downloadUrl(s.video_url)}>DOWNLOAD VIDEO</a> : s.url && <a className={LINK} href={downloadUrl(s.url)}>DOWNLOAD</a>}
@@ -541,6 +543,17 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
             <div className="mt-3"><button type="button" className={hasCover ? BTN_LINE : BTN_DARK} onClick={() => setCoverOpen(true)}>{hasCover ? 'CHANGE THE COVER' : 'ADD A COVER · 5 OPTIONS'}</button></div>
           )}
           {!locked && coverOpen && <CoverPicker post={post} projectPhotos={projectPhotos} act={act} close={() => setCoverOpen(false)} />}
+          {!locked && brandCoverAt !== null && post.images[brandCoverAt]?.layout?.layout === 'brand-cover' && (
+            <div className="mt-4 grid">
+              <BrandPictures
+                key={`${brandCoverAt}-${post.images[brandCoverAt].url}`}
+                s={{ key: 'cover', brand: '', l: post.images[brandCoverAt].layout! }}
+                names={Array.from(new Set(post.images.map((x) => x.layout).filter((l): l is PostLayout => !!l && isBrandLayout(l.layout) && l.layout !== 'brand-cover').flatMap((l) => (l.captions.some(Boolean) ? l.captions.filter(Boolean) : [l.title])).filter(Boolean)))}
+                change={(l) => { if (l.photos) void act({ action: 'setBrandCover', postId: post.post_id, index: brandCoverAt, url: l.photos[0] ?? null }, { slow: true }) }}
+                close={() => setBrandCoverAt(null)}
+              />
+            </div>
+          )}
           {!locked && photosAt !== null && post.images[photosAt]?.layout && (
             <SlidePhotos key={`${photosAt}-${post.images[photosAt].url}`} post={post} index={photosAt} groups={groups} act={act} close={() => setPhotosAt(null)} />
           )}

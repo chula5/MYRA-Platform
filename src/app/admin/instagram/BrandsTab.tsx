@@ -5,12 +5,13 @@
 // an empty one, and changes anything: the words, a slide's style, its pictures, the order. What
 // she sees is the slide itself, drawn by the server from the choices, exactly as it will post.
 
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { BRAND_COLLECTIONS, type BrandCollection } from '@/lib/instagram-studio/brand-collections'
 import { BRAND_LAYOUTS, cleanLayout, layoutDef, layoutQuery, layoutWants, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
 import { CAROUSEL_LIMIT } from '@/lib/instagram-studio/types'
 
-const API = '/api/admin/instagram'
+/** Where the tab reads from: the studio's own routes, unless the page says otherwise. */
+const Api = createContext('/api/admin/instagram')
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
 const DARK = `${BTN} border-[#0A0A0A] bg-[#0A0A0A] text-white hover:opacity-85`
 const SOFT = `${BTN} border-[#E2E0DB] text-[#6B6B6B] hover:border-[#0A0A0A]`
@@ -19,20 +20,21 @@ const INPUT = 'normal-case w-full rounded-[8px] border border-[#E2E0DB] bg-white
 const LABEL = 'text-[11px] tracking-[0.16em] text-[#6B6B6B]'
 
 /** `brand` is whose pictures are offered; the words on the slide can differ from it. */
-interface Slide { key: string; brand: string; l: PostLayout }
+export interface Slide { key: string; brand: string; l: PostLayout }
 interface Picture { url: string; name: string }
 
 let made = 0
 const slide = (layout: LayoutId, brand: string, rest: Partial<PostLayout> = {}): Slide => ({ key: `s${++made}`, brand, l: cleanLayout({ layout, title: brand, ...rest }) })
-const cover = (kicker: string, title: string): Slide => slide('brand-cover', '', { kicker, title })
+const cover = (kicker: string, title: string, photo?: string): Slide => slide('brand-cover', '', { kicker, title, photos: photo ? [photo] : [] })
 const opened = (c: BrandCollection): Slide[] => [
-  cover(c.kicker, c.title),
+  cover(c.kicker, c.title, c.cover),
   ...c.slides.map((s) => slide(s.layout, s.brand, { photos: s.photos, captions: s.names ?? [], pieces: (s.pieces ?? []).map((p) => ({ ...p, brand: s.brand, price: '' })) })),
 ]
 const small = (url: string, width: number) => (url.startsWith('https://cdn.shopify.com/') ? `${url.split('?')[0]}?width=${width}` : url)
 
 /** The slide as it will post; it waits for her to stop typing, and says so when it cannot be drawn. */
 function Drawn({ l, alt }: { l: PostLayout; alt: string }) {
+  const API = useContext(Api)
   const wants = layoutWants(l)
   const now = wants ? '' : `${API}/layout?${layoutQuery(l)}`
   const [src, setSrc] = useState(now)
@@ -43,9 +45,13 @@ function Drawn({ l, alt }: { l: PostLayout; alt: string }) {
   return <img src={src} alt={alt} onError={() => setFailed(true)} className="aspect-[4/5] w-full rounded-[10px] bg-[#F2F2F0] object-cover" />
 }
 
-function Pictures({ s, change, close }: { s: Slide; change: (l: Partial<PostLayout>) => void; close: () => void }) {
+/** `names`: the brands whose pictures are offered, when the slide is not about one brand (a cover). */
+export function Pictures({ s, names, change, close }: { s: Slide; names?: string[]; change: (l: Partial<PostLayout>) => void; close: () => void }) {
+  const API = useContext(Api)
   const def = layoutDef(s.l.layout)!
-  const [brand, setBrand] = useState(s.brand || s.l.captions[0] || '')
+  const front = def.id === 'brand-cover'
+  const offered = names ?? s.l.captions.filter(Boolean)
+  const [brand, setBrand] = useState(s.brand || offered[0] || '')
   const [got, setGot] = useState<{ campaign: Picture[]; pieces: Picture[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -56,7 +62,7 @@ function Pictures({ s, change, close }: { s: Slide; change: (l: Partial<PostLayo
       .then(({ ok, json }) => { if (live) { if (ok) setGot(json); else setError(json?.error ?? 'Their pictures could not be read') } })
       .catch(() => { if (live) setError('Their pictures could not be read. Try again') })
     return () => { live = false }
-  }, [brand])
+  }, [brand, API])
 
   const photo = (url: string) => {
     const has = s.l.photos.includes(url)
@@ -87,10 +93,11 @@ function Pictures({ s, change, close }: { s: Slide; change: (l: Partial<PostLayo
     <div className="col-span-full rounded-[12px] border border-[#E2E0DB] bg-[#FAFAF9] p-5">
       <div className="flex flex-wrap items-center gap-4">
         <span className={LABEL}>PICTURES FROM {brand.toUpperCase() || 'A BRAND'}</span>
-        {s.l.captions.some(Boolean) && s.l.captions.filter(Boolean).map((n) => <button key={n} type="button" className={n === brand ? `${LINK} underline underline-offset-4` : LINK} onClick={() => setBrand(n)}>{n.toUpperCase()}</button>)}
+        {offered.length > 0 && (front || s.l.captions.some(Boolean)) && offered.map((n) => <button key={n} type="button" className={n === brand ? `${LINK} underline underline-offset-4` : LINK} onClick={() => setBrand(n)}>{n.toUpperCase()}</button>)}
+        {front && s.l.photos.length > 0 && <button type="button" className={LINK} onClick={() => change({ photos: [] })}>NO PHOTO, ROSE</button>}
         <button type="button" className={`${SOFT} ml-auto`} onClick={close}>DONE</button>
       </div>
-      <p className="mt-4 text-[13px] normal-case text-[#4A4E57]">{def.photos === 1 ? 'Choose the picture' : `Choose up to ${def.photos} pictures, in order`}</p>
+      <p className="mt-4 text-[13px] normal-case text-[#4A4E57]">{front ? (brand ? 'Choose the photograph the title sits on. One with a quiet lower half reads best' : 'Add a brand first: the cover takes one of their pictures') : def.photos === 1 ? 'Choose the picture' : `Choose up to ${def.photos} pictures, in order`}</p>
       {row(all, (p) => s.l.photos.indexOf(p.url), (p) => photo(p.url))}
       {def.pieces > 0 && <>
         <p className="mt-5 text-[13px] normal-case text-[#4A4E57]">Choose up to {def.pieces} pieces to lay on top. One photographed alone on a plain ground cuts out cleanly. Any that MYRA does not have yet are added when you make the post</p>
@@ -103,7 +110,51 @@ function Pictures({ s, change, close }: { s: Slide; change: (l: Partial<PostLayo
   )
 }
 
+/** What the server says of the brands in the post (lib/instagram-studio/brand-kinds). */
+interface Sits { brands: { name: string; makes: string | null; price: number | null }[]; together: boolean | null; line: string; suggestions: string[] }
+
+/**
+ * Whether the brands in the post are the same kind of label, and others MYRA carries that
+ * would sit with them. It never stops her: it says what it sees and offers what fits.
+ */
+function SitTogether({ brands, add, full }: { brands: string[]; add: (name: string) => void; full: boolean }) {
+  const API = useContext(Api)
+  const key = brands.join('|')
+  const [got, setGot] = useState<{ key: string; sits: Sits } | null>(null)
+  useEffect(() => {
+    if (!key) return
+    let live = true
+    // She may be adding several in a row: wait until she stops.
+    const t = setTimeout(() => {
+      fetch(`${API}/brands?sit=${encodeURIComponent(key)}`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (live && j && Array.isArray(j.brands)) setGot({ key, sits: j }) }).catch(() => {})
+    }, 700)
+    return () => { live = false; clearTimeout(t) }
+  }, [key, API])
+  if (!brands.length) return null
+  const sits = got?.key === key ? got.sits : null
+  const offered = (sits?.suggestions ?? []).filter((n) => !brands.some((b) => b.toLowerCase() === n.toLowerCase()))
+  return (
+    <div className="mt-10 rounded-[12px] border border-[#E2E0DB] bg-[#FAFAF9] p-5">
+      <span className={LABEL}>DO THESE BRANDS SIT TOGETHER</span>
+      {!sits && <p className="mt-2 text-[13px] normal-case text-[#6B6B6B]">Looking at what each one makes…</p>}
+      {sits && <>
+        {sits.line && <p className={`mt-2 text-[14px] normal-case ${sits.together === false ? 'text-[#B83A3A]' : 'text-[#0A0A0A]'}`} role={sits.together === false ? 'alert' : undefined}>{sits.together === false ? 'Not quite. ' : ''}{sits.line}.{sits.together === false ? ' A post reads best when every brand is the same kind of label.' : ''}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {sits.brands.map((b) => <span key={b.name} className="rounded-full border border-[#E2E0DB] bg-white px-3 py-1.5 text-[11px] tracking-[0.1em] text-[#4A4E57]">{b.name.toUpperCase()}{b.makes ? ` · ${b.makes.toUpperCase()}` : ''}{b.price ? ` · AROUND £${b.price.toLocaleString('en-GB')}` : ''}</span>)}
+        </div>
+        {offered.length > 0 && <>
+          <p className="mt-5 text-[13px] normal-case text-[#4A4E57]">Others MYRA carries that would sit with them. Press one to add it</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {offered.map((n) => <button key={n} type="button" disabled={full} className={`${SOFT} bg-white`} onClick={() => add(n)}>+ {n.toUpperCase()}</button>)}
+          </div>
+        </>}
+      </>}
+    </div>
+  )
+}
+
 function AddBrand({ add, full }: { add: (name: string) => void; full: boolean }) {
+  const API = useContext(Api)
   const [q, setQ] = useState('')
   const [found, setFound] = useState<{ brand_id: string; name: string }[]>([])
   useEffect(() => {
@@ -111,7 +162,7 @@ function AddBrand({ add, full }: { add: (name: string) => void; full: boolean })
     let live = true
     const t = setTimeout(() => { fetch(`${API}/brands?q=${encodeURIComponent(q)}`).then((r) => r.json()).then((j) => { if (live) setFound(j.brands ?? []) }).catch(() => {}) }, 250)
     return () => { live = false; clearTimeout(t) }
-  }, [q])
+  }, [q, API])
   return (
     <div className="relative w-[260px]">
       <input className={INPUT} value={q} disabled={full} onChange={(e) => setQ(e.target.value)} placeholder={full ? 'Instagram takes no more slides' : 'Add a brand'} aria-label="Add a brand" />
@@ -124,8 +175,13 @@ function AddBrand({ add, full }: { add: (name: string) => void; full: boolean })
   )
 }
 
-/** `first`: a slide style chosen on MAKE A POST; the tab opens on a post of her own with it. */
-export default function BrandsTab({ make, first }: { first?: LayoutId | null; make: (body: { title: string; slides: PostLayout[]; endWithApp: boolean }) => Promise<void> }) {
+/** `first`: a slide style chosen on MAKE A POST; the tab opens on a post of her own with it. `api`: where it reads from, when not the studio's own routes. */
+export default function BrandsTab(props: { first?: LayoutId | null; make: (body: { title: string; slides: PostLayout[]; endWithApp: boolean }) => Promise<void>; api?: string }) {
+  const inner = <Tab make={props.make} first={props.first} />
+  return props.api ? <Api.Provider value={props.api}>{inner}</Api.Provider> : inner
+}
+
+function Tab({ make, first }: { first?: LayoutId | null; make: (body: { title: string; slides: PostLayout[]; endWithApp: boolean }) => Promise<void> }) {
   const [slides, setSlides] = useState<Slide[]>(() => (first ? [cover('YOU NEED TO KNOW', '5 NICHE BRANDS')] : []))
   const [from, setFrom] = useState<string | null>(first ? 'own' : null)
   const [open, setOpen] = useState<string | null>(null)
@@ -138,6 +194,9 @@ export default function BrandsTab({ make, first }: { first?: LayoutId | null; ma
   const start = (id: string, list: Slide[]) => { setSlides(list); setFrom(id); setOpen(null) }
   const wants = slides.map((s) => layoutWants(s.l)).find(Boolean)
   const title = slides.find((s) => s.l.layout === 'brand-cover')?.l.title || slides[0]?.l.title || 'Brands'
+  const addBrand = (name: string) => { const s = slide(first && first !== 'brand-cover' ? first : 'brand-name', name); setSlides((all) => [...all, s]); setOpen(s.key) }
+  /** The brands in the post, in order: whose pictures the cover may take. */
+  const brands = Array.from(new Set(slides.filter((s) => s.l.layout !== 'brand-cover').flatMap((s) => (s.l.captions.some(Boolean) ? s.l.captions.filter(Boolean) : [s.brand || s.l.title])).filter(Boolean)))
 
   return (
     <div className={slides.length ? 'pb-28' : ''}>
@@ -166,7 +225,7 @@ export default function BrandsTab({ make, first }: { first?: LayoutId | null; ma
                 <Drawn l={s.l} alt={`Slide ${i + 1}: ${s.l.title || s.l.captions.join(', ')}`} />
                 <div className="mt-3 flex items-center gap-4">
                   <span className="text-[12px] text-[#6B6B6B]">{i + 1}</span>
-                  {!front && <button type="button" className={LINK} aria-expanded={open === s.key} onClick={() => setOpen(open === s.key ? null : s.key)}>CHANGE PICTURES</button>}
+                  <button type="button" className={LINK} aria-expanded={open === s.key} onClick={() => setOpen(open === s.key ? null : s.key)}>{front ? (s.l.photos.length ? 'CHANGE THE COVER PHOTO' : 'ADD A COVER PHOTO') : 'CHANGE PICTURES'}</button>
                   <span className="ml-auto flex gap-3">
                     <button type="button" className={LINK} disabled={i === 0} aria-label="Move earlier" onClick={() => move(i, -1)}>←</button>
                     <button type="button" className={LINK} disabled={i === slides.length - 1} aria-label="Move later" onClick={() => move(i, 1)}>→</button>
@@ -185,12 +244,13 @@ export default function BrandsTab({ make, first }: { first?: LayoutId | null; ma
                   {def.kickerLabel && <input className={INPUT} value={s.l.kicker ?? ''} maxLength={40} aria-label={def.kickerLabel} placeholder={front ? 'Small line' : 'Small line under the name (optional)'} onChange={(e) => change(s.key, { kicker: e.target.value })} />}
                 </div>
               </div>,
-              open === s.key && !front ? <Pictures key={`${s.key}-p`} s={s} change={(l) => change(s.key, l)} close={() => setOpen(null)} /> : null,
+              open === s.key ? <Pictures key={`${s.key}-p`} s={s} names={front ? brands : undefined} change={(l) => change(s.key, l)} close={() => setOpen(null)} /> : null,
             ]
           })}
         </div>
+        <SitTogether brands={brands} full={slides.length >= most} add={addBrand} />
         <div className="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center gap-4 border-t border-[#E2E0DB] bg-white/95 px-6 py-3 backdrop-blur">
-          <AddBrand full={slides.length >= most} add={(name) => { const s = slide(first && first !== 'brand-cover' ? first : 'brand-name', name); setSlides((all) => [...all, s]); setOpen(s.key) }} />
+          <AddBrand full={slides.length >= most} add={addBrand} />
           <span className="text-[13px] normal-case text-[#4A4E57]">{slides.length} {slides.length === 1 ? 'slide' : 'slides'}{wants ? <span className="text-[#B83A3A]"> · {wants}</span> : null}</span>
           <label className="ml-auto flex items-center gap-2 text-[13px] normal-case text-[#4A4E57]"><input type="checkbox" checked={endWithApp} onChange={(e) => setEndWithApp(e.target.checked)} />End with the app slide</label>
           <button type="button" className={DARK} disabled={making || !!wants || slides.length < 2 || slides.length > most} onClick={() => { setMaking(true); void make({ title, slides: slides.map((s) => s.l), endWithApp }).finally(() => setMaking(false)) }}>{making ? 'ADDING PIECES TO MYRA…' : 'MAKE THE POST'}</button>
