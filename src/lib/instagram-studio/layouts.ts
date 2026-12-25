@@ -186,6 +186,16 @@ export function layoutPicked(def: LayoutDef, pieces: { item_id: string; image_ur
   return (picked.length ? picked : pieces).filter((p) => /^https:\/\//i.test(p.image_url)).slice(0, def.pieces).map((p) => ({ image: p.image_url, brand: p.brand ?? '', name: p.name, price: p.price }))
 }
 
+/**
+ * How outfits added to a post are drawn: like its last slide of one look, so the post stays one
+ * thing. A post with no such slide (six looks on a picture, 3 ways, a brand's own pictures) gets
+ * the full look with the name across it.
+ */
+export function slideForMore(slides: (PostLayout | null | undefined)[]): PostLayout {
+  const like = slides.filter((l): l is PostLayout => !!l && !isBrandLayout(l.layout)).reverse().find((l) => { const d = layoutDef(l.layout); return !!d?.live && d.photos === 1 && !d.ways && !d.screen })
+  return like ?? startLayout('across')
+}
+
 /** The choices in an address, for the preview. */
 export const layoutQuery = (l: PostLayout) => `l=${encodeURIComponent(JSON.stringify(l))}`
 

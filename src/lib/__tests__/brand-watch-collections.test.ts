@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pickNewInCollection, pickPreOrderCollections, pickSeasonCollections } from '../brand-watch-collections'
+import { pickNewInCollection, pickPreOrderCollections, pickSeasonCollections, saysHers } from '../brand-watch-collections'
 
 // The collection names are the real ones, read from nine shops' /collections.json.
 describe('pickNewInCollection', () => {
@@ -99,5 +99,12 @@ describe('pickPreOrderCollections', () => {
       { handle: 'presale-27', title: 'Presale 27' },
       { handle: 'new-arrivals', title: 'New Arrivals' },
     ])).toEqual(['pre-order', 'presale-27'])
+  })
+})
+
+describe("a piece whose own address says it is hers", () => {
+  it('is hers whatever section it hangs in', () => {
+    for (const h of ['db-jacket-women-gr705-moss-lf414', 'bell-glasses-holder-unisex-br495', 'ballerina-shoes-white-ss24', 'womens-coat']) expect(saysHers(h)).toBe(true)
+    for (const h of ['tailored-jacket-men-bk998', 'miller-shirt-powder-blue', 'time-pant-black']) expect(saysHers(h)).toBe(false)
   })
 })

@@ -69,6 +69,16 @@ function priceBand(item: ItemWithBrand, slot: Slot): number {
 /** The colour family a colour word belongs to ("mustard" → yellow). */
 export const colourFamilyOf = (colour: string | null | undefined) => familyOf(colour)
 
+/**
+ * The colour a piece is held to: the one her note names ("in brown"), when the piece was read in it.
+ * Without a note a picture is offered in other colours, as it always was.
+ */
+export function heldColour(note: string | null | undefined, piece: Pick<InspirationPiece, 'colour'>): string | null {
+  const said = String(note ?? '').toLowerCase().split(/[^a-z]+/).filter((w) => Object.hasOwn(COLOUR, w)).map((w) => familyOf(w))
+  const own = familyOf(piece.colour)
+  return own && said.includes(own) ? own : null
+}
+
 function familyOf(colour: string | null | undefined) {
   const c = (colour ?? '').trim().toLowerCase()
   return c ? String(COLOUR[c] ?? c).toLowerCase() : ''
@@ -184,7 +194,9 @@ export async function matchInspiration(
     // The eye decides between them, so every type of the slot is offered.
     if (slot === 'outerwear') for (const t of ['coat', 'jacket', 'blazer']) types.add(t)
     if (slot === 'bag') for (const t of ['tote', 'shoulder_bag', 'clutch', 'crossbody', 'structured_bag']) types.add(t)
-    const ranked = pool
+    const held = heldColour(insp.note, piece)
+    const right = held ? pool.filter((i) => types.has(String(i.item_type)) && familyOf((i as any).colour_family) === held) : []
+    const ranked = (right.length >= 3 ? right : pool)
       .filter((i) => types.has(String(i.item_type)) && !((slot === 'top' || slot === 'bottom') && ONE_PIECE.test(i.product_name ?? '')))
       .map((item) => ({ item, words: wordScore(item, piece, piece === pop) }))
       .sort((a, b) => b.words - a.words || String((b.item as any).created_at ?? '').localeCompare(String((a.item as any).created_at ?? '')))

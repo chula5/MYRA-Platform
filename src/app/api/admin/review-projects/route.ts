@@ -25,6 +25,8 @@ export async function POST(req: NextRequest) {
   let fd: FormData
   try { fd = await req.formData() } catch { return NextResponse.json({ error: 'Nothing to make a project from' }, { status: 400 }) }
   const brief = String(fd.get('brief') ?? '').trim()
+  // Instagram's drop-in: words that change what a pictured look is made with (Outfit Review's box names the project).
+  const note = String(fd.get('note') ?? '').trim()
   const kind = (String(fd.get('kind') ?? 'looks') === 'three_ways' ? 'three_ways' : 'looks') as ProjectKind
   const anchors = Number(fd.get('anchors')) || 20
   // MYRA PICKS: on unless the strip turned it off.
@@ -56,7 +58,7 @@ export async function POST(req: NextRequest) {
     if (asLook) {
       let look: Awaited<ReturnType<typeof intakeInspiration>>
       try {
-        look = await intakeInspiration(Buffer.from(await file.arrayBuffer()), file.type)
+        look = await intakeInspiration(Buffer.from(await file.arrayBuffer()), file.type, note)
       } catch (err) {
         console.error('[api/admin/review-projects] look', err)
         return NextResponse.json({ error: 'MYRA could not read that picture — try again' }, { status: 500 })

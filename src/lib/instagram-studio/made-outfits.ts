@@ -15,6 +15,7 @@
 
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase-server'
+import type { ReviewProjectLook } from '@/lib/review-projects'
 import type { PhotoPiece, ProjectPhotoGroup } from '@/lib/review-photos'
 import { matchesPiece, parseOutfitAsk, type AskItem } from '@/lib/outfit-ask'
 import { priceOfItem } from '@/lib/brand-affinity'
@@ -104,9 +105,22 @@ export interface MadeOutfit {
   createdAt: string
 }
 
+/** A project's look as the studio shows an outfit. */
+export function lookAsOutfit(l: Pick<ReviewProjectLook, 'look_id' | 'outfit_id' | 'anchor' | 'items' | 'shoot_status' | 'shoot_url' | 'created_at'>): MadeOutfit {
+  const piece = (p: any, slot: string) => ({ item_id: String(p.item_id), image_url: String(p.image_url ?? ''), name: String(p.product_name ?? ''), brand: p.brand_name ?? null, price: String(p.price ?? ''), slot })
+  const photo = l.shoot_status === 'done' ? l.shoot_url : null
+  const waiting = l.shoot_status === 'queued' || l.shoot_status === 'running'
+  return {
+    lookId: l.look_id, outfitId: l.outfit_id ?? l.look_id, photo,
+    state: photo ? 'ready' : waiting ? 'waiting' : l.shoot_status === 'failed' ? 'refused' : 'none',
+    pieces: [piece(l.anchor, 'anchor'), ...l.items.map((i) => piece(i, i.slot))].filter((p) => p.image_url), createdAt: l.created_at,
+  }
+}
+
 /**
  * The outfits she has already made about a subject ("silk coats"): the ones holding a piece that
  * answers every piece named, and the ones in a project of that name. Newest first, photographed first.
+ * Last, the looks composed in a project of that name that she has not said yes or no to yet.
  */
 export async function findMadeOutfits(subject: string): Promise<MadeOutfit[]> {
   const [outfits, looks, { data: homes }, { data: reviews }] = await Promise.all([
@@ -138,7 +152,12 @@ export async function findMadeOutfits(subject: string): Promise<MadeOutfit[]> {
     const newest = look && look.shoot_status === 'done' && isShoot(look.shoot_url) ? look.shoot_url : refused ? null : takes[0] ?? null
     out.push({ lookId: look?.look_id ?? o.outfit_id, outfitId: o.outfit_id, photo: newest, state: newest ? 'ready' : waiting ? 'waiting' : refused ? 'refused' : 'none', pieces: pieces.map(pieceOf), createdAt: o.created_at, lead })
   }
-  return out.sort((a, b) => Number(!!b.photo) - Number(!!a.photo) || Number(b.lead) - Number(a.lead) || b.createdAt.localeCompare(a.createdAt))
+  const composed = ((reviews ?? []) as any[]).filter((p) => named.has(p.project_id)).map((p) => p.project_id)
+  const { data: open } = composed.length ? await db().from('review_project_look').select('look_id, outfit_id, anchor, items, shoot_status, shoot_url, created_at').in('project_id', composed).eq('decision', 'pending').order('created_at', { ascending: false }).order('look_id').limit(60) : { data: [] }
+  return [
+    ...out.sort((a, b) => Number(!!b.photo) - Number(!!a.photo) || Number(b.lead) - Number(a.lead) || b.createdAt.localeCompare(a.createdAt)),
+    ...((open ?? []) as any[]).filter((l) => l.anchor?.image_url).map((l) => lookAsOutfit({ ...l, items: Array.isArray(l.items) ? l.items : [] })),
+  ]
 }
 
 /** An outfit written as a project's look, picked, with its newest photograph. */

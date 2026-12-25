@@ -24,6 +24,7 @@ import SlidePhotos from './SlidePhotos'
 import RedesignPage from './RedesignPage'
 import AskBar from './AskBar'
 import PostChat from './PostChat'
+import AddOutfits from './AddOutfits'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
 import { BRAND_LAYOUTS, LIVE_LAYOUTS, piecesInWays, sharedPiece, waysTitle, wornWith, PHONE_SCREENS, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
 
@@ -481,6 +482,7 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
   const open = (on: boolean, show: () => void) => { shut(); if (!on) show() }
   const endsOnApp = !!post.images[post.images.length - 1]?.app?.button
   const [coverOpen, setCoverOpen] = useState(false)
+  const [adding, setAdding] = useState(false)
   const hasCover = !!post.images[0]?.cover
   const ownOutfit = !!post.look_id
 
@@ -566,12 +568,14 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
               </select>}
               {addTemplate && <input className={`${INPUT} max-w-[240px]`} value={addText} onChange={(e) => setAddText(e.target.value)} placeholder="Words on it (optional)" />}
               {addTemplate && <button type="button" className={BTN_LINE} onClick={() => { void act({ action: 'addSlide', postId: post.post_id, templateId: addTemplate, text: addText }, { slow: true }); setAddTemplate(''); setAddText('') }}>ADD</button>}
+              {!addTemplate && <button type="button" className={BTN_LINE} aria-expanded={adding} onClick={() => setAdding(!adding)}>ADD OUTFITS</button>}
               {!addTemplate && <button type="button" className={BTN_LINE} onClick={() => setAppEditor(appEditor === 'new' ? null : 'new')}>{endsOnApp ? 'ADD AN APP SLIDE' : 'END WITH THE APP SLIDE'}</button>}
             </div>
           )}
           {!locked && !film && (hasCover || post.images.length < CAROUSEL_LIMIT) && !coverOpen && (
             <div className="mt-3"><button type="button" className={hasCover ? BTN_LINE : BTN_DARK} onClick={() => setCoverOpen(true)}>{hasCover ? 'CHANGE THE COVER' : 'ADD A COVER · 5 OPTIONS'}</button></div>
           )}
+          {adding && !posted && !film && <AddOutfits post={post} groups={groups} act={act} close={() => setAdding(false)} />}
           {!locked && coverOpen && <CoverPicker post={post} projectPhotos={projectPhotos} act={act} close={() => setCoverOpen(false)} />}
           {!locked && brandCoverAt !== null && post.images[brandCoverAt]?.layout?.layout === 'brand-cover' && (
             <div className="mt-4 grid">
@@ -803,7 +807,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
     <div className={tab === 'make' && (template || ready || photo) ? 'pb-56' : ''}>
       <ConnectionStrip connection={state.connection} notice={notice} act={act} />
 
-      <AskBar act={act} onKept={() => setTab('posts')} />
+      <AskBar act={act} onKept={() => setTab('posts')} posts={state.posts} shrink={shrink} />
 
       <div className="mb-8 flex gap-8 border-b border-[#E2E0DB]">
         <button type="button" className={TAB(tab === 'themes')} onClick={() => setTab('themes')}>THEMES</button>
