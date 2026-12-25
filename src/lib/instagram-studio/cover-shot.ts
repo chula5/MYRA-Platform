@@ -16,10 +16,11 @@ import 'server-only'
 import crypto from 'node:crypto'
 import { cloudRendererAvailable } from '@/lib/higgsfield-cloud'
 import { randomModelSubject, toHiggsfieldJpg } from '@/lib/higgsfield-shoot'
-import { onePersonOnly, ONE_PERSON_CORRECTION } from '@/lib/one-person'
+import { checkNobody, NOBODY_CORRECTION, onePersonOnly, ONE_PERSON_CORRECTION } from '@/lib/one-person'
 import { rendererAvailable as higgsfieldCliAvailable } from '@/lib/studio/render-queue'
 import { loadSharp } from './cover-draw'
-import { COVER_PROMPT_LIMIT, coverShotPrompt, type CoverSet } from './covers'
+import { COVER_PROMPT_LIMIT } from './covers'
+import { shotPrompt, type CoverShot } from './cover-brief'
 
 /** Said when this machine has no way to Seedream: the live site before its two keys are in. */
 export const NO_SEEDREAM = 'Seedream is not connected here yet. The live site needs the two Higgsfield API keys (HF_API_KEY_ID and HF_API_KEY_SECRET) in Vercel; on the Mac it runs through Higgsfield as it is.'
@@ -89,31 +90,33 @@ async function seedreamCloud(prompt: string, refs: string[], budgetMs: number): 
 // ─── the photograph ──────────────────────────────────────────────────────────
 
 /**
- * The outfit in `photoUrl`, photographed again in a cover place by Seedream. A 1080 × 1350 JPEG
- * and which Seedream made it; throws with a message she can read. Only a picture of one woman,
- * once, comes back (lib/one-person), as with every shoot.
+ * A cover photograph by Seedream: an outfit shot again, or a still life of pieces. A 1080 × 1350
+ * JPEG and which Seedream made it; throws with a message she can read. An outfit comes back only
+ * as one woman, once (lib/one-person), as with every shoot; a still life only with nobody in it.
  */
-export async function shootCoverPhoto(input: { photoUrl: string; set: CoverSet; pieces?: string[] }): Promise<{ jpeg: Buffer; by: 'seedream-4.5' | 'seedream-5.0-pro' }> {
+export async function shootCoverPhoto(shotAsked: CoverShot, pieces: string[] = []): Promise<{ jpeg: Buffer; by: 'seedream-4.5' | 'seedream-5.0-pro' }> {
   const seedream = seedreamHere()
   if (!seedream) throw new Error(NO_SEEDREAM)
-  if (!/^https:\/\//i.test(input.photoUrl)) throw new Error('Choose the outfit photo first')
-  const prompt = coverShotPrompt(input.set, input.pieces ?? [], randomModelSubject())
+  const still = shotAsked.kind === 'still'
+  const from = still ? shotAsked.pieces.map((p) => p.image_url) : [shotAsked.photo]
+  if (!from.length || from.some((u) => !/^https:\/\//i.test(u))) throw new Error('Choose the outfit photo first')
+  const prompt = shotPrompt(shotAsked, pieces, randomModelSubject())
   if (prompt.length > COVER_PROMPT_LIMIT + 100) throw new Error('The brief for this photograph came out too long')
-  const refs = [toHiggsfieldJpg(input.photoUrl)]
-  const publicId = `cover-${input.set}-${Date.now()}`
+  const refs = from.map(toHiggsfieldJpg)
+  const publicId = `cover-${still ? 'still' : shotAsked.set ?? 'asked'}-${Date.now()}`
 
   let shot: { imageUrl?: string; error?: string }
   if (seedream === 'cloud') {
     shot = await onePersonOnly(
-      (attempt) => attempt === 1 ? seedreamCloud(prompt, refs, 170_000) : seedreamCloud(prompt + ONE_PERSON_CORRECTION, refs, 100_000),
-      { retryWithinMs: 110_000 },
+      (attempt) => attempt === 1 ? seedreamCloud(prompt, refs, 170_000) : seedreamCloud(prompt + (still ? NOBODY_CORRECTION : ONE_PERSON_CORRECTION), refs, 100_000),
+      { retryWithinMs: 110_000, ...(still ? { check: checkNobody } : {}) },
     )
   } else {
     // The studio's own runner: Seedream 4.5, 3:4, high, one-model check included.
     const { runHiggsfieldGeneration } = await import('@/app/admin/projects/higgsfield-actions')
-    shot = await runHiggsfieldGeneration(prompt, refs, publicId)
+    shot = await runHiggsfieldGeneration(prompt, refs, publicId, { nobody: still })
   }
-  if (!shot.imageUrl) throw new Error(shot.error ?? 'Seedream sent no picture back')
+  if (!shot.imageUrl) throw new Error(still && /one model/.test(shot.error ?? '') ? 'Somebody got into the still life twice over, so it was not kept. Try again' : shot.error ?? 'Seedream sent no picture back')
 
   const res = await fetch(shot.imageUrl, { signal: AbortSignal.timeout(60_000) }).catch(() => null)
   if (!res?.ok) throw new Error('The photograph was taken but could not be fetched')
