@@ -21,6 +21,7 @@ import SchedulePanel from './SchedulePanel'
 import CoverPicker from './CoverPicker'
 import BrandsTab, { Pictures as BrandPictures } from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
+import RedesignPage from './RedesignPage'
 import AskBar from './AskBar'
 import PostChat from './PostChat'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
@@ -36,6 +37,9 @@ const BTN_SOFT = `${BTN} border-[#E2E0DB] text-[#6B6B6B] hover:border-[#0A0A0A]`
 const LINK = 'text-[10px] tracking-[0.14em] text-[#6B6B6B] hover:text-[#0A0A0A] disabled:opacity-40'
 // normal-case: the admin shell sets everything in capitals, and a caption must show as it will post.
 const INPUT = 'normal-case w-full rounded-[8px] border border-[#E2E0DB] bg-white px-3 py-2 text-[13px] text-[#4A4E57] placeholder:text-[#A8A8A4] focus:border-[#0A0A0A] focus:outline-none'
+// A page's own buttons, under its picture: big enough to be seen as buttons.
+const PAGE_BTN = 'rounded-full border border-[#0A0A0A] bg-white px-3.5 py-2 text-[11px] tracking-[0.1em] text-[#0A0A0A] transition-colors hover:bg-[#0A0A0A] hover:text-white disabled:opacity-40'
+const PAGE_DARK = `${PAGE_BTN} !bg-[#0A0A0A] !text-white hover:opacity-85`
 const LABEL = 'text-[10px] tracking-[0.18em] text-[#A8A8A4]'
 
 const downloadUrl = (u: string) => (u.includes('res.cloudinary.com') ? u.replace('/upload/', '/upload/fl_attachment/') : u)
@@ -469,6 +473,12 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
   // The slide whose photographs are being changed (SlidePhotos); null when closed.
   const [photosAt, setPhotosAt] = useState<number | null>(null)
   const [brandCoverAt, setBrandCoverAt] = useState<number | null>(null)
+  // The page being designed again (RedesignPage), and the one whose cross was pressed.
+  const [redesignAt, setRedesignAt] = useState<number | null>(null)
+  const [crossAt, setCrossAt] = useState<number | null>(null)
+  const shut = () => { setAppEditor(null); setLayoutAt(null); setPhotosAt(null); setBrandCoverAt(null); setCoverOpen(false); setRedesignAt(null); setCrossAt(null) }
+  /** One panel at a time; the same button closes it. */
+  const open = (on: boolean, show: () => void) => { shut(); if (!on) show() }
   const endsOnApp = !!post.images[post.images.length - 1]?.app?.button
   const [coverOpen, setCoverOpen] = useState(false)
   const hasCover = !!post.images[0]?.cover
@@ -496,7 +506,8 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
       </div>
       {post.error && <p className="mb-4 text-[12px] text-[#B83A3A]">{post.error}</p>}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      {/* While a page is being designed again it has the whole width; the caption waits underneath. */}
+      <div className={`grid gap-6 ${redesignAt === null ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}>
         {/* The pictures, in carousel order */}
         <div className="min-w-0">
           <div data-lenis-prevent className="flex gap-4 overflow-x-auto pb-2">
@@ -510,23 +521,42 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
                     ? <a href={s.url} target="_blank" rel="noreferrer"><img src={thumbUrl(s.url, 800)} alt="" className="h-full w-full object-contain" /></a>
                     : <span className="flex h-full items-center justify-center px-4 text-center text-[11px] tracking-[0.14em] text-[#A8A8A4]">{busy ? 'MAKING THE PICTURE…' : 'NOT MADE'}</span>}
                   {s.url && busy && <span className="absolute inset-x-0 bottom-0 bg-white/85 py-1 text-center text-[10px] tracking-[0.14em] text-[#4A4E57]">WORKING…</span>}
+                  {!locked && !film && crossAt !== i && (
+                    <button type="button" aria-label={`Delete page ${i + 1}`} title="Delete this page" onClick={() => setCrossAt(i)}
+                      className="absolute right-2.5 top-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#0A0A0A] shadow-md transition-colors hover:bg-[#0A0A0A] hover:text-white">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>
+                    </button>
+                  )}
+                  {!locked && crossAt === i && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/90 px-5 text-center" role="alertdialog" aria-label={`Delete page ${i + 1}?`}>
+                      <p className="text-[14px] normal-case text-[#0A0A0A]">{post.images.length === 1 ? 'Delete the only page? The post stays, with no picture.' : `Delete page ${i + 1}?`}</p>
+                      <button type="button" autoFocus className={BTN_DARK} onClick={() => { shut(); void act({ action: 'removeSlide', postId: post.post_id, index: i }) }}>DELETE</button>
+                      <button type="button" className={BTN_SOFT} onClick={() => setCrossAt(null)}>KEEP IT</button>
+                    </div>
+                  )}
                 </div>
                 <p className="mt-2 truncate text-[11px] tracking-[0.08em] text-[#6B6B6B]">{i + 1} · {(s.template_name ?? 'TEMPLATE').toUpperCase()}{s.text ? ` · “${s.text}”` : ''}</p>
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                  {!locked && s.app && <button type="button" className={LINK} onClick={() => setAppEditor(appEditor === i ? null : i)}>CHANGE</button>}
-                  {!locked && s.layout && s.layout.layout !== 'shop-look' && <button type="button" className={LINK} onClick={() => setLayoutAt(layoutAt === i ? null : i)}>{s.layout.layout === 'phone' ? 'CHANGE' : 'CHANGE THE WORDS'}</button>}
-                  {!locked && s.layout && s.layout.photos.length > 0 && !isBrandLayout(s.layout.layout) && <button type="button" className={LINK} onClick={() => setPhotosAt(photosAt === i ? null : i)}>{s.layout.photos.length > 1 ? 'CHANGE AN OUTFIT' : 'CHANGE THE OUTFIT'}</button>}
-                  {!locked && s.layout?.layout === 'brand-cover' && <button type="button" className={LINK} aria-expanded={brandCoverAt === i} onClick={() => setBrandCoverAt(brandCoverAt === i ? null : i)}>{s.layout.photos.length ? 'CHANGE THE COVER PHOTO' : 'ADD A COVER PHOTO'}</button>}
-                  {!locked && s.cover && <button type="button" className={LINK} onClick={() => setCoverOpen(!coverOpen)}>CHANGE</button>}
-                  {!locked && !s.video_url && (s.template_id || ((s.app || s.cover || s.layout) && !s.url)) && <button type="button" className={LINK} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
-                  {s.video_url ? <a className={LINK} href={downloadUrl(s.video_url)}>DOWNLOAD VIDEO</a> : s.url && <a className={LINK} href={downloadUrl(s.url)}>DOWNLOAD</a>}
-                  {!locked && post.images.length > 1 && i > 0 && <button type="button" className={LINK} aria-label="Move earlier" onClick={() => void act({ action: 'moveSlide', postId: post.post_id, index: i, by: -1 })}>←</button>}
-                  {!locked && post.images.length > 1 && i < post.images.length - 1 && <button type="button" className={LINK} aria-label="Move later" onClick={() => void act({ action: 'moveSlide', postId: post.post_id, index: i, by: 1 })}>→</button>}
-                  {!locked && !film && <button type="button" className={LINK} onClick={() => void act({ action: 'removeSlide', postId: post.post_id, index: i })}>REMOVE</button>}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {!locked && !film && <button type="button" className={PAGE_DARK} aria-expanded={redesignAt === i} onClick={() => open(redesignAt === i, () => setRedesignAt(i))}>REDESIGN</button>}
+                  {!locked && s.app && <button type="button" className={PAGE_BTN} onClick={() => open(appEditor === i, () => setAppEditor(i))}>EDIT</button>}
+                  {!locked && s.cover && <button type="button" className={PAGE_BTN} onClick={() => open(coverOpen, () => setCoverOpen(true))}>EDIT COVER</button>}
+                  {!locked && s.layout && s.layout.layout !== 'shop-look' && <button type="button" className={PAGE_BTN} onClick={() => open(layoutAt === i, () => setLayoutAt(i))}>{s.layout.layout === 'phone' ? 'EDIT' : 'EDIT WORDS'}</button>}
+                  {!locked && s.layout && s.layout.photos.length > 0 && !isBrandLayout(s.layout.layout) && <button type="button" className={PAGE_BTN} onClick={() => open(photosAt === i, () => setPhotosAt(i))}>{s.layout.photos.length > 1 ? 'CHANGE AN OUTFIT' : 'CHANGE THE OUTFIT'}</button>}
+                  {!locked && s.layout?.layout === 'brand-cover' && <button type="button" className={PAGE_BTN} aria-expanded={brandCoverAt === i} onClick={() => open(brandCoverAt === i, () => setBrandCoverAt(i))}>{s.layout.photos.length ? 'CHANGE PHOTO' : 'ADD A PHOTO'}</button>}
+                  {!locked && !s.video_url && (s.template_id || ((s.app || s.cover || s.layout) && !s.url)) && <button type="button" className={PAGE_BTN} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
+                  {!locked && post.images.length > 1 && <>
+                    <button type="button" className={PAGE_BTN} disabled={i === 0} aria-label={`Move page ${i + 1} earlier`} onClick={() => { shut(); void act({ action: 'moveSlide', postId: post.post_id, index: i, by: -1 }) }}>←</button>
+                    <button type="button" className={PAGE_BTN} disabled={i === post.images.length - 1} aria-label={`Move page ${i + 1} later`} onClick={() => { shut(); void act({ action: 'moveSlide', postId: post.post_id, index: i, by: 1 }) }}>→</button>
+                  </>}
+                  {s.video_url ? <a className={PAGE_BTN} href={downloadUrl(s.video_url)}>DOWNLOAD VIDEO</a> : s.url && <a className={PAGE_BTN} href={downloadUrl(s.url)}>DOWNLOAD</a>}
                 </div>
               </div>
             ))}
           </div>
+
+          {!locked && redesignAt !== null && post.images[redesignAt] && (
+            <RedesignPage key={`${redesignAt}-${post.images[redesignAt].url}`} post={post} index={redesignAt} groups={groups} act={act} close={() => setRedesignAt(null)} />
+          )}
 
           {!locked && !film && post.images.length < CAROUSEL_LIMIT && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
