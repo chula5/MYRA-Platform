@@ -8,7 +8,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { thumbUrl } from '@/lib/image-utils'
 import type { AccountMedia, StudioPost } from '@/lib/instagram-studio/types'
 import { gridOf } from '@/lib/instagram-studio/grid'
-import { dayValue, spreadTimes } from '@/lib/instagram-studio/schedule-plan'
+import { dayValue, spreadTimes, whenWords as when } from '@/lib/instagram-studio/schedule-plan'
 import GridPanel from './GridPanel'
 
 const API = '/api/admin/instagram/schedule'
@@ -20,7 +20,6 @@ const LABEL = 'text-[11px] tracking-[0.16em] text-[#0A0A0A]'
 const CHIP = (on: boolean) => `rounded-full border px-3 py-1.5 text-[11px] tracking-[0.12em] transition-colors ${on ? 'border-[#0A0A0A] bg-[#0A0A0A] text-white' : 'border-[#E2E0DB] text-[#0A0A0A] hover:border-[#0A0A0A]'}`
 const WEEK: [number, string][] = [[1, 'MON'], [2, 'TUE'], [3, 'WED'], [4, 'THU'], [5, 'FRI'], [6, 'SAT'], [0, 'SUN']]
 
-const when = (d: Date) => `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} · ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
 const nameOf = (p: StudioPost) => p.images.map((s) => s.layout?.title || s.cover?.title || '').find(Boolean) || p.project_title || 'Post'
 
 /** What is inside a post: every slide in order, then its caption. */
@@ -56,7 +55,7 @@ function Inside({ post, chosen, toggle, close, edit }: { post: StudioPost; chose
   )
 }
 
-export default function SchedulePanel({ posts, all, refresh, canEdit, title = 'SCHEDULE', large = false }: {
+export default function SchedulePanel({ posts, all, refresh, canEdit, title = 'SCHEDULE', large = false, incoming, onTimes }: {
   posts: StudioPost[]
   /** Every post in the studio, for the grid, when `posts` is only some of them. */
   all?: StudioPost[]
@@ -67,6 +66,10 @@ export default function SchedulePanel({ posts, all, refresh, canEdit, title = 'S
   title?: string
   /** Big enough to judge a post by, for posts that are one slide. */
   large?: boolean
+  /** The schedule as it came back when a post's own card changed it. */
+  incoming?: unknown
+  /** Told the times whenever they are read, for the cards. */
+  onTimes?: (times: Record<string, string>) => void
 }) {
   const [account, setAccount] = useState<AccountMedia[] | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
@@ -83,9 +86,12 @@ export default function SchedulePanel({ posts, all, refresh, canEdit, title = 'S
   const latest = useRef<Record<string, string>>({})
   const again = useRef(refresh)
   again.current = refresh
+  const tell = useRef(onTimes)
+  tell.current = onTimes
   const take = useCallback((j: any) => {
     if (!j?.times) { setTimes((t) => t ?? {}); return }
     latest.current = j.times
+    tell.current?.(j.times)
     setTimes(j.times); setBlocked(j.blocked ?? null); setSetup(j.setup ?? null)
     // One failed read of the profile does not empty the grid.
     setAccount((a) => j.account ?? (j.blocked ? null : a))
@@ -95,6 +101,7 @@ export default function SchedulePanel({ posts, all, refresh, canEdit, title = 'S
     try { take(await (await fetch(API, { cache: 'no-store' })).json()) } catch { setTimes((t) => t ?? {}) }
     if (due) await again.current?.()
   }, [take])
+  useEffect(() => { if (incoming) take(incoming) }, [incoming, take])
   // Read again when a post goes up from here, every minute, and on coming back to the page.
   const postedCount = (all ?? posts).filter((p) => p.status === 'posted').length
   useEffect(() => { void load() }, [load, postedCount])
