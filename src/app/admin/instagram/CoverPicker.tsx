@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 import type { StudioPost } from '@/lib/instagram-studio/types'
 import { COVER_KICKER_MAX, COVER_LAYOUTS, COVER_LIGHTS, COVER_SETS, COVER_TITLE_MAX, TITLE_ANGLES, coverOptions, coverQuery, isCoverPicture, type CoverCrop, type PostCover, type TitleIdea } from '@/lib/instagram-studio/covers'
+import CoverChat from './CoverChat'
 
 const COVER_API = '/api/admin/instagram/cover'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -135,6 +136,11 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
         <p className="text-[12px] tracking-[0.12em] text-[#4A4E57]">THE COVER · PRESS THE ONE YOU WANT</p>
         <button type="button" className="text-[10px] tracking-[0.14em] text-[#6B6B6B] hover:text-[#0A0A0A]" onClick={close}>CLOSE</button>
       </div>
+
+      <CoverChat post={post} api={API} words={{ title, kicker }}
+        onAnswer={(a) => { if (a.title) setTitle(a.title); if (a.kicker !== undefined) setKicker(a.kicker ?? ''); if (a.crop) setCrop(a.crop); if (a.use) setPicked(a.use) }}
+        // A still life already fills a cover: nothing is added above or below it.
+        onPhoto={(p, still) => { setTaken((t) => [p, ...t.filter((x) => x.photo_id !== p.photo_id)]); setPicked(p.url); if (still) setCrop('whole') }} />
 
       {/* The five options */}
       {!title.trim() ? (

@@ -196,17 +196,20 @@ const MODEL = 'a striking fictional female fashion model in her late twenties, s
  * The shoot skill's rules hold: a new invented model every time (`subject`, never the woman in
  * the reference, whose face is sent pixelated), every piece exactly as it is, one woman, once.
  */
-export function coverShotPrompt(setId: CoverSet, pieces: string[] = [], subject: string = MODEL): string {
+export function coverShotPrompt(setId: CoverSet, pieces: string[] = [], subject: string = MODEL, hers: { scene?: string; light?: CoverLight } = {}): string {
   const set = coverSet(setId) ?? COVER_SETS[0]
-  const world = COVER_LIGHTS[set.light]
-  const mono = set.light === 'grey-room'
+  // Her own setting (cover-brief.ts) takes the place's; the light stays one of the four.
+  const lit = hers.light ?? set.light
+  const world = COVER_LIGHTS[lit]
+  const mono = lit === 'grey-room'
   const all = pieces.join('; ')
-  const worn = all.length <= PIECES_LIMIT ? all : all.slice(0, PIECES_LIMIT).replace(/[;\s]+\S*$/, '')
+  const most = hers.scene ? PIECES_LIMIT - 100 : PIECES_LIMIT
+  const worn = all.length <= most ? all : all.slice(0, most).replace(/[;\s]+\S*$/, '')
   return [
     `ONE editorial fashion photograph of ONE woman shown ONCE, the cover of a fashion story: ${subject}, hair neat and done, wearing exactly the outfit in the reference image${worn ? ` (${worn})` : ''}.`,
     'MODEL: a brand-new invented woman who looks clearly different from the person in the reference image. The reference is a CLOTHING GUIDE ONLY: never copy its face, hair, skin, body, pose or background. One consistent skin tone head to toe. Not a real or famous person.',
     `OUTFIT: every garment, shoe and bag exactly as in the reference: cloth, texture, cut, length and details${mono ? '' : ', each in its true colour, never washed out or lightened'}. Add nothing, leave nothing out, restyle nothing.`,
-    `SETTING AND POSE: she is ${set.prompt}. Neutral and unbothered, never smiling, not posing for the camera. Her face is withheld: ${set.withheld}.`,
+    `SETTING AND POSE: ${hers.scene ? hers.scene.replace(/[.\s]+$/, '') : `she is ${set.prompt}`}. Neutral and unbothered, never smiling, not posing for the camera. Her face is withheld: ${hers.scene ? 'dark sunglasses, or her head turned away' : set.withheld}.`,
     `LIGHT: ${world.light}.`,
     `GRADE: ${COVER_GRADE}, ${world.grade}.`,
     'COMPOSITION: portrait, the whole outfit readable head to toe, calm empty space around her where a title can be set later.',
