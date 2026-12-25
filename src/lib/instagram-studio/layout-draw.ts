@@ -697,6 +697,8 @@ async function drawShopLook(c: Ctx): Promise<Buffer> {
     if (price) list.push({ text: price, weight: BOLD, track: 0.02, size: 22, x, capTop: y + 9, align, ink: INK, max: measure })
   }
   const picture = await canvas(sharp, '#FFFFFF').composite(layers).png().toBuffer()
+  // A post in a series says so in the strip at the top, opposite the logo.
+  if (c.l.kicker) list.push({ text: c.l.kicker, weight: MEDIUM, track: 0.14, size: 25, x: 47, capTop: Math.round((TOP - 3) / 2) - 9, align: 'left', ink: INK, max: W - 47 * 2 - mark.width - 60 })
   return jpeg(sharp, picture, (await words(sharp, list)).layers)
 }
 

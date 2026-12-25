@@ -11,12 +11,12 @@ import { layoutDef, layoutExample, layoutQuery, type LayoutId, type PostLayout }
 import { SERIES_KICKER_MAX, SERIES_TITLE_MAX, buildSeriesPost, seriesLines, seriesNeeds, seriesPart, seriesWaits, type SeriesPlan, type SeriesPost } from '@/lib/instagram-studio/series-plan'
 
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
-const DARK = `${BTN} border-[#0A0A0A] bg-[#0A0A0A] text-white hover:opacity-85`
-const LINE = `${BTN} border-[#0A0A0A] text-[#4A4E57] hover:bg-[#0A0A0A] hover:text-white`
-const SOFT = `${BTN} border-[#E2E0DB] text-[#6B6B6B] hover:border-[#0A0A0A]`
-const LINK = 'text-[11px] tracking-[0.12em] text-[#6B6B6B] hover:text-[#0A0A0A] disabled:opacity-40'
-const INPUT = 'normal-case w-full rounded-[8px] border border-[#E2E0DB] bg-white px-3 py-2 text-[13px] text-[#4A4E57] placeholder:text-[#A8A8A4] focus:border-[#0A0A0A] focus:outline-none'
-const LABEL = 'text-[11px] tracking-[0.16em] text-[#6B6B6B]'
+export const DARK = `${BTN} border-[#0A0A0A] bg-[#0A0A0A] text-white hover:opacity-85`
+export const LINE = `${BTN} border-[#0A0A0A] text-[#4A4E57] hover:bg-[#0A0A0A] hover:text-white`
+export const SOFT = `${BTN} border-[#E2E0DB] text-[#6B6B6B] hover:border-[#0A0A0A]`
+export const LINK = 'text-[11px] tracking-[0.12em] text-[#6B6B6B] hover:text-[#0A0A0A] disabled:opacity-40'
+export const INPUT = 'normal-case w-full rounded-[8px] border border-[#E2E0DB] bg-white px-3 py-2 text-[13px] text-[#4A4E57] placeholder:text-[#A8A8A4] focus:border-[#0A0A0A] focus:outline-none'
+export const LABEL = 'text-[11px] tracking-[0.16em] text-[#6B6B6B]'
 
 const keep = (themeId: string) => `myra-run:${themeId}`
 function kept(themeId: string): SeriesPost[] | null {
@@ -24,7 +24,7 @@ function kept(themeId: string): SeriesPost[] | null {
 }
 
 /** The part as it will post; it waits for her to stop typing. */
-function Drawn({ api, l, alt }: { api: string; l: PostLayout; alt: string }) {
+export function Drawn({ api, l, alt }: { api: string; l: PostLayout; alt: string }) {
   const now = `${api}?${layoutQuery(l)}`
   const [src, setSrc] = useState(now)
   const [failed, setFailed] = useState(false)

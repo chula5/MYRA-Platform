@@ -7,7 +7,7 @@ import { isAdminRequest } from '@/lib/admin-request'
 import { addOwnTheme, addSource, dismissTheme, loadThemes, makeThemeFromPicture, makeThemeProject, pullThemes, setSource, setThemeStyle } from '@/lib/instagram-studio/themes'
 import { MAX_SCREENSHOT_BYTES } from '@/lib/screenshot-save'
 import { createThemePost } from '@/lib/instagram-studio/cover-store'
-import { makeSeries, planSeries } from '@/lib/instagram-studio/series'
+import { makeSeries, makeSeriesIdea, planSeries, readSeries, suggestSeries } from '@/lib/instagram-studio/series'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   const themeId = str(body?.themeId)
   /** What a run of posts is about: a theme, or an Outfit Review project that has photographs. */
   const of = themeId ? { themeId } : { projectId: str(body?.projectId) }
-  let result: { error?: string; added?: number; postId?: string; plan?: unknown; made?: number }
+  let result: { error?: string; added?: number; postId?: string; plan?: unknown; made?: number; series?: unknown; idea?: unknown; looks?: unknown; madeKeys?: string[] }
   switch (str(body?.action)) {
     case 'pull': result = await pullThemes(); break
     case 'own': result = await addOwnTheme(str(body?.idea)); break
@@ -50,9 +50,13 @@ export async function POST(req: NextRequest) {
     // A run of five posts across the theme (lib/instagram-studio/series).
     case 'plan': result = await planSeries({ ...of, kept: body?.kept, fresh: body?.fresh === true, shown: Array.isArray(body?.shown) ? body.shown.filter((t: unknown) => typeof t === 'string') : [] }); break
     case 'series': result = await makeSeries({ ...of, posts: body?.posts }); break
+    // A series: one idea with a name, across posts that each have their own subject.
+    case 'seriesIdeas': result = await suggestSeries({ ask: str(body?.ask), shown: Array.isArray(body?.shown) ? body.shown.filter((t: unknown) => typeof t === 'string') : [] }); break
+    case 'seriesRead': result = await readSeries(body?.idea); break
+    case 'seriesMake': result = await makeSeriesIdea(body?.idea, body?.skip); break
     case 'addSource': result = await addSource(str(body?.address)); break
     case 'setSource': result = await setSource(str(body?.feedUrl), body?.on === true); break
     default: return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
   }
-  return NextResponse.json({ ...(await loadThemes()), error: result.error, added: result.added, postId: result.postId, plan: result.plan, made: result.made })
+  return NextResponse.json({ ...(await loadThemes()), error: result.error, added: result.added, postId: result.postId, plan: result.plan, made: result.made, series: result.series, idea: result.idea, looks: result.looks, madeKeys: result.madeKeys })
 }
