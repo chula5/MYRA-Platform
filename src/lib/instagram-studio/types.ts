@@ -5,6 +5,7 @@ import type { PhotoPiece } from '@/lib/review-photos'
 import type { AppSlide } from './app-views'
 import type { PostCover } from './covers'
 import type { PostLayout } from './layouts'
+import type { SlideTag, TagEdits } from './tags'
 
 export interface StudioTemplate {
   template_id: string
@@ -28,6 +29,10 @@ export interface PostImage {
   cover?: PostCover | null
   /** A ready template (layouts.ts): her photographs laid out by MYRA, nothing generated. */
   layout?: PostLayout | null
+  /** A plain photo slide: the photograph it was fitted from, which says whose outfit it is. */
+  photo?: string | null
+  /** What she changed about the brands tagged on it (tags.ts). */
+  tag_edits?: TagEdits | null
 }
 
 export type PostStatus = 'generating' | 'ready' | 'failed' | 'posting' | 'posted'
@@ -46,6 +51,8 @@ export interface StudioPost {
   ig_permalink: string | null
   posted_at: string | null
   created_at: string
+  /** The brands on each slide, worked out as the post is read (never stored). Drafts only. */
+  tags?: SlideTag[][]
 }
 
 /** One post on the profile itself, read from Instagram for the grid. */

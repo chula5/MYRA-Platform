@@ -14,6 +14,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase-server'
 import { decryptSecret, encryptSecret, emailSecretsConfigured } from '@/lib/email/secrets'
 import { instagramConfigured, refreshInstagramToken, type InstagramGrant } from '@/lib/archival/instagram'
+import { placeTags, refusedNames } from './tags'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type AccountMedia, type StudioConnection } from './types'
 
 const GRAPH = 'https://graph.instagram.com'
@@ -138,27 +139,50 @@ export class PublishError extends Error {
   constructor(message: string, maybePosted: boolean) { super(message); this.maybePosted = maybePosted }
 }
 
+/**
+ * Make a container with these accounts tagged. Instagram refuses the whole picture when one of
+ * them is private, gone or cannot be tagged, and says which: those are left out and it is asked
+ * again, so a tag never stops a post. Nothing is on Instagram yet at this point.
+ */
+async function taggedContainer(token: string, body: Record<string, unknown>, names: string[], left: string[], video = false): Promise<string> {
+  let wanted = names.filter((n) => !left.includes(n))
+  for (;;) {
+    try {
+      const user_tags = video ? wanted.map((username) => ({ username })) : placeTags(wanted)
+      return String((await graph(token, 'me/media', { ...body, ...(wanted.length ? { user_tags } : {}) })).id)
+    } catch (err) {
+      if (!wanted.length) throw err
+      const named = refusedNames(err instanceof Error ? err.message : '').filter((n) => wanted.includes(n))
+      const out = named.length ? named : wanted
+      left.push(...out)
+      wanted = wanted.filter((n) => !out.includes(n))
+    }
+  }
+}
+
 /** Post one picture, or several as a carousel, to the house account. With `reel`, the post is
- *  that video instead (a reel, shown in the feed too) and the picture is its cover. */
-export async function publishToInstagram(imageUrls: string[], caption: string, reel?: { videoUrl: string }): Promise<{ mediaId: string; permalink: string | null }> {
+ *  that video instead (a reel, shown in the feed too) and the picture is its cover. `tags`:
+ *  the accounts tagged on each picture; `untagged` comes back with any Instagram would not take. */
+export async function publishToInstagram(imageUrls: string[], caption: string, reel?: { videoUrl: string }, tags: string[][] = []): Promise<{ mediaId: string; permalink: string | null; untagged: string[] }> {
   if (!imageUrls.length && !reel) throw new PublishError('There is no picture to post', false)
   if (imageUrls.length > CAROUSEL_LIMIT) throw new PublishError(`Instagram takes ${CAROUSEL_LIMIT} pictures at most`, false)
   if (caption.length > CAPTION_LIMIT) throw new PublishError(`The caption is over Instagram's ${CAPTION_LIMIT} characters`, false)
   const account = await houseAccount()
   if (!account) throw new PublishError(`@${HOUSE_USERNAME} is not connected`, false)
 
+  const untagged: string[] = []
   let creationId: string
   try {
     // Whoever the token belongs to right now must still be the house account.
     const me = await graph(account.token, 'me?fields=username')
     if (String(me.username ?? '').toLowerCase() !== HOUSE_USERNAME) throw new Error(`The connected account is @${me.username}, not @${HOUSE_USERNAME}`)
     if (reel) {
-      creationId = String((await graph(account.token, 'me/media', { media_type: 'REELS', video_url: reel.videoUrl, caption, share_to_feed: true, ...(imageUrls[0] ? { cover_url: imageUrls[0] } : {}) })).id)
+      creationId = await taggedContainer(account.token, { media_type: 'REELS', video_url: reel.videoUrl, caption, share_to_feed: true, ...(imageUrls[0] ? { cover_url: imageUrls[0] } : {}) }, tags.flat(), untagged, true)
     } else if (imageUrls.length === 1) {
-      creationId = String((await graph(account.token, 'me/media', { image_url: imageUrls[0], caption })).id)
+      creationId = await taggedContainer(account.token, { image_url: imageUrls[0], caption }, tags[0] ?? [], untagged)
     } else {
       const children: string[] = []
-      for (const url of imageUrls) children.push(String((await graph(account.token, 'me/media', { image_url: url, is_carousel_item: true })).id))
+      for (let i = 0; i < imageUrls.length; i++) children.push(await taggedContainer(account.token, { image_url: imageUrls[i], is_carousel_item: true }, tags[i] ?? [], untagged))
       for (const id of children) await waitUntilReady(account.token, id)
       creationId = String((await graph(account.token, 'me/media', { media_type: 'CAROUSEL', children: children.join(','), caption })).id)
     }
@@ -175,5 +199,5 @@ export async function publishToInstagram(imageUrls: string[], caption: string, r
   }
   let permalink: string | null = null
   try { permalink = (await graph(account.token, `${mediaId}?fields=permalink`)).permalink ?? null } catch { /* the link is a nicety */ }
-  return { mediaId, permalink }
+  return { mediaId, permalink, untagged }
 }

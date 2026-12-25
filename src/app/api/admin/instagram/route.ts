@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isAdminRequest } from '@/lib/admin-request'
 import {
-  addAppSlide, addSlide, createBrandPost, createLayoutPost, createPost, deletePost, deleteTemplate, loadState, moveSlide, publishPost, redesignSlide, removeSlide, retakeSlide, rewriteCaption, saveCaption, setAppSlide, setBrandCover, setLayoutPhoto, setLayoutSlide, updateTemplate,
+  addAppSlide, addSlide, createBrandPost, createLayoutPost, createPost, deletePost, deleteTemplate, loadState, moveSlide, publishPost, redesignSlide, removeSlide, retakeSlide, rewriteCaption, saveCaption, setAppSlide, setBrandCover, setLayoutPhoto, setLayoutSlide, setTag, updateTemplate,
 } from '@/lib/instagram-studio/store'
 import { disconnectHouseAccount } from '@/lib/instagram-studio/publish'
 import { cleanAppSlide } from '@/lib/instagram-studio/app-views'
@@ -51,6 +51,7 @@ export async function POST(req: NextRequest) {
     case 'retake': result = await retakeSlide(postId, index); break
     case 'removeSlide': result = await removeSlide(postId, index); break
     case 'moveSlide': result = await moveSlide(postId, index, body?.by === -1 ? -1 : 1); break
+    case 'setTag': result = await setTag(postId, index, str(body?.brand), { ...(typeof body?.off === 'boolean' ? { off: body.off } : {}), ...(typeof body?.handle === 'string' ? { handle: body.handle } : {}) }); break
     case 'caption': result = await saveCaption(postId, str(body?.caption)); break
     case 'rewrite': result = await rewriteCaption(postId, text); break
     case 'publish': result = await publishPost(postId); break

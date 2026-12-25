@@ -195,7 +195,7 @@ export async function createThemePost(input: { projectId: string; title: string;
     images = await Promise.all(photos.map(async (p, i) => {
       const url = await uploadImageBytesToCloudinary(await fitSlide(p.url), 'image/jpeg', { folder: 'instagram-posts', publicId: `theme-${input.projectId.slice(0, 8)}-${i + 1}-${Date.now()}` })
       if (!url) throw new Error('A slide could not be saved')
-      return { url, template_id: null, template_name: `Look ${i + 1}`, text: null }
+      return { url, template_id: null, template_name: `Look ${i + 1}`, text: null, photo: p.url }
     }))
   } catch (err) {
     return { error: said(err, 'The slides could not be made') }

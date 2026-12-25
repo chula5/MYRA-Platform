@@ -26,6 +26,7 @@ import { sameName, sameShopPicture } from './brand-piece-match'
 import type { PhotoPiece } from '@/lib/review-photos'
 import { iconAbout, reelAbout } from './reel-words'
 import { PublishError, getConnection, publishToInstagram, recentAccountCaptions } from './publish'
+import { cleanHandle, editTags, handlesToSend, photosOnSlide, tagsOnSlide, typedHandles, type SlideTag } from './tags'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type PostImage, type StudioPost, type StudioState, type StudioTemplate } from './types'
 
 /** A video post (lib/instagram-studio/reels): one slide, the film, with its cover picture. */
@@ -92,7 +93,36 @@ export async function loadState(): Promise<StudioState> {
       await updatePost(p.post_id, { status: p.status, error: p.error })
     }
   }
+  const drafts = rows.filter((p) => p.status !== 'posted')
+  const tags = await tagsFor(drafts, typedHandles(rows))
+  drafts.forEach((p, i) => { p.tags = tags[i] })
   return { templates: (templates.data ?? []) as StudioTemplate[], posts: rows, connection }
+}
+
+// ─── brands tagged ────────────────────────────────────────────────────────────
+
+/** The brands on every slide of these posts, with their Instagram names. */
+async function tagsFor(posts: StudioPost[], typed: Record<string, string>): Promise<SlideTag[][][]> {
+  const photos = Array.from(new Set(posts.flatMap((p) => p.images.flatMap(photosOnSlide))))
+  const shown = await piecesInPhotos(photos).catch(() => new Map<string, string[]>())
+  return posts.map((p) => p.images.map((s) => tagsOnSlide(p, s, shown, typed)))
+}
+
+/** The names she has typed on any post. */
+async function handlesTyped(): Promise<Record<string, string>> {
+  const { data } = await db().from('instagram_post').select('images').order('created_at', { ascending: false }).limit(120)
+  return typedHandles((data ?? []) as { images: PostImage[] }[])
+}
+
+/** Tag a brand on a slide or leave it out, or give the Instagram name MYRA did not have. */
+export async function setTag(postId: string, index: number, brand: string, patch: { off?: boolean; handle?: string }): Promise<Result> {
+  const handle = patch.handle === undefined ? null : cleanHandle(patch.handle)
+  if (patch.handle !== undefined && !handle) return { error: 'That is not an Instagram name' }
+  const post = await getPost(postId)
+  if (!post || !['ready', 'failed'].includes(post.status)) return { error: 'That post is busy or already posted' }
+  if (!brand || !post.images[index]) return { error: 'That page is no longer there' }
+  await updatePost(postId, { images: post.images.map((s, i) => (i === index ? { ...s, tag_edits: editTags(s.tag_edits, brand, { off: patch.off, handle }) } : s)) })
+  return {}
 }
 
 // ─── templates ───────────────────────────────────────────────────────────────
@@ -272,6 +302,8 @@ export async function createAppPost(slides: AppSlide[], caption = ''): Promise<R
 
 // ─── ready templates ─────────────────────────────────────────────────────────
 
+/** A page drawn again keeps what she said about its tags: they go by brand. */
+const keptTags = (s: PostImage) => (s.tag_edits ? { tag_edits: s.tag_edits } : {})
 const layoutImage = (layout: PostLayout, url = ''): PostImage => ({ url, template_id: null, template_name: layoutDef(layout.layout)?.label ?? 'Template', text: layoutWords(layout) || null, layout })
 
 /**
@@ -408,7 +440,7 @@ export async function setLayoutSlide(postId: string, index: number, raw: unknown
     await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
     return { error: wants }
   }
-  post.images = post.images.map((s, i) => (i === index ? layoutImage(layout, s.url) : s))
+  post.images = post.images.map((s, i) => (i === index ? { ...layoutImage(layout, s.url), ...keptTags(s) } : s))
   return fillSlide(post, index)
 }
 
@@ -466,7 +498,7 @@ export async function setLayoutPhoto(postId: string, index: number, at: number, 
   const first = index === 0 && at === 0
   if (post.photo_url === old || first) post.photo_url = to.url
   if (post.look_id && was.photos.length === 1) post.look_id = to.lookId
-  post.images = post.images.map((s, i) => (i === index ? layoutImage(layout, s.url) : s))
+  post.images = post.images.map((s, i) => (i === index ? { ...layoutImage(layout, s.url), ...keptTags(s) } : s))
   await updatePost(postId, { pieces: post.pieces, photo_url: post.photo_url, look_id: post.look_id, caption: post.caption })
   return fillSlide(post, index)
 }
@@ -484,7 +516,7 @@ export async function setBrandCover(postId: string, index: number, url: string |
     await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
     return { error: 'That slide is not a brand post\u2019s cover' }
   }
-  post.images = post.images.map((s, i) => (i === index ? layoutImage(cleanLayout({ ...was, photos: url ? [url] : [] }), s.url) : s))
+  post.images = post.images.map((s, i) => (i === index ? { ...layoutImage(cleanLayout({ ...was, photos: url ? [url] : [] }), s.url), ...keptTags(s) } : s))
   return fillSlide(post, index)
 }
 
@@ -539,7 +571,7 @@ export async function redesignSlide(postId: string, index: number, input: { was:
   try {
     const url = await uploadImageBytesToCloudinary(await composeLayout(layout), 'image/jpeg', { folder: 'instagram-posts', publicId: `${layout.layout}-${index + 1}-${Date.now()}` })
     if (!url) throw new Error('The page was drawn but could not be saved')
-    const images = post.images.map((s, i) => (i === index ? layoutImage(layout, url) : s))
+    const images = post.images.map((s, i) => (i === index ? { ...layoutImage(layout, url), ...keptTags(s) } : s))
     const others = images.filter((_, i) => i !== index)
     const remade = others.some((s) => !!s.template_id)
     const pieces = await piecesAfter(post.pieces, old.layout ?? null, others, coming, layout.photos)
@@ -637,8 +669,10 @@ export async function publishPost(postId: string): Promise<Result> {
   if (!post) return { error: 'That post is busy or already posted' }
   try {
     const film = filmOf(post)
-    const { mediaId, permalink } = await publishToInstagram(post.images.map((s) => s.url), post.caption, film ? { videoUrl: film } : undefined)
-    await updatePost(postId, { status: 'posted', ig_media_id: mediaId, ig_permalink: permalink, posted_at: now(), error: null })
+    const [tags] = await tagsFor([post], await handlesTyped())
+    const { mediaId, permalink, untagged } = await publishToInstagram(post.images.map((s) => s.url), post.caption, film ? { videoUrl: film } : undefined, handlesToSend(tags))
+    const error = untagged.length ? `It is on Instagram, but Instagram would not let these be tagged: ${untagged.map((n) => `@${n}`).join(', ')}` : null
+    await updatePost(postId, { status: 'posted', ig_media_id: mediaId, ig_permalink: permalink, posted_at: now(), error })
     return {}
   } catch (err) {
     const message = said(err, 'Instagram refused the post')

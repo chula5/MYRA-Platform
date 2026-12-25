@@ -18,6 +18,7 @@ import VideosTab from './reels/VideosTab'
 import ThemesTab from './ThemesTab'
 import WaysTab from './WaysTab'
 import SchedulePanel from './SchedulePanel'
+import { PostTags, ScheduleButton } from './PostTiming'
 import CoverPicker from './CoverPicker'
 import BrandsTab, { Pictures as BrandPictures } from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
@@ -447,7 +448,7 @@ function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave:
 
 // ─── a post ──────────────────────────────────────────────────────────────────
 
-function PostCard({ post, templates, connection, act, projectPhotos, groups, onState }: { onState: (json: any) => void; post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[]; groups: ProjectPhotoGroup[] }) {
+function PostCard({ post, templates, connection, act, projectPhotos, groups, onState, time, onSchedule }: { time: string | null; onSchedule: (json: any) => void; onState: (json: any) => void; post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[]; groups: ProjectPhotoGroup[] }) {
   const posted = post.status === 'posted'
   const busy = post.status === 'generating' || post.status === 'posting'
   const locked = posted || busy
@@ -636,6 +637,7 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
               <Confirm label="POST TO INSTAGRAM" ask={`POST TO @${connection.expected.toUpperCase()} NOW?`} yes="YES, POST" className={BTN_DARK} disabled={busy || !!cannotPost}
                 onYes={async () => { if (await save()) void act({ action: 'publish', postId: post.post_id }, { slow: true }) }} />
             )}
+            {!posted && <ScheduleButton postId={post.post_id} time={time} disabled={post.status !== 'ready' || unfinished || !post.images.length || draft.length > CAPTION_LIMIT} before={save} onState={onSchedule} />}
             <button type="button" className={BTN_SOFT} onClick={async () => { try { await navigator.clipboard.writeText(draft); setCopied(true) } catch { setCopied(false) } }}>{copied ? 'COPIED' : 'COPY CAPTION'}</button>
             <span className="ml-auto">
               <Confirm label={posted ? 'REMOVE FROM THIS PAGE' : 'DELETE DRAFT'} ask={posted ? 'IT STAYS ON INSTAGRAM. REMOVE IT HERE?' : 'DELETE THIS DRAFT?'} yes={posted ? 'REMOVE' : 'DELETE'} className={LINK} disabled={post.status === 'posting'}
@@ -643,6 +645,7 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
             </span>
           </div>
           {!posted && !busy && cannotPost && <p className="mt-2 text-[11px] tracking-[0.06em] text-[#A8A8A4]">Posting is off for this draft: {cannotPost.toLowerCase()}.</p>}
+          {!posted && post.tags && <PostTags tags={post.tags} disabled={busy} change={(index, brand, patch) => act({ action: 'setTag', postId: post.post_id, index, brand, ...patch })} />}
         </div>
       </div>
     </article>
@@ -690,6 +693,9 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   const [slow, setSlow] = useState(0)
   const [uploading, setUploading] = useState(false)
 
+  // When each post goes up: read by the SCHEDULE panel, and changed there or on a post's card.
+  const [times, setTimes] = useState<Record<string, string>>({})
+  const [schedule, setSchedule] = useState<unknown>(null)
   const take = useCallback((json: any) => {
     if (Array.isArray(json?.templates) && Array.isArray(json?.posts) && json?.connection) setState({ templates: json.templates, posts: json.posts, connection: json.connection, setup: json.setup })
   }, [])
@@ -908,8 +914,8 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (
         <div className="space-y-6">
-          <SchedulePanel posts={state.posts} refresh={reread} canEdit />
-          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} onState={take} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
+          <SchedulePanel posts={state.posts} refresh={reread} canEdit incoming={schedule} onTimes={setTimes} />
+          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} onState={take} time={times[p.post_id] ?? null} onSchedule={setSchedule} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
         </div>
       ) : (
         <p className="py-20 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">{working ? 'MAKING YOUR FIRST POST…' : 'NO POSTS YET. MAKE ONE FROM A THEME, OR FROM A TEMPLATE AND AN OUTFIT PHOTO.'}</p>

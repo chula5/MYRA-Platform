@@ -38,3 +38,12 @@ export function spreadTimes(count: number, s: Spread, taken: string[] = [], now 
 }
 
 export const dayValue = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** One day and time as a moment; null until both are there. */
+export function slotAt(day: string, time: string): Date | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day), t = /^([01]\d|2[0-3]):([0-5]\d)/.exec(time)
+  return d && t ? new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2])) : null
+}
+
+/** "Sun 27 Dec · 18:00". */
+export const whenWords = (d: Date) => `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} · ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
