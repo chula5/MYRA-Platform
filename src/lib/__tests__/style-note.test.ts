@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { cleanStyleNote, noteLine, noteOf, readableNotes } from '@/lib/style-note'
-import { passing, rankForNote, spread } from '@/lib/style-note-rank'
+import { passing, rankForNote, spread, standing } from '@/lib/style-note-rank'
 
 const piece = (id: string, name: string, brand = id, extra = {}) => ({ item_id: id, product_name: name, image_url: 'https://x/y.jpg', price_gbp: 200, stock_status: 'in_stock', stock_class: 'replenishable', created_at: '2026-12-01', brand: { name: brand }, ...extra })
 
@@ -30,5 +30,20 @@ describe('a style note', () => {
     expect(of(5, 8, 7)).toEqual([8, 7])
     expect(of(5, 6, 5)).toEqual([6])
     expect(of(4, 2)).toEqual([])
+  })
+})
+
+describe('standing: what a theme is built on when too little is right', () => {
+  const x = (id: string, score: number, literal: boolean) => ({ id, score, literal })
+  const ids = (l: { id: string }[]) => l.map((i) => i.id)
+  it('spares are the pieces the brief names, not near misses in another cloth', () => {
+    const scored = [x('lumi', 8, true), x('duster', 8, true), x('leather trench', 6, false), x('chester', 5, true), x('robe', 5, true), x('coat', 4, true), x('wrap', 4, true), x('a bag', 0, true)]
+    expect(ids(standing(scored, 20))).toEqual(['lumi', 'duster', 'chester', 'robe', 'coat', 'wrap'])
+  })
+  it('with nothing named, the next best stand behind the right ones', () => {
+    expect(ids(standing([x('a', 9, false), x('b', 8, false), x('c', 7, false), x('d', 6, false), x('e', 5, false)], 20))).toEqual(['a', 'b', 'c', 'd'])
+  })
+  it('enough that are right need no spares', () => {
+    expect(ids(standing([x('a', 9, false), x('b', 7, false), x('c', 6, true)], 2))).toEqual(['a', 'b'])
   })
 })

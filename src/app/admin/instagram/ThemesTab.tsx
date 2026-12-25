@@ -133,6 +133,7 @@ function ThemeCard({ theme, busy, send, sendPicture, onPosted }: { theme: Studio
                 <button type="button" className={theme.progress.looks ? LINK : BTN_DARK} disabled={busy} onClick={() => void send({ action: 'make', themeId: theme.theme_id, again: true })}>{busy ? 'STARTING…' : 'COMPOSE AGAIN'}</button>
               )}
               <a className={photos > 0 ? BTN_SOFT : BTN_LINE} href={`/admin/outfit-review/projects/${theme.project_id}`}>{photos > 0 ? 'OPEN THE PROJECT' : 'CHOOSE THE LOOKS'}</a>
+              {theme.kind !== 'three_ways' && <a className={`${LINK} basis-full py-1`} href={`/admin/outfit-review/projects/${theme.project_id}#could-go-in`}>ADD OUTFITS YOU ALREADY HAVE →</a>}
             </>
           ) : (
             <>

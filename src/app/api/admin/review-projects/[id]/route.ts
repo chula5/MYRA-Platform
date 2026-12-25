@@ -7,7 +7,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { isAdminRequest } from '@/lib/admin-request'
 import {
   getReviewProject, pickReviewLook, skipReviewLook, restoreReviewLook, editReviewLook, reshootReviewLook,
-  setReviewProjectStatus, deleteReviewProject, keepReviewPick, requestAutoPick, nudgeShootQueue } from '@/lib/review-projects'
+  setReviewProjectStatus, deleteReviewProject, keepReviewPick, requestAutoPick, nudgeShootQueue, styleProjectPieces } from '@/lib/review-projects'
+import { addOutfitToProject, takeOutOfProject } from '@/lib/instagram-studio/made-outfits'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -36,6 +37,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     case 'keep': return NextResponse.json(await keepReviewPick(lookId))
     // MYRA, PICK FOR ME: check every anchor's looks, pick the best, shoot it.
     case 'autopick': return NextResponse.json(await requestAutoPick(id))
+    // What else could go in (./suggest): an outfit already made, or pieces to style here.
+    case 'add-outfit': return NextResponse.json(await addOutfitToProject(id, String(body?.outfitId ?? '')))
+    case 'take-out': return NextResponse.json(await takeOutOfProject(id, String(body?.outfitId ?? '')))
+    case 'style-pieces': return NextResponse.json(await styleProjectPieces(id, Array.isArray(body?.itemIds) ? body.itemIds.map(String) : []))
     case 'pause': return NextResponse.json(await setReviewProjectStatus(id, 'paused'))
     case 'resume': return NextResponse.json(await setReviewProjectStatus(id, 'queued'))
     case 'delete': return NextResponse.json(await deleteReviewProject(id))

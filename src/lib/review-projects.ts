@@ -35,6 +35,7 @@ import { siteUrl } from '@/lib/studio/email'
 import { askForLook, bySignature, strongestBySignature, spreadByColour, WAY_CLOSE, WAY_STYLE, type ProjectInspiration } from '@/lib/review-inspiration'
 import { matchInspiration, composeInspirationLooks, colourFamilyOf } from '@/lib/review-inspiration-match'
 import { readBrandBrief, planBrandBrief, newestFirst } from '@/lib/review-brand-brief'
+import { oneOfEach } from '@/lib/review-project-picks'
 import { familyKey } from '@/lib/brand-families'
 import { autoPickGroup, groupKey, type PickGroup, type PickLogEntry } from '@/lib/review-autopick'
 import type { LookCheckResult } from '@/lib/review-checks'
@@ -64,7 +65,7 @@ export interface ProjectAnchor {
 }
 
 /** One planned anchor: the ask it came from (null = the piece itself) and the piece. */
-interface PlanStep { anchorId: string; ask: string | null; occasion?: string | null; way?: string | null; /** THREE WAYS by occasion (instagram-studio/three-ways): an outfit for each, in order. With `mood` they are only WAY 1, 2, 3, all dressed for that one thing ('' = anything). */ occasions?: string[]; mood?: string }
+interface PlanStep { anchorId: string; ask: string | null; occasion?: string | null; way?: string | null; /** THREE WAYS by occasion (instagram-studio/three-ways): an outfit for each, in order. With `mood` they are only WAY 1, 2, 3, all dressed for that one thing ('' = anything). */ occasions?: string[]; mood?: string; /** Chloe chose this piece herself (styleProjectPieces): its looks are not turned down for missing the style. */ hers?: boolean }
 
 export interface ReviewProject {
   project_id: string
@@ -420,6 +421,32 @@ export async function requestAutoPick(projectId: string): Promise<{ error?: stri
   return {}
 }
 
+/**
+ * Pieces Chloe chose from what else fits the brief (lib/review-project-suggest), styled in the
+ * project beside the rest. They go next in its plan, ahead of any spare pieces it never needed.
+ */
+export async function styleProjectPieces(projectId: string, itemIds: string[]): Promise<{ error?: string }> {
+  const admin = createAdminClient() as any
+  const { data: p } = await admin.from('review_project').select('*').eq('project_id', projectId).maybeSingle()
+  if (!p) return { error: 'Project not found' }
+  const project = rowToProject(p)
+  if (project.status !== 'done' && project.status !== 'failed') return { error: 'MYRA is still composing this project. Add them when it has finished' }
+  const plan = project.plan ?? []
+  const already = new Set(plan.slice(0, project.anchors_tried).map((s) => s.anchorId))
+  const fresh = Array.from(new Set(itemIds)).filter((id) => /^[0-9a-f-]{36}$/i.test(id) && !already.has(id)).slice(0, 12)
+  if (!fresh.length) return { error: 'Those pieces are already in the project' }
+  const steps: PlanStep[] = fresh.map((anchorId) => ({ anchorId, ask: null, occasion: null, hers: true }))
+  const next = [...plan.slice(0, project.anchors_tried), ...steps, ...plan.slice(project.anchors_tried).filter((s) => !fresh.includes(s.anchorId))]
+  const { data: moved, error } = await admin.from('review_project').update({
+    plan: next, anchors_total: next.length, target_anchors: (project.plan ? project.target_anchors : 0) + fresh.length,
+    status: 'queued', error: null, finished_at: null, attempts: 0,
+  }).eq('project_id', projectId).eq('status', project.status).select('project_id')
+  if (error) return { error: migrationError(error.message) }
+  if (!moved?.length) return { error: 'The project has just moved on. Try again' }
+  kickReviewProjectsDrain()
+  return {}
+}
+
 /** Undo a skip. */
 export async function restoreReviewLook(lookId: string): Promise<{ look?: ReviewProjectLook; error?: string }> {
   const admin = createAdminClient() as any
@@ -504,7 +531,9 @@ export async function restyleReviewLook(lookId: string, items: ReviewItem[], by:
   if (error) return { error: migrationError(error.message) }
   // Only now that the look points at its new draft is the old one retired, and only while it
   // is still a draft: an outfit that has since been published stays where members see it.
-  await admin.from('outfit').update({ status: 'archived' }).eq('outfit_id', look.outfit_id).eq('status', 'draft')
+  // An outfit another project also holds (addOutfitToProject) stays for that one.
+  const { count: elsewhere } = await admin.from('review_project_look').select('look_id', { count: 'exact', head: true }).eq('outfit_id', look.outfit_id)
+  if (!elsewhere) await admin.from('outfit').update({ status: 'archived' }).eq('outfit_id', look.outfit_id).eq('status', 'draft')
   kickReviewProjectsDrain()
   return { look: rowToLook(updated) }
 }
@@ -682,7 +711,7 @@ async function planProject(project: ReviewProject): Promise<{ plan: PlanStep[]; 
   // theme really is. More than twice as many as are needed, since outfits that miss it are dropped.
   const style = noteOf(project.notes)
   if (style?.asks.length) {
-    const picked = await chooseByStyle(style, library as any, brands, Math.ceil(project.target_anchors * 2.5))
+    const picked = await chooseByStyle(style, library as any, brands, Math.ceil(project.target_anchors * 2.5), project.brief ?? '')
     if (picked.steps.length >= 3) return { plan: picked.steps.map((s) => ({ ...s, occasion: null })), notes: picked.notes }
     if (picked.notes.length) console.log('[review-projects] style', picked.notes.join(' · '))
   }
@@ -725,7 +754,7 @@ async function anchorsForAsks(asks: string[], occasion: string | null, target: n
     const res = await composeFromAsk(ask, null, { surface: 'review', alternatives: perAsk * NEWEST_OF - 1 })
     if (res.error || !res.anchor) { notes.push(`“${ask}”: ${res.error ?? 'nothing found'}`); continue }
     const matches = [res.anchor.item_id, ...(res.anchorAlternatives ?? []).map((a) => a.item_id)]
-    const ids = newestFirst(matches.map((id) => ({ item_id: id, ...(rowOf.get(id) as any) }))).map((m) => m.item_id)
+    const ids = oneOfEach(newestFirst(matches.map((id) => ({ ...(rowOf.get(id) as any), item_id: id })))).map((m) => m.item_id)
     let added = 0
     for (const id of ids) {
       if (seen.has(id) || added >= perAsk) continue
@@ -1051,7 +1080,7 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
 
   for (let i = tried; i < steps.length; i++) {
     // Spare pieces are only used when outfits were dropped for missing the style.
-    if (style && kept.size >= project.target_anchors) { await beat({ anchors_total: i }); break }
+    if (style && !steps[i].hers && kept.size >= project.target_anchors) { await beat({ anchors_total: i }); break }
     // Her say first: paused or deleted while composing stops the run.
     if (!(await stillRunning())) return 'stopped'
     if (Date.now() > deadline - 5_000) {
@@ -1060,7 +1089,8 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
     }
     let looks: LookInsert[] = []
     try { looks = await composeStep(project, steps[i], i, avoid, own) } catch (err) { console.error('[review-projects] compose', project.project_id, i, err) }
-    if (style && looks.length) {
+    if (style && steps[i].hers) { if (looks.length) kept.add(i) }
+    else if (style && looks.length) {
       const right = await judgeByStyle(style, looks)
       missed += looks.length - right.length
       looks = right.slice(0, 4)
