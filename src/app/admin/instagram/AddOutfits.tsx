@@ -60,7 +60,7 @@ export default function AddOutfits({ post, groups, act, close }: { post: StudioP
       <div className="flex flex-wrap items-center gap-3">
         <input autoFocus value={text} onChange={(e) => setText(e.target.value)} maxLength={200} aria-label="Find outfits already made" placeholder="Find outfits already made: silk coats"
           className="normal-case min-w-0 flex-1 basis-[240px] rounded-[8px] border border-[#E2E0DB] bg-white px-3 py-2.5 text-[14px] text-[#4A4E57] placeholder:text-[#A8A8A4] focus:border-[#0A0A0A] focus:outline-none" />
-        <button type="button" className="text-[11px] tracking-[0.14em] text-[#6B6B6B] hover:text-[#0A0A0A]" onClick={close}>CLOSE</button>
+        <button type="button" aria-label="Close" title="Close" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#0A0A0A] bg-white text-[16px] leading-none text-[#0A0A0A] transition-colors hover:bg-[#0A0A0A] hover:text-white" onClick={close}>×</button>
       </div>
       <p className="mt-2 text-[13px] normal-case text-[#6B6B6B]" role="status">
         {looking ? 'Looking through your outfits…' : found ? (found.length ? `${found.length} outfit${found.length === 1 ? '' : 's'} with ${text.trim()} in ${found.length === 1 ? 'it' : 'them'}.` : `No outfits made with ${text.trim()} yet.`) : 'Your newest photographed outfits. Each one you add gets its own slide.'}

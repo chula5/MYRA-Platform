@@ -20,7 +20,7 @@ import {
 import { buildEditorialPrompt } from '@/lib/editorial/prompt'
 import { studioEditorialOn, nextStudioCast, studioCastFiles, STUDIO_EDITORIAL_MODEL } from '@/lib/editorial/studio'
 import { persistImageToCloudinary } from '@/lib/cloudinary-persist'
-import { onePersonOnly, ONE_PERSON_CORRECTION } from '@/lib/one-person'
+import { checkNobody, NOBODY_CORRECTION, onePersonOnly, ONE_PERSON_CORRECTION } from '@/lib/one-person'
 
 const execFileP = promisify(execFile)
 
@@ -119,13 +119,13 @@ export async function runHiggsfieldGeneration(
   prompt: string,
   referenceUrls: string[],
   publicId: string,
-  run: { model?: string; params?: string[]; maxRefs?: number; retry?: boolean } = {},
+  run: { model?: string; params?: string[]; maxRefs?: number; retry?: boolean; /** A still life: the picture must have nobody in it. */ nobody?: boolean } = {},
 ): Promise<Awaited<ReturnType<typeof generateOnce>>> {
   return onePersonOnly(
     (attempt) => attempt === 1
       ? generateOnce(prompt, referenceUrls, publicId, run)
-      : generateOnce(prompt + ONE_PERSON_CORRECTION, referenceUrls, `${publicId}-again`, run),
-    { retry: run.retry },
+      : generateOnce(prompt + (run.nobody ? NOBODY_CORRECTION : ONE_PERSON_CORRECTION), referenceUrls, `${publicId}-again`, run),
+    { retry: run.retry, ...(run.nobody ? { check: checkNobody } : {}) },
   )
 }
 

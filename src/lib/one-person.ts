@@ -66,6 +66,14 @@ export async function checkOnePerson(imageUrl: string): Promise<OnePersonResult>
   return last
 }
 
+/** The other rule, for a still life: nobody at all. A picture nobody could count is not let through either. */
+export async function checkNobody(imageUrl: string): Promise<OnePersonResult> {
+  const r = await checkOnePerson(imageUrl)
+  return { ...r, ok: !r.error && r.people === 0 }
+}
+export const NOBODY_CORRECTION =
+  ' MANDATORY: the previous picture had a person in it. Show ONLY the pieces, lying or standing by themselves: no woman, no body, no hands, no legs, no mannequin.'
+
 /** Added to the brief of the second attempt. */
 export const ONE_PERSON_CORRECTION =
   ' MANDATORY: the previous picture showed more than one figure. Show ONE woman, ONCE, centred, in ONE single photograph: no second figure, no pair, no side-by-side, no split screen, no collage.'

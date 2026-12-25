@@ -19,7 +19,7 @@ import { cleanLayout, sharedPiece, waysTitle, wornWith, isBrandLayout, isPicture
 import { themeCaption } from './cover-store'
 import { piecesInPhotos } from './look-change'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
-import { creditLook } from './caption-looks'
+import { brandsInCaption, creditLook } from './caption-looks'
 import { writeCaption } from './caption'
 import { piecesForBrandPost, type PostPieces } from './brand-pieces'
 import { sameName, sameShopPicture } from './brand-piece-match'
@@ -278,7 +278,7 @@ const layoutImage = (layout: PostLayout, url = ''): PostImage => ({ url, templat
  * A new post in one of MYRA's own layouts (layouts.ts). A layout that shows one look makes a
  * slide for every photograph chosen; the others put them all on the one picture.
  */
-export async function createLayoutPost(input: { layout: unknown; photos: { lookId: string; url: string }[]; pieceIds?: string[]; endWithApp?: boolean; eachWay?: boolean }): Promise<Result & { postId?: string }> {
+export async function createLayoutPost(input: { layout: unknown; photos: { lookId: string; url: string }[]; pieceIds?: string[]; endWithApp?: boolean; eachWay?: boolean; /** A first line for the caption: the series a post belongs to. */ captionLead?: string }): Promise<Result & { postId?: string }> {
   const base = cleanLayout(input.layout)
   const def = layoutDef(base.layout)
   if (!def?.live) return { error: 'That template is no longer there' }
@@ -327,7 +327,7 @@ export async function createLayoutPost(input: { layout: unknown; photos: { lookI
     : await themeCaption(base.title || from[0].projectTitle, null, from.map((l) => l.pieces))
   const { data, error } = await db().from('instagram_post').insert({
     look_id: oneLook ? chosen[0].lookId : null, project_id: from[0]?.projectId ?? null, project_title: from[0]?.projectTitle ?? 'The MYRA app', photo_url: chosen[0]?.url ?? images[0].url,
-    pieces, images, caption, status: 'ready',
+    pieces, images, caption: input.captionLead && caption ? `${input.captionLead}\n\n${caption}` : caption, status: 'ready',
   }).select('post_id').single()
   return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : { postId: String(data.post_id) }
 }
@@ -351,6 +351,11 @@ function brandsOn(images: PostImage[]): string[] | null {
 
 const brandAbout = (title: string, brands: string[]) => `The post: a carousel called "${title}" that introduces these brands, one a slide: ${brands.join(', ')}. The pictures are the brands' own. There is no outfit to describe and there may be no pieces. Write one or two short lines, then every brand's name on its own line in capitals, in this order, spelt exactly so. You are given nothing about the brands but their names: say nothing about where they are from, who designs them, what they cost or how well known they are, and make no claim that depends on it.`
 
+const brandPieceRows = (stock: PostPieces, layouts: PostLayout[]): PhotoPiece[] => stock.items.map((i) => ({
+  item_id: i.item_id, image_url: i.image_url ?? '', name: i.product_name, price: i.price_gbp ? `£${Math.round(i.price_gbp).toLocaleString('en-GB')}` : '', slot: i.item_type,
+  brand: layouts.flatMap((l) => l.pieces).find((p) => sameShopPicture(p.image, i.image_url) || sameName(p.name, i.product_name))?.brand ?? null,
+}))
+
 /**
  * A post about brands: a cover and a slide for each, drawn from the brands' own pictures. The
  * slides arrive as they stand on the BRANDS tab; nothing is taken from an outfit of ours.
@@ -367,10 +372,7 @@ export async function createBrandPost(input: { title: string; slides: unknown[];
   // Every piece in the post is one people can buy from MYRA: found there, or added now.
   const stock = await piecesForBrandPost(layouts).catch((err): PostPieces => { console.error('[instagram-studio] brand pieces', err); return { items: [], added: 0, error: 'The pieces could not be checked against MYRA. Try again' } })
   if (stock.error) return { error: stock.error }
-  const pieces: PhotoPiece[] = stock.items.map((i) => ({
-    item_id: i.item_id, image_url: i.image_url ?? '', name: i.product_name, price: i.price_gbp ? `£${Math.round(i.price_gbp).toLocaleString('en-GB')}` : '', slot: i.item_type,
-    brand: layouts.flatMap((l) => l.pieces).find((p) => sameShopPicture(p.image, i.image_url) || sameName(p.name, i.product_name))?.brand ?? null,
-  }))
+  const pieces = brandPieceRows(stock, layouts)
   const title = input.title.trim().slice(0, 80) || 'Brands'
   const images: PostImage[] = []
   try {
@@ -531,6 +533,87 @@ export async function setBrandCover(postId: string, index: number, url: string |
   return fillSlide(post, index)
 }
 
+/**
+ * One page designed again (page-redesign.ts): another template, other outfits, or another brand.
+ * It is drawn before anything is saved, so a page that cannot be made leaves the post as it was.
+ * The pieces follow the pictures. The caption is only touched where it names the brand that left.
+ */
+export async function redesignSlide(postId: string, index: number, input: { was: string; layout: unknown; photos: { lookId: string; url: string }[]; pieceIds: string[] }): Promise<Result> {
+  let layout = cleanLayout(input.layout)
+  const def = layoutDef(layout.layout)
+  if (!def || def.ways || !(def.live || def.brand)) return { error: 'That template is no longer there' }
+  const brand = isBrandLayout(layout.layout)
+  const before = await getPost(postId)
+  if (!before) return { error: 'That post is no longer there' }
+  if (filmOf(before)) return { error: A_VIDEO }
+  const old = before.images[index]
+  if (!old || old.url !== input.was) return { error: 'That page has changed since you opened it. Open it again' }
+
+  let coming: PhotoPiece[] = []
+  let lookId: string | null = null
+  if (brand) {
+    if (![...layout.photos, ...layout.pieces.map((p) => p.image)].every(isPictureAddress)) return { error: 'Choose one of the brand\u2019s own pictures' }
+    const stock = layout.layout === 'brand-cover' ? { items: [], added: 0 } as PostPieces : await piecesForBrandPost([layout]).catch((err): PostPieces => { console.error('[instagram-studio] brand pieces', err); return { items: [], added: 0, error: 'The pieces could not be checked against MYRA. Try again' } })
+    if (stock.error) return { error: stock.error }
+    coming = brandPieceRows(stock, [layout])
+  } else {
+    const chosen = input.photos.slice(0, def.each ? 1 : Math.max(1, def.photos))
+    const was = old.layout?.photos ?? []
+    const looks = await Promise.all(chosen.map((p) => (p.lookId ? getLookPhoto(p.lookId, p.url) : Promise.resolve(null))))
+    // A photograph already on the page may stay, even when its look has moved on.
+    if (looks.some((l, i) => !l && !was.includes(chosen[i].url))) return { error: 'One of those photos is no longer one of the project\u2019s photos' }
+    coming = looks.flatMap((l) => l?.pieces ?? [])
+    lookId = chosen.length === 1 && looks[0] ? chosen[0].lookId : null
+    const first = looks[0]?.pieces ?? null
+    const same = old.layout?.layout === layout.layout
+    layout = cleanLayout({
+      ...layout, photos: def.photos ? chosen.map((p) => p.url) : [],
+      pieces: def.pieces ? (first ? layoutPicked(def, first, input.pieceIds) : same ? old.layout!.pieces : []) : [],
+      captions: def.names ? (first ? [pieceLine(first)] : same ? old.layout!.captions : []) : layout.captions,
+    })
+    // A page of one piece is about that piece, not the rest of its outfit.
+    if (def.pieces === 1) coming = coming.filter((p) => p.image_url === layout.pieces[0]?.image)
+  }
+  const wants = layoutWants(layout)
+  if (wants) return { error: wants }
+
+  const post = await claim(postId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  const asItWas = { status: hasPicture(post.images) ? 'ready' : 'failed' }
+  if (post.images[index]?.url !== input.was) { await updatePost(postId, asItWas); return { error: 'That page has changed since you opened it. Open it again' } }
+  try {
+    const url = await uploadImageBytesToCloudinary(await composeLayout(layout), 'image/jpeg', { folder: 'instagram-posts', publicId: `${layout.layout}-${index + 1}-${Date.now()}` })
+    if (!url) throw new Error('The page was drawn but could not be saved')
+    const images = post.images.map((s, i) => (i === index ? layoutImage(layout, url) : s))
+    const others = images.filter((_, i) => i !== index)
+    const remade = others.some((s) => !!s.template_id)
+    const pieces = await piecesAfter(post.pieces, old.layout ?? null, others, coming, layout.photos)
+    const patch: Record<string, unknown> = { images, pieces, status: 'ready', caption: brandsInCaption(post.caption, brandsOn(post.images) ?? [], brandsOn(images) ?? []) }
+    // The post's own photograph is what its remade pictures are taken from: it only moves when there are none.
+    if (index === 0 && !remade) {
+      patch.photo_url = brand || !layout.photos.length ? url : layout.photos[0]
+      if (post.look_id) patch.look_id = lookId
+    }
+    await updatePost(postId, patch)
+    return {}
+  } catch (err) {
+    console.error('[instagram-studio] redesign', err)
+    await updatePost(postId, asItWas)
+    return { error: said(err, 'The page could not be drawn') }
+  }
+}
+
+/** The post's pieces once a page has changed: what only that page showed goes, what the new one shows comes. */
+async function piecesAfter(had: PhotoPiece[], was: PostLayout | null, others: PostImage[], coming: PhotoPiece[], now: string[]): Promise<PhotoPiece[]> {
+  const elsewhere = others.flatMap((s) => (s.layout ? [...s.layout.photos, ...s.layout.pieces.map((p) => p.image)] : []))
+  const left = was ? [...was.photos, ...was.pieces.map((p) => p.image)].filter((u) => !elsewhere.includes(u) && !now.includes(u)) : []
+  const shown = await piecesInPhotos([...left, ...elsewhere, ...now]).catch(() => new Map<string, string[]>())
+  const kept = new Set([...elsewhere, ...now].flatMap((u) => shown.get(u) ?? []))
+  const gone = new Set(left.flatMap((u) => shown.get(u) ?? []).filter((id) => !kept.has(id)))
+  const stays = had.filter((p) => !gone.has(p.item_id) && !(left.some((u) => sameShopPicture(u, p.image_url)) && !elsewhere.some((u) => sameShopPicture(u, p.image_url))))
+  return [...stays, ...coming].filter((p, i, all) => all.findIndex((x) => x.item_id === p.item_id) === i).slice(0, 30)
+}
+
 /** Another take of one slide; the old picture stays until the new one lands. */
 export async function retakeSlide(postId: string, index: number): Promise<Result> {
   const film = await getPost(postId)
@@ -548,7 +631,7 @@ export async function removeSlide(postId: string, index: number): Promise<Result
   const post = await getPost(postId)
   if (!post || !['ready', 'failed'].includes(post.status)) return { error: 'That post is busy or already posted' }
   const images = post.images.filter((_, i) => i !== index)
-  await updatePost(postId, { images, status: hasPicture(images) ? 'ready' : 'failed' })
+  await updatePost(postId, { images, status: hasPicture(images) ? 'ready' : 'failed', caption: brandsInCaption(post.caption, brandsOn(post.images) ?? [], brandsOn(images) ?? []) })
   return {}
 }
 

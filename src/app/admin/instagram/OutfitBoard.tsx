@@ -15,7 +15,6 @@ import { CAROUSEL_LIMIT, type StudioPost } from '@/lib/instagram-studio/types'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
 const BTN_DARK = `${BTN} border-[#0A0A0A] bg-[#0A0A0A] text-white hover:opacity-85`
 const BTN_LINE = `${BTN} border-[#0A0A0A] text-[#4A4E57] hover:bg-[#0A0A0A] hover:text-white disabled:hover:bg-transparent disabled:hover:text-[#4A4E57]`
-const LINK = 'text-[11px] tracking-[0.14em] text-[#6B6B6B] hover:text-[#0A0A0A]'
 const STATE: Record<MadeOutfit['state'], string> = { ready: 'PHOTOGRAPHED', waiting: 'WAITING FOR ITS PHOTOGRAPH', refused: 'PHOTOGRAPH TURNED DOWN', none: 'NO PHOTOGRAPH YET' }
 
 export type Act = (body: Record<string, unknown>, opts?: { slow?: boolean; path?: string }) => Promise<boolean>
@@ -86,7 +85,7 @@ export default function OutfitBoard({ outfits, posts, act, onPhotograph, onOptio
             {busy === 'photograph' ? 'SENDING…' : `PHOTOGRAPH ${without.length}`}
           </button>
         )}
-        {!!chosen.length && <button type="button" className={LINK} onClick={() => setTicked([])}>CLEAR</button>}
+        {!!chosen.length && <button type="button" className={BTN_LINE} disabled={!!busy} onClick={() => setTicked([])}>CLEAR</button>}
       </div>
       {tooMany && <p className="mb-3 text-[13px] normal-case text-[#B83A3A]" role="alert">{room <= 0 ? `That post is full: Instagram takes ${CAROUSEL_LIMIT} pictures.` : `That post has room for ${room} more.`}</p>}
       {!!chosen.length && !tooMany && (!!without.length || !!waiting.length) && <p className="mb-3 text-[13px] normal-case text-[#6B6B6B]">An outfit needs its photograph before it can go on a post.</p>}

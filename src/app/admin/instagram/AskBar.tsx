@@ -21,7 +21,7 @@ const API = '/api/admin/instagram'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
 const BTN_DARK = `${BTN} border-[#0A0A0A] bg-[#0A0A0A] text-white hover:opacity-85`
 const BTN_LINE = `${BTN} border-[#0A0A0A] text-[#4A4E57] hover:bg-[#0A0A0A] hover:text-white`
-const LINK = 'text-[11px] tracking-[0.14em] text-[#6B6B6B] hover:text-[#0A0A0A]'
+const CROSS = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#0A0A0A] bg-white text-[16px] leading-none text-[#0A0A0A] transition-colors hover:bg-[#0A0A0A] hover:text-white'
 const CHIP = (on: boolean) => `rounded-full border px-3 py-1.5 text-[11px] tracking-[0.1em] transition-colors ${on ? 'border-[#0A0A0A] bg-[#0A0A0A] text-white' : 'border-[#E2E0DB] text-[#6B6B6B] hover:border-[#0A0A0A]'}`
 /** The picture she dropped in last, so its outfits are still here when the page is opened again. */
 const KEPT = 'myra-instagram-drop'
@@ -42,7 +42,7 @@ function Options({ options, kept, keep, onKept }: { options: PostOption[]; kept:
           </div>
         ))}
       </div>
-      {!!kept.length && <button type="button" className={`${LINK} mt-4`} onClick={onKept}>GO TO POSTS →</button>}
+      {!!kept.length && <button type="button" className={`${BTN_LINE} mt-4`} onClick={onKept}>GO TO POSTS</button>}
     </div>
   )
 }
@@ -167,11 +167,19 @@ export default function AskBar({ act, onKept, posts, shrink }: { act: Act; onKep
       </form>
       <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => takeFile(e.target.files?.[0])} />
       {!file
-        ? <button type="button" className={`${LINK} mt-3 block`} onClick={() => input.current?.click()}>{over ? 'LET GO TO ADD THE PICTURE' : '+ ADD A PICTURE: A PIECE TO STYLE, OR A LOOK YOU LIKE. DROP IT HERE OR PASTE IT'}</button>
+        ? (
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button type="button" className={BTN_LINE} onClick={() => input.current?.click()}>ADD A PICTURE</button>
+            <p className="text-[13px] normal-case text-[#6B6B6B]">{over ? 'Let go to add the picture.' : 'A piece to style, or a look you like. Drop it here, or paste it.'}</p>
+          </div>
+        )
         : (
           <div className="mt-4 flex flex-wrap items-start gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={preview ?? ''} alt="The picture you added" className="h-[160px] w-[120px] rounded-[10px] bg-[#F2F2F0] object-cover" />
+            <div className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={preview ?? ''} alt="The picture you added" className="h-[160px] w-[120px] rounded-[10px] bg-[#F2F2F0] object-cover" />
+              <button type="button" aria-label="Remove the picture" title="Remove the picture" className={`${CROSS} absolute -right-3 -top-3`} disabled={asking} onClick={clearFile}>×</button>
+            </div>
             <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap gap-2">
                 <button type="button" aria-pressed={picture === 'piece'} className={CHIP(picture === 'piece')} onClick={() => setPicture('piece')}>BUILD OUTFITS AROUND THIS PIECE</button>
@@ -182,7 +190,6 @@ export default function AskBar({ act, onKept, posts, shrink }: { act: Act; onKep
                 <button type="button" aria-pressed={!auto} className={CHIP(!auto)} onClick={() => setAuto(false)}>I&rsquo;LL CHOOSE</button>
               </div>
               {asking && <p className="text-[13px] normal-case text-[#6B6B6B]" role="status">{picture === 'look' ? 'Reading the look: its pieces, cloths and colours.' : 'Reading the piece and looking for it in the shops. Up to a minute.'}</p>}
-              <button type="button" className={LINK} disabled={asking} onClick={clearFile}>REMOVE THE PICTURE</button>
             </div>
           </div>
         )}
@@ -201,8 +208,8 @@ export default function AskBar({ act, onKept, posts, shrink }: { act: Act; onKep
                 {dropWaiting && ` Photographs take about three minutes each.${shootsHere ? '' : ' They are taken on your Mac, so they start when MYRA is running there.'}`}
               </p>
             </div>
-            <a className={LINK} href={`/admin/outfit-review/projects/${drop.project.id}`}>OPEN IN OUTFIT REVIEW</a>
-            <button type="button" className={LINK} onClick={closeDrop}>CLOSE</button>
+            <a className={BTN_LINE} href={`/admin/outfit-review/projects/${drop.project.id}`}>OPEN IN OUTFIT REVIEW</a>
+            <button type="button" aria-label="Close these outfits" title="Close" className={CROSS} onClick={closeDrop}>×</button>
           </div>
           {!!dropOptions.length && <Options options={dropOptions} kept={kept} keep={keep} onKept={onKept} />}
           {!!drop.outfits.length && <OutfitBoard outfits={drop.outfits} posts={posts} act={act} onPhotograph={photograph}
@@ -218,7 +225,7 @@ export default function AskBar({ act, onKept, posts, shrink }: { act: Act; onKep
                 ? `${answer.outfits.length} OUTFIT${answer.outfits.length === 1 ? '' : 'S'} ALREADY MADE, ${ready.length} PHOTOGRAPHED`
                 : 'NO OUTFITS MADE YET'}
             </p>
-            <button type="button" className={LINK} onClick={() => { setAnswer(null); setText('') }}>CLOSE</button>
+            <button type="button" aria-label="Close this answer" title="Close" className={CROSS} onClick={() => { setAnswer(null); setText('') }}>×</button>
           </div>
 
           {!!answer.options.length && <Options options={answer.options} kept={kept} keep={keep} onKept={onKept} />}
