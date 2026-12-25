@@ -67,7 +67,7 @@ export interface WaysPost {
   /** The occasions in order, each with the outfits MYRA built for it, best first. */
   ways: { occasion: string; looks: WaysLook[] }[]
   /** The Instagram posts made from it: the photographs in each, and its template. */
-  made: { postId: string; layout: string; photos: string[] }[]
+  made: { postId: string; layout: string; photos: string[]; /** It is on Instagram: never changed. */ posted?: boolean }[]
 }
 export interface WaysRun {
   projectId: string
@@ -92,6 +92,17 @@ export type WaysLayout = (typeof WAYS_LAYOUTS)[number]
 /** The post these photographs are already in; in this template, when one is named. */
 export const madeWith = (post: Pick<WaysPost, 'made'>, photos: (string | null | undefined)[], layout?: string): string | null =>
   post.made.find((m) => (!layout || m.layout === layout) && photos.length === 3 && photos.every((u) => !!u && m.photos.includes(u)))?.postId ?? null
+
+/** The post in this template these outfits can take the place of: the piece's own, not yet on Instagram. */
+export const madeInstead = (post: Pick<WaysPost, 'made'>, photos: (string | null | undefined)[], layout: string): string | null =>
+  madeWith(post, photos, layout) ? null : post.made.find((m) => m.layout === layout && !m.posted)?.postId ?? null
+
+/** The outfit an arrow goes to: the next one no other way of the post is showing. */
+export function flick(looks: WaysLook[], at: string | undefined, by: 1 | -1, taken: string[] = []): string | null {
+  const free = looks.filter((l) => l.lookId === at || !taken.includes(l.lookId))
+  const i = free.findIndex((l) => l.lookId === at)
+  return free.length ? free[(Math.max(0, i) + by + free.length) % free.length].lookId : null
+}
 
 export interface WaysState { runs: WaysRun[]; shootsHere: boolean; error?: string }
 

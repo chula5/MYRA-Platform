@@ -63,10 +63,11 @@ export function stylingFor(occasion: string, now = new Date()): OccasionStyling 
 }
 
 const slotOf = (type: unknown) => slotForItemType(String(type ?? '') as never) as string
-/** Filed as a shoe or a bag, and by its own name neither: "Tailored Daddy Bootcut Pants", a phone pouch. */
+/** Filed as a shoe, a bag or a top, and by its own name not one: "Tailored Daddy Bootcut Pants", a phone pouch, "Oriana knitted skirt", "Aurelie Abito Canotta" (abito: a dress). */
 export function misfiled(it: RecipePiece): boolean {
   const name = String(it.product_name ?? '')
   if (slotOf(it.item_type) === 'shoe') return /\b(pants?|trousers?|jeans|skirt|dress|shirt|socks?|tights)\b/i.test(name)
+  if (slotOf(it.item_type) === 'top') return /\b(skirt|gonna|jupe|abito|robe|vestido|(?<!shirt[- ])dress(?! shirt)|gown|jumpsuit|trousers?)\b/i.test(name) && !/\b(with|over) (a )?(skirt|dress|trousers?)\b/i.test(name)
   return slotOf(it.item_type) === 'bag' && /\b(phone|card ?holder|wallet|purse strap|key ?ring|charm)\b/i.test(name)
 }
 /** The occasion's roles for the place this piece would fill. */

@@ -64,6 +64,9 @@ export interface ProjectAnchor {
 }
 
 /** One planned anchor: the ask it came from (null = the piece itself) and the piece. */
+/** Two outfits for each of the three ways: six a piece, for her to flick between (Chloe, 2026-12-24). */
+const WAYS_EACH = 2
+
 interface PlanStep { anchorId: string; ask: string | null; occasion?: string | null; way?: string | null; /** THREE WAYS by occasion (instagram-studio/three-ways): an outfit for each, in order. With `mood` they are only WAY 1, 2, 3, all dressed for that one thing ('' = anything). */ occasions?: string[]; mood?: string }
 
 export interface ReviewProject {
@@ -900,7 +903,7 @@ async function composeStep(project: ReviewProject, step: PlanStep, index: number
         for (const [hold, others] of [['strict', true], ['types', true], ['strict', false], ['types', false], ['nevers', false]] as const) {
           const res = await composeForReview(step.anchorId, { libraryFilter: (it) => !isSecondHand(it) && !styles.has(styleKey(it.brand?.name, it.product_name)) && !(others && used.has(label_(it.brand?.name))) && (o ? suitsOccasion(it, o, hold) : !misfiled(it)), count: 3, occasion: (step.mood ?? label).toLowerCase() || null, prefer: (it) => (o ? occasionPull(it, o) : 0) + lean(it), exclude: worn, strictGate: redo?.strictGate })
           // The outfit shown first is the best one that does not wear a label twice.
-          const found = (res.candidates ?? []).slice(0, 3).sort((a, b) => Math.min(1, doubled(a)) - Math.min(1, doubled(b)))
+          const found = (res.candidates ?? []).slice(0, 3).sort((a, b) => Math.min(1, doubled(a)) - Math.min(1, doubled(b))).slice(0, WAYS_EACH)
           if (!res.anchor || !found.length) continue
           for (const i of found[0].items) used.add(label_(i.brand_name))
           for (const c of found) {

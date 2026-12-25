@@ -85,6 +85,9 @@ function extractJson(stdout: string): string | null {
  * @param prompt         the editorial generation prompt (built client-side from the skill)
  * @param referenceUrls  outfit item photos + pose/lighting reference (hosted URLs)
  */
+/** A shop shows a skirt on a model in a leopard bodice, a jumper with leather gloves: both came out on ours (3 WAYS, 2026-12-24). */
+const SHOP_MODEL_NOTE = 'Several product photos show the piece on a shop\'s model who wears OTHER things with it: gloves, a bodice or corset, a belt, a hat, socks, tights, another top or skirt. None of those are hers. She wears only the listed pieces, each once: bare hands and wrists, and nothing over or under her top that is not listed.'
+
 export async function generateHiggsfieldShoot(
   outfitId: string,
   prompt: string,
@@ -391,7 +394,7 @@ export async function generateHiggsfieldShootForOutfit(
     const cast = nextStudioCast(items, opts.sheet)
     const files = studioCastFiles(cast)
     const pictured = items.filter((i) => i.image_url).slice(0, 5)
-    prompt = buildEditorialPrompt(cast, pictured, opts.notes)
+    prompt = buildEditorialPrompt(cast, pictured, [opts.sheet ? SHOP_MODEL_NOTE : '', opts.notes ?? ''].filter(Boolean).join(' '))
     refs = [files.face, ...pictured.map((i) => toHiggsfieldJpg(i.image_url as string)), ...(files.scene ? [files.scene] : [])]
     run = STUDIO_EDITORIAL_MODEL
     console.log('[editorial studio]', outfitId, cast.scene.key, cast.model.key)

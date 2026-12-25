@@ -410,7 +410,7 @@ async function figure(sharp: Sharp, bytes: Buffer): Promise<Figure> {
 const graded = (img: ReturnType<Sharp>) => img.modulate({ saturation: 0.9 }).linear(0.95, 9)
 
 /** The part of her between two heights (0 head, 1 feet), cut to w × h and centred on her. */
-async function partOf(sharp: Sharp, bytes: Buffer, w: number, h: number, from: number, to: number): Promise<Buffer> {
+async function partOf(sharp: Sharp, bytes: Buffer, w: number, h: number, from: number, to: number, asIs = false): Promise<Buffer> {
   const f = await figure(sharp, bytes)
   const tall = f.y1 - f.y0
   let ch = tall * (to - from), cw = (ch * w) / h
@@ -419,7 +419,8 @@ async function partOf(sharp: Sharp, bytes: Buffer, w: number, h: number, from: n
   const cx = f.middle(Math.max(0, from), Math.min(1, to)), cy = f.y0 + (tall * (from + to)) / 2
   const left = Math.min(Math.max(0, cx - cw / 2), f.w - cw), top = Math.min(Math.max(0, cy - ch / 2), f.h - ch)
   const turned = await sharp(bytes).rotate().toBuffer()
-  return graded(sharp(turned).extract({ left: Math.floor(left), top: Math.floor(top), width: Math.floor(cw), height: Math.floor(ch) }).resize(w, h, { fit: 'fill' })).removeAlpha().png().toBuffer()
+  const part = sharp(turned).extract({ left: Math.floor(left), top: Math.floor(top), width: Math.floor(cw), height: Math.floor(ch) }).resize(w, h, { fit: 'fill' })
+  return (asIs ? part : graded(part)).removeAlpha().png().toBuffer()
 }
 
 /**
@@ -971,25 +972,26 @@ async function onSomeone(sharp: Sharp, cut: { png: Buffer; width: number; height
 }
 
 /** The piece on its own: cut out where its shop shows it alone, else come in on it in her own photograph. */
-async function pieceAlone(c: Ctx, w: number, h: number): Promise<{ cut: { png: Buffer; width: number; height: number; lifted: boolean } } | { close: Buffer }> {
+async function pieceAlone(c: Ctx, w: number, h: number, worn?: Promise<Buffer>): Promise<{ cut: { png: Buffer; width: number; height: number; lifted: boolean } } | { close: Buffer }> {
   const piece = c.l.pieces[0]
   // A shop that will not hand its picture over (some refuse a server) is no reason to have no post.
   const cut = piece ? await cutOut(c.sharp, piece, w, h).catch(() => null) : null
   if (cut?.lifted && (cut.wall ?? 0) < 0.3 && !(await onSomeone(c.sharp, cut))) return { cut }
   const what = `${c.l.title} ${piece?.name ?? ''}`
   const [from, to] = /skirt|trouser|jean|pant|short/i.test(what) ? [0.36, 0.86] : /shoe|boot|heel|loafer|pump/i.test(what) ? [0.8, 1.03] : /dress|coat/i.test(what) ? [0.1, 0.8] : [0.08, 0.5]
-  return { close: await partOf(c.sharp, await c.photo(0), w, h, from, to) }
+  return { close: await partOf(c.sharp, await (worn ?? c.photo(0)), w, h, from, to, !!worn) }
 }
 
 /** A look sheet: the piece first, then the three ways, each with its occasion when they have different ones. */
 async function drawWaysSheet(c: Ctx): Promise<Buffer> {
   const { sharp } = c
   const HW = W / 2, HH = H / 2
+  const tiles = [0, 1, 2].map((n) => bigLogo({ ...c, l: { ...c.l, kicker: null, title: '' } }, n, { logo: false }))
   const looks = await Promise.all([1, 2, 3].map(async (n) => ({
-    input: await sharp(await bigLogo({ ...c, l: { ...c.l, kicker: null, title: '' } }, n - 1, { logo: false })).resize(HW, HH).png().toBuffer(),
+    input: await sharp(await tiles[n - 1]).resize(HW, HH).png().toBuffer(),
     left: (n % 2) * HW, top: n > 1 ? HH : 0,
   })))
-  const [alone, mark] = await Promise.all([pieceAlone(c, 300, 430), logo(sharp, 'black', 130)])
+  const [alone, mark] = await Promise.all([pieceAlone(c, 300, 430, tiles[0]), logo(sharp, 'black', 130)])
   const base = await canvas(sharp, '#F6F6F6').composite([...looks, ...('cut' in alone
     ? await laid(sharp, alone.cut, HW / 2, 370)
     : [{ input: await sharp(alone.close).resize(300, 430).png().toBuffer(), left: Math.round(HW / 2 - 150), top: 155 }])]).png().toBuffer()
