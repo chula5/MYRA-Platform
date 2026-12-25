@@ -13,12 +13,13 @@
 
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase-server'
-import { isCloudinaryUrl, uploadImageBytesToCloudinary } from '@/lib/cloudinary-persist'
+import { isCloudinaryUrl, persistImageToCloudinary, uploadImageBytesToCloudinary } from '@/lib/cloudinary-persist'
 import Anthropic from '@anthropic-ai/sdk'
 import { listProjectPhotos, type PhotoPiece } from '@/lib/review-photos'
 import { composeCover, loadSharp } from './cover-draw'
+import { cleanShot, type CoverShot } from './cover-brief'
 import { shootCoverPhoto } from './cover-shot'
-import { COVER_SLIDE_NAME, coverSet, type PostCover } from './covers'
+import { COVER_SLIDE_NAME, coverSet, type PostCover, isCoverPicture, isDrawnSlide } from './covers'
 import { CAPTION_LIMIT, CAROUSEL_LIMIT, type PostImage, type StudioPost } from './types'
 
 const SETUP_HINT = 'Run migration 0134_instagram_covers_themes.sql in Supabase first'
@@ -67,15 +68,38 @@ export async function takeCoverPhoto(postId: string, sourceUrl: string, setId: s
   const set = coverSet(setId)
   if (!set) return { error: 'Choose where the cover is photographed' }
   if (!isCloudinaryUrl(sourceUrl)) return { error: 'Choose one of the post\u2019s own photos to take the cover from' }
+  return photograph(post, { kind: 'outfit', photo: sourceUrl, set: set.id, light: set.light, scene: '' })
+}
+
+/** The photograph a message asked for (cover-ask.ts), taken and kept with the post's cover photographs. */
+export async function takeAskedPhoto(postId: string, raw: unknown): Promise<Result & { photo?: CoverPhoto }> {
+  const post = await getPost(postId)
+  if (!post) return { error: 'That post is no longer there' }
+  const shot = cleanShot(raw)
+  if (!shot) return { error: 'There is nothing there to photograph. Say what the cover should be' }
+  if (shot.kind === 'outfit') {
+    const ours = isCloudinaryUrl(shot.photo) ? shot.photo : await persistImageToCloudinary(shot.photo, { folder: 'instagram-covers', publicId: `ref-${postId.slice(0, 8)}-${Date.now()}` })
+    return ours ? photograph(post, { ...shot, photo: ours }) : { error: 'That outfit\u2019s picture could not be read. Choose another' }
+  }
+  // Kept with MYRA's pictures first: Seedream needs a JPEG, and any face in a shop's picture blurred.
+  const pieces = await Promise.all(shot.pieces.map(async (p, i) => ({ ...p, image_url: isCloudinaryUrl(p.image_url) ? p.image_url : await persistImageToCloudinary(p.image_url, { folder: 'instagram-covers', publicId: `ref-${postId.slice(0, 8)}-${i}-${Date.now()}` }) })))
+  const got = pieces.filter((p): p is { image_url: string; name: string } => !!p.image_url)
+  if (got.length < pieces.length) return { error: `The shop\u2019s picture of ${pieces.find((p) => !p.image_url)?.name || 'one piece'} could not be read. Leave it out and try again` }
+  return photograph(post, { ...shot, pieces: got })
+}
+
+async function photograph(post: StudioPost, shot: CoverShot): Promise<Result & { photo?: CoverPhoto }> {
+  const setId = shot.kind === 'outfit' && !shot.scene ? shot.set : null
+  const source = shot.kind === 'outfit' ? shot.photo : shot.pieces[0].image_url
   try {
     // The pieces are named only when the photo is the post's own outfit; a theme post's other looks go by the picture alone.
-    const pieces = sourceUrl === post.photo_url && post.look_id ? post.pieces.map((p) => [p.brand, p.name].filter(Boolean).join(' ')) : []
-    const { jpeg } = await shootCoverPhoto({ photoUrl: sourceUrl, set: set.id, pieces })
-    const url = await uploadImageBytesToCloudinary(jpeg, 'image/jpeg', { folder: 'instagram-covers', publicId: `cover-${set.id}-${Date.now()}` })
+    const pieces = shot.kind === 'outfit' && source === post.photo_url && post.look_id ? post.pieces.map((p) => [p.brand, p.name].filter(Boolean).join(' ')) : []
+    const { jpeg } = await shootCoverPhoto(shot, pieces)
+    const url = await uploadImageBytesToCloudinary(jpeg, 'image/jpeg', { folder: 'instagram-covers', publicId: `cover-${setId ?? shot.kind}-${Date.now()}` })
     if (!url) return { error: 'The photograph was taken but could not be saved' }
     const { data, error } = await db().from('instagram_cover_photo')
-      .insert({ post_id: postId, project_id: post.project_id, url, set_id: set.id, source_url: sourceUrl }).select('photo_id, url, set_id, created_at').single()
-    if (error) return missing(error.message) ? { photo: { photo_id: url, url, set_id: set.id, created_at: now() } } : { error: error.message }
+      .insert({ post_id: post.post_id, project_id: post.project_id, url, set_id: setId, source_url: source }).select('photo_id, url, set_id, created_at').single()
+    if (error) return missing(error.message) ? { photo: { photo_id: url, url, set_id: setId, created_at: now() } } : { error: error.message }
     return { photo: data as CoverPhoto }
   } catch (err) {
     console.error('[instagram-studio] cover photo', err)
@@ -90,7 +114,8 @@ const coverImage = (cover: PostCover, url: string): PostImage => ({ url, templat
 /** This cover becomes the post's first slide, in place of any cover it had. */
 export async function setCover(postId: string, cover: PostCover): Promise<Result> {
   if (!cover.title) return { error: 'A cover needs its title' }
-  if (!isCloudinaryUrl(cover.photo)) return { error: 'Choose a picture for the cover first' }
+  if (isDrawnSlide(cover.photo)) return { error: 'That picture already has words on it. Choose a photograph for the cover' }
+  if (!isCoverPicture(cover.photo)) return { error: 'Choose a picture for the cover first' }
   // A video is one film: Instagram takes its cover from the film itself.
   if ((await getPost(postId))?.images.some((s) => !!s.video_url)) return { error: 'That post is a video, so it has no cover slide' }
   const post = await claim(postId)

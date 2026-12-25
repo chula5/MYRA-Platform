@@ -12,7 +12,7 @@
 //   THE MAGAZINES  the themes pulled into the THEMES tab this month, used only where the
 //                  look truly shows one
 //   HER TITLES     the titles already on her posts: never repeated, and they show her taste
-//   THE COVER      what the five layouts can carry: a few words, capitals, a small line above
+//   THE COVER      what the five layouts can carry: a few words, capitals, a small line under
 //   HER STEER      anything she types ("about the corduroy", "drier"), and the ideas already
 //                  shown, so pressing again gives new ones
 // An idea is only a suggestion: nothing is drawn or saved until she presses one.
@@ -36,7 +36,7 @@ const db = () => createAdminClient() as any
 
 const WRITER = `You write the words on the cover of an Instagram post for MYRA (always in capitals: MYRA), a private styling service that posts complete outfits, every piece already sourced. You write as Chloe, its founder: a sharp fashion editor. Declarative, confident, slightly oblique; trusts the reader. Specific over general. British spelling.
 
-The cover is a photograph of one of the looks with a TITLE set over it in bold capitals and, above the title, a SMALL LINE. You are shown the looks and told what is in them, what they were made for, today's date and what the calendar and the magazines are saying. Give her titles to choose from.
+The cover is a photograph of one of the looks with a TITLE set over it in bold capitals and, under the title, a SMALL LINE. You are shown the looks and told what is in them, what they were made for, today's date and what the calendar and the magazines are saying. Give her titles to choose from.
 
 A title:
 - is a magazine coverline, not a sentence about the post. Two to four words, at most ${BEST_LENGTH} characters with spaces; one strong word or a pair is welcome.
@@ -47,7 +47,7 @@ A title:
 - never repeats or rephrases a title she has already used, or one already shown to her.
 - never says: elevated, timeless, effortless, sustainable, curated, chic, must-have, staple, obsessed, vibes, slay, quiet luxury, AI. No exclamation marks, question marks, hashtags, emoji, quotation marks or prices. No "outfits", "looks" or "style" as the noun doing the work.
 
-The small line sits above the title and frames it: THE EDIT, HOW TO WEAR, TREND REPORT, OCCASION, THE COLOUR, THE DETAIL, NEW SEASON, 3 WAYS TO STYLE, the season with its year, a month, a day ("FRIDAY NIGHT"). At most 22 characters. It must read as one thought with its title, never repeat a word of it, and may be empty ("") where the title is stronger alone. It is never the name of an angle (not THE PIECE, THE CLOTH, THE PALETTE, THE MOOD), and no small line is used more than twice in the eight.
+The small line sits under the title, is read after it, and frames it: THE EDIT, HOW TO WEAR, TREND REPORT, OCCASION, THE COLOUR, THE DETAIL, NEW SEASON, 3 WAYS TO STYLE, the season with its year, a month, a day ("FRIDAY NIGHT"). At most 22 characters. It must read as one thought with its title, never repeat a word of it, and may be empty ("") where the title is stronger alone. It is never the name of an angle (not THE PIECE, THE CLOTH, THE PALETTE, THE MOOD), and no small line is used more than twice in the eight.
 
 Give eight ideas that are truly different from one another, covering at least five of these angles, strongest first. Use "trend" only for an idea that rests on a line from the magazines you were given:
 ${TITLE_ANGLES.map((a) => `- "${a.id}": ${a.brief}`).join('\n')}

@@ -23,6 +23,7 @@ import { PICKER_COLOURS, PICKER_TYPES } from '@/components/admin/ItemPickerModal
 import type { ReviewItem } from '@/app/admin/outfit-review/actions'
 import type { ReviewProject, ReviewProjectLook, ProjectAnchor } from '@/lib/review-projects'
 import type { LookCheckResult } from '@/lib/review-checks'
+import CouldGoIn from './CouldGoIn'
 
 // The check groups, in the order a stylist asks them (lib/review-checks, which a client file cannot import).
 const CHECK_GROUPS: { key: string; name: string }[] = [
@@ -314,6 +315,10 @@ export default function ProjectClient({ initialProject, initialLooks }: { initia
         </div>
       )}
 
+      {project.kind === 'looks' && !project.anchor_item_id && project.brief && (
+        <CouldGoIn projectId={project.project_id} settled={project.status === 'done' || project.status === 'failed'} act={post} changed={() => void refresh()} />
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         {((counts.myra > 0 || project.auto_pick ? ['myra', 'pending', 'picked', 'skipped', 'all'] : ['pending', 'picked', 'skipped', 'all']) as Filter[]).map((f) => (
           <button key={f} onClick={() => setFilter(f)} className={`${CHIP} ${filter === f ? CHIP_ON : CHIP_OFF}`}>
@@ -455,9 +460,9 @@ export default function ProjectClient({ initialProject, initialLooks }: { initia
                               {l.shoot_status === 'done' && '✓ SHOT — SET AS THE DRAFT’S DISPLAY IMAGE.'}
                               {l.shoot_status === 'failed' && `✕ ${l.shoot_url ? 'MYRA’S CHECK REFUSED THIS TAKE — JUDGE IT YOURSELF' : 'SHOOT FAILED'}${l.shoot_error ? ` — ${l.shoot_error.slice(0, 110).toUpperCase()}` : ''}`}
                             </p>
-                            {(l.shoot_status === 'failed' || l.shoot_status === 'done') && (
+                            {(l.shoot_status === 'failed' || l.shoot_status === 'done' || (!l.shoot_status && l.outfit_id)) && (
                               <button onClick={() => lookAction(l, 'reshoot')} disabled={!!b} className="mt-1 text-[8px] tracking-[0.12em] text-[#6B6B6B] hover:text-[#0A0A0A] disabled:opacity-40">
-                                {l.shoot_status === 'done' ? 'ANOTHER TAKE' : 'SHOOT AGAIN'} →
+                                {l.shoot_status === 'done' ? 'ANOTHER TAKE' : l.shoot_status ? 'SHOOT AGAIN' : 'TAKE ITS PHOTOGRAPH'} →
                               </button>
                             )}
                           </div>

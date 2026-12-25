@@ -50,6 +50,23 @@ export function spread<T extends { piece: NotePiece; asks: string[] }>(best: T[]
 
 /** Clearly right, out of ten. */
 export const RIGHT = 7
+/**
+ * The scored pieces in the order they are used. The right ones lead and the next best stand behind
+ * them as spares, never one that is plainly wrong. When the brief names the garment and its cloth
+ * or colour ("satin and silk coats") the spares are the pieces it names: 2026-12-24, that theme ran
+ * short and was filled with a leather trench and a velvet kimono while satin coats waited.
+ */
+export function standing<T extends { score: number; literal: boolean }>(scored: T[], count: number): T[] {
+  const best = scored.slice().sort((a, b) => b.score - a.score)
+  const right = best.filter((x) => x.score >= RIGHT)
+  if (right.length >= count) return right
+  const named = best.filter((x) => x.literal && x.score < RIGHT && x.score >= NAMED)
+  if (right.length + named.length >= MIN_NAMED && named.length > 0) return [...right, ...named]
+  return best.filter((x) => x.score >= (right.length >= 3 ? RIGHT - 1 : RIGHT - 2))
+}
+/** A piece the brief names is only passed over when it is wrong to look at (a bag filed as a coat). */
+const NAMED = 3
+const MIN_NAMED = 6
 /** Near enough to show her when a piece has nothing better: one piece away from right. */
 const NEAR = 5
 

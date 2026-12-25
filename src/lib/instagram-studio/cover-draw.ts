@@ -1,13 +1,11 @@
-// INSTAGRAM STUDIO — drawing a COVER (see covers.ts). 1080 × 1350: the photograph, graded the
-// way the feed is (a little grain, colour held back, blacks lifted), and the title over it in
-// Archivo capitals, set by MYRA and never by a picture model, so the words are always exact.
+// INSTAGRAM STUDIO — drawing a COVER (see covers.ts). 1080 × 1350: the photograph, framed and
+// graded the way the feed is (a little grain, colour held back, blacks lifted), and then the
+// words, which are the templates' own lockups (layout-draw.ts coverWords): the same sizes of
+// Archivo, the same margins, the logo the same width in the same corner as her template slides.
+// The words are set by MYRA and never by a picture model, so they are always exact.
 //
 // How the lettering is fitted: each line is drawn once, large, on its own (next/og), its ink
-// measured, then brought to the size the layout wants and laid on the photograph. So a title
-// always fills its measure exactly, whatever its letters, without a table of letter widths.
-//
-// The ink is white unless the photograph is pale where the words sit, then black (the grid's
-// rule for grey); in between, the whole picture is dimmed a touch so white still holds.
+// measured, then brought to the size the lockup wants and laid on the photograph.
 
 import 'server-only'
 import path from 'node:path'
@@ -15,11 +13,9 @@ import { readFile } from 'node:fs/promises'
 import { createElement as h } from 'react'
 import { ImageResponse } from 'next/og'
 import { siteUrl } from '@/lib/studio/email'
-import { halves, lineBreaks, type PostCover } from './covers'
+import type { PostCover } from './covers'
 
 const W = 1080, H = 1350
-/** The grid crops a cover's sides, so words keep clear of them. */
-const SIDE = 90
 const BOLD = 800, MEDIUM = 500
 const FONTS = [
   { file: 'Archivo-ExtraBold.woff', weight: BOLD as 800 },
@@ -113,9 +109,6 @@ async function line(sharp: Sharp, text: string, weight: number, track: number, s
   return { text, weight, track, size, strip: await strip(sharp, text, weight, track), cap: await capOf(sharp, weight) }
 }
 
-/** The largest size (up to `max`) at which every one of these lines is within `measure`. */
-const fit = (strips: Strip[], measure: number, max: number) => Math.floor(Math.min(max, ...strips.map((s) => (measure * REF) / s.width)))
-
 type Placed = { layer: Layer; box: Box }
 /** Lay a line down by the top of its capitals. `x` is its left edge, centre or right edge. */
 async function place(sharp: Sharp, l: Line, x: number, capTop: number, align: 'left' | 'centre' | 'right'): Promise<Placed> {
@@ -129,6 +122,11 @@ async function place(sharp: Sharp, l: Line, x: number, capTop: number, align: 'l
 
 // ─── the photograph ──────────────────────────────────────────────────────────
 
+/** A take can be 4600px tall and 20MB; a cover is drawn from no more than 2000 across. */
+const sized = (url: string) => (/^https:\/\/cdn\.shopify\.com\//.test(url)
+  ? `${url.split('?')[0]}?width=2000`
+  : url.replace(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?=v\d+\/)/, '$1w_2000,c_limit,f_jpg,q_92/'))
+
 const photoCache = new Map<string, Promise<Buffer>>()
 /** Only ever fetched from an https address; remembered a while, as five covers share a picture. */
 function fetchPhoto(url: string): Promise<Buffer> {
@@ -136,7 +134,7 @@ function fetchPhoto(url: string): Promise<Buffer> {
   if (cached) return cached
   const got = (async () => {
     if (!/^https:\/\//i.test(url)) throw new Error('Choose a picture for the cover first')
-    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) })
+    const res = await fetch(sized(url), { signal: AbortSignal.timeout(20_000) })
     if (!res.ok) throw new Error('The cover picture could not be read')
     return Buffer.from(await res.arrayBuffer())
   })()
@@ -146,10 +144,8 @@ function fetchPhoto(url: string): Promise<Buffer> {
   return got
 }
 
-const svg = (inner: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${inner}</svg>`)
-
-/** WHOLE OUTFIT: the wall added above her head and the floor under her shoes, so the small line and the logo sit on neither. */
-const FULL_ROOM = { top: 84, bottom: 104 }
+/** WHOLE OUTFIT: the wall added above her head and the floor under her shoes, so her shoes stand clear above the two lines at the foot (the label's small line is at 1197) and her head below the logo's line. */
+const FULL_ROOM = { top: 60, bottom: 150 }
 /** How even an edge of the photograph must be (the spread of its tones, 0 to 255) to count as plain wall or floor. */
 const PLAIN_EDGE = 18
 
@@ -188,171 +184,78 @@ async function photograph(sharp: Sharp, cover: PostCover, bytes?: Buffer): Promi
       const { channels } = await sharp(strip).stats()
       return channels.slice(0, 3).every((c) => c.stdev < PLAIN_EDGE)
     }
-    const [wall, floor] = await Promise.all([plain(0), plain(1)])
+    // A side is wall when it does not change as it comes in from the edge: the outermost strip
+    // against the one beside it, each read as a column of tones.
+    const column = (left: number, w: number) => fresh().extract({ left, top: 0, width: w, height: meta.height! }).greyscale().resize(1, 48, { fit: 'fill' }).raw().toBuffer()
+    const still = async (right: boolean) => {
+      const w = Math.max(2, Math.round(meta.width! * 0.02))
+      const [outer, inner] = await Promise.all([column(right ? meta.width! - w : 0, w), column(right ? meta.width! - w * 2 : w, w)])
+      let sum = 0
+      for (let i = 0; i < outer.length; i++) sum += Math.abs(outer[i] - inner[i])
+      return sum / outer.length < 5
+    }
+    const [wall, floor, leftWall, rightWall] = await Promise.all([plain(0), plain(1), still(false), still(true)])
     const top = wall ? FULL_ROOM.top : 0, bottom = floor ? FULL_ROOM.bottom : 0
     const height = H - top - bottom
     const width = Math.min(W, Math.round((height * meta.width) / meta.height))
     const side = W - width
-    const tall = await fresh().resize(width, height, { fit: 'fill' }).toBuffer()
-    framed = sharp(tall).extend({ top, bottom, left: Math.floor(side / 2), right: Math.ceil(side / 2), extendWith: 'copy' })
+    const tall = await fresh().resize(width, height, { fit: 'fill' }).removeAlpha().png().toBuffer()
+    const left = Math.floor(side / 2), right = Math.ceil(side / 2)
+    if (!(leftWall && rightWall)) {
+      // A room (a cover photograph: panelling, a window) would smear if its edge were drawn
+      // out, so it is carried on in reflection instead.
+      const stood = top || bottom ? await sharp(tall).extend({ top, bottom, extendWith: 'copy' }).png().toBuffer() : tall
+      framed = sharp(stood).extend({ left, right, extendWith: 'mirror' })
+    } else {
+      // A plain wall is drawn out from its edge. Two things gave the join away: the grain (one
+      // speck drawn out is a streak), so the room is made from the photograph smoothed, with the
+      // photograph itself laid back over it; and the light, which falls away towards a studio
+      // photograph's edges and then stopped dead, so it is carried on falling at the same rate.
+      const soft = await sharp(tall).blur(6).png().toBuffer()
+      const stood = top || bottom ? await sharp(soft).extend({ top, bottom, extendWith: 'copy' }).png().toBuffer() : soft
+      const room = await sharp(stood).extend({ left, right, extendWith: 'copy' }).png().toBuffer()
+      const tone = async (x: number, y: number, w: number, h: number) => (await sharp(await sharp(soft).extract({ left: Math.round(x), top: Math.round(y), width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) }).greyscale().png().toBuffer()).stats()).channels[0].mean
+      // How far the light falls over `reach` pixels in from an edge, read on the wall (clear of her).
+      const reachX = width * 0.06, reachY = height * 0.05
+      const [l0, l1, r0, r1, t0, t1] = await Promise.all([
+        tone(0, height * 0.15, 4, height * 0.5), tone(reachX, height * 0.15, 4, height * 0.5),
+        tone(width - 4, height * 0.15, 4, height * 0.5), tone(width - 4 - reachX, height * 0.15, 4, height * 0.5),
+        tone(width * 0.04, 0, width * 0.22, 4), tone(width * 0.04, reachY, width * 0.22, 4),
+      ])
+      // The shade at the picture's outer edge that carries that fall on across the room: 0 to 0.22.
+      const shade = (edge: number, inside: number, reach: number, room: number) => Math.max(0, Math.min(0.22, (((inside - edge) / reach) * room) / Math.max(60, edge)))
+      const fall = (x1: number, y1: number, x2: number, y2: number, box: string, a: number, id: string) => (a > 0.01
+        ? `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${a.toFixed(3)}"/></linearGradient></defs><rect ${box} fill="url(#${id})"/>`
+        : '')
+      const falls = [
+        left ? fall(left, 0, 0, 0, `x="0" y="0" width="${left}" height="${H}"`, shade(l0, l1, reachX, left), 'l') : '',
+        right ? fall(W - right, 0, W, 0, `x="${W - right}" y="0" width="${right}" height="${H}"`, shade(r0, r1, reachX, right), 'r') : '',
+        top ? fall(0, top, 0, 0, `x="0" y="0" width="${W}" height="${top}"`, shade(t0, t1, reachY, top), 't') : '',
+      ].join('')
+      framed = sharp(room).composite([
+        ...(falls ? [{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${falls}</svg>`), left: 0, top: 0 }] : []),
+        { input: tall, left, top },
+      ])
+    }
   }
-  const filled = await framed.modulate({ saturation: 0.9 }).linear(0.95, 9).removeAlpha().toBuffer()
+  // The framing is finished before the grade: in one pipeline sharp would grade first and lay the photograph over after.
+  const filled = await sharp(await framed.png().toBuffer()).modulate({ saturation: 0.9 }).linear(0.95, 9).removeAlpha().toBuffer()
   const grain = await sharp({ create: { width: W, height: H, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 11 } } }).greyscale().png().toBuffer()
   return sharp(filled).composite([{ input: grain, blend: 'soft-light' }]).png().toBuffer()
 }
 
-/** How bright the photograph is under these boxes, 0 (black) to 255. */
-async function brightness(sharp: Sharp, photo: Buffer, boxes: Box[]): Promise<number> {
-  let sum = 0, area = 0
-  for (const b of boxes) {
-    const left = Math.max(0, Math.min(W - 2, b.left)), top = Math.max(0, Math.min(H - 2, b.top))
-    const width = Math.max(1, Math.min(W - left, b.width)), height = Math.max(1, Math.min(H - top, b.height))
-    const { channels } = await sharp(photo).extract({ left, top, width, height }).greyscale().stats()
-    sum += channels[0].mean * width * height
-    area += width * height
-  }
-  return area ? sum / area : 0
-}
-
-// ─── the five layouts ────────────────────────────────────────────────────────
-
-const KICKER = { size: 30, track: 0.22 }
-
-/** The title on up to three lines at the largest size that fits: fewer lines win a near tie. */
-async function stacked(sharp: Sharp, title: string, weight: number, track: number, measure: number, max: number, most: number): Promise<Line[]> {
-  let best: { lines: string[]; size: number } | null = null
-  for (const lines of lineBreaks(title, most)) {
-    const strips = await Promise.all(lines.map((t) => strip(sharp, t, weight, track)))
-    const size = fit(strips, measure, max)
-    // A title on fewer lines reads faster: another line has to earn at least a third more size.
-    if (!best || size > best.size * (lines.length > best.lines.length ? 1.35 : 1)) best = { lines, size }
-  }
-  if (!best) return []
-  return Promise.all(best.lines.map((t) => line(sharp, t, weight, track, best!.size)))
-}
-
-async function layout(sharp: Sharp, cover: PostCover): Promise<{ words: Placed[]; logo: { height: number; centreX: number; top: number } | null }> {
-  const title = cover.title.toUpperCase()
-  const kicker = cover.kicker?.toUpperCase() ?? ''
-  const words: Placed[] = []
-  const put = async (l: Line, x: number, capTop: number, align: 'left' | 'centre' | 'right') => { words.push(await place(sharp, l, x, capTop, align)) }
-  const kick = (size = KICKER.size, track = KICKER.track) => (kicker ? line(sharp, kicker, MEDIUM, track, size) : null)
-  let logo: { height: number; centreX: number; top: number } | null = null
-  const footLogo = { height: 40, centreX: W / 2, top: H - 84 - 40 }
-  const topLogo = { height: 36, centreX: W / 2, top: 84 }
-
-  if (cover.layout === 'centre') {
-    const lines = await stacked(sharp, title, BOLD, -0.01, W - SIDE * 2 - 40, 156, 3)
-    const size = lines[0]?.size ?? 0
-    const capH = (lines[0]?.cap.height ?? 0.7) * size
-    const pitch = capH + size * 0.2
-    const block = lines.length ? capH + (lines.length - 1) * pitch : 0
-    const k = await kick()
-    const kH = k ? k.cap.height * k.size + 34 : 0
-    const top = cover.place === 'top' ? 132 + kH : cover.place === 'low' ? H - 168 - block : Math.round(H * 0.56 - block / 2)
-    if (k) await put(k, W / 2, top - kH, 'centre')
-    for (let i = 0; i < lines.length; i++) await put(lines[i], W / 2, top + i * pitch, 'centre')
-    if (cover.logo) logo = cover.place === 'low' ? topLogo : footLogo
-  }
-
-  if (cover.layout === 'split') {
-    // One word: the small line takes the top at the same size, so the pair still frames her.
-    const [a, b] = title.includes(' ') ? halves(title) : kicker ? [kicker, title] : [title, '']
-    const strips = await Promise.all([a, b].filter(Boolean).map((t) => strip(sharp, t, BOLD, -0.01)))
-    const size = fit(strips, W - SIDE * 2, 200)
-    const top = await line(sharp, a, BOLD, -0.01, size)
-    await put(top, W / 2, 104, 'centre')
-    if (b) {
-      const foot = await line(sharp, b, BOLD, -0.01, size)
-      await put(foot, W / 2, H - 104 - foot.cap.height * size, 'centre')
-    }
-    // No small line here: under the top word it would sit on her face.
-  }
-
-  if (cover.layout === 'across') {
-    const [a, b] = title.includes(' ') ? halves(title) : kicker ? [kicker, title] : [title, '']
-    const gap = 250
-    const half = (W - gap) / 2 - 64
-    const strips = await Promise.all([a, b].filter(Boolean).map((t) => strip(sharp, t, MEDIUM, 0.05)))
-    const size = fit(strips, b ? half : W - SIDE * 2, 92)
-    const left = await line(sharp, a, MEDIUM, 0.05, size)
-    const capTop = Math.round(H * 0.47 - (left.cap.height * size) / 2)
-    if (b) {
-      await put(left, W / 2 - gap / 2, capTop, 'right')
-      await put(await line(sharp, b, MEDIUM, 0.05, size), W / 2 + gap / 2, capTop, 'left')
-    } else await put(left, W / 2, capTop, 'centre')
-    const k = title.includes(' ') ? await kick(26) : null
-    if (k) await put(k, W / 2, H - 92 - k.cap.height * k.size, 'centre')
-    if (cover.logo) logo = topLogo
-  }
-
-  if (cover.layout === 'tiers') {
-    const k = await kick(32, 0.2)
-    if (k) await put(k, W / 2, 108, 'centre')
-    const lines = await stacked(sharp, title, MEDIUM, 0.2, W - SIDE * 2, 108, 2)
-    const size = lines[0]?.size ?? 0
-    const capH = (lines[0]?.cap.height ?? 0.7) * size
-    const pitch = capH + size * 0.42
-    const block = lines.length ? capH + (lines.length - 1) * pitch : 0
-    const top = cover.place === 'top' ? 280 : cover.place === 'low' ? H - 300 - block : Math.round(H * 0.5 - block / 2)
-    for (let i = 0; i < lines.length; i++) await put(lines[i], W / 2, top + i * pitch, 'centre')
-    if (cover.logo) logo = footLogo
-  }
-
-  if (cover.layout === 'corner') {
-    const k = await kick(24, 0.16)
-    const t = await line(sharp, title, BOLD, 0.07, 54)
-    const tW = widthAt(t.strip, t.size)
-    const base = H - 92
-    const room = W - SIDE * 2 - (k ? widthAt(k.strip, k.size) + 60 : 0)
-    if (tW <= room) {
-      // Her reference: the name low and right, a quiet line level with it on the left.
-      await put(t, W - SIDE, base - t.cap.height * t.size, 'right')
-      if (k) await put(k, SIDE, base - k.cap.height * k.size, 'left')
-    } else {
-      // Too long for one line beside the small one: the grid's label, stacked bottom left.
-      const lines = await stacked(sharp, title, BOLD, 0.07, W - SIDE * 2, 54, 3)
-      const size = lines[0]?.size ?? 54
-      const capH = (lines[0]?.cap.height ?? 0.7) * size
-      const pitch = capH + size * 0.34
-      const top = base - capH - (lines.length - 1) * pitch
-      for (let i = 0; i < lines.length; i++) await put(lines[i], SIDE, top + i * pitch, 'left')
-      if (k) await put(k, SIDE, top - 30 - k.cap.height * k.size, 'left')
-    }
-    if (cover.logo) logo = topLogo
-  }
-
-  return { words, logo }
-}
+// ─── the cover ───────────────────────────────────────────────────────────────
 
 /** The cover as a JPEG Instagram takes. Throws with a message she can read. `photoBytes` is
  *  for a picture already in hand (a file on disk), in place of fetching cover.photo. */
 export async function composeCover(cover: PostCover, photoBytes?: Buffer): Promise<Buffer> {
   if (!cover.title.trim()) throw new Error('A cover needs its title')
   const sharp = await loadSharp()
-  const [photo, set] = await Promise.all([photograph(sharp, cover, photoBytes), layout(sharp, cover)])
-
-  const boxes = set.words.map((w) => w.box)
-  const logoFile = set.logo ? await loadAsset('myra-logo-white.png') : null
-  let logoLayer: Layer | null = null
-  if (set.logo && logoFile) {
-    const made = await sharp(logoFile).trim().resize({ height: set.logo.height }).png().toBuffer({ resolveWithObject: true })
-    logoLayer = { input: made.data, left: Math.round(set.logo.centreX - made.info.width / 2), top: set.logo.top }
-    boxes.push({ left: logoLayer.left, top: logoLayer.top, width: made.info.width, height: made.info.height })
-  }
-
-  const lum = await brightness(sharp, photo, boxes)
-  const black = cover.ink === 'black' || (cover.ink === 'auto' && lum > 192)
-  // White over a mid-bright wall: the whole picture comes down a little, never a box or a band.
-  const dim = black ? 0 : Math.max(0, Math.min(0.3, ((lum - 92) / 100) * 0.3))
-
-  const inked = async (l: Layer): Promise<Layer> => (black ? { ...l, input: await sharp(l.input).linear([0, 0, 0], [17, 17, 17]).png().toBuffer() } : l)
-  const layers: Layer[] = []
-  if (dim > 0.01) layers.push({ input: svg(`<rect width="100%" height="100%" fill="#000" fill-opacity="${dim.toFixed(3)}"/>`), left: 0, top: 0 })
-  for (const w of set.words) layers.push(await inked(w.layer))
-  if (logoLayer) layers.push(await inked(logoLayer))
-
-  return sharp(photo).composite(layers).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer()
+  const photo = await photograph(sharp, cover, photoBytes)
+  // The words are the templates' own lockups, so a cover and the slides after it are one hand.
+  // (Asked for here, not at the top: that file takes its lettering from this one.)
+  const { coverWords } = await import('./layout-draw')
+  return coverWords(sharp, cover.layout, photo, cover.title, cover.kicker, cover.logo)
 }
 
 // The same lettering and files for the studio's other drawn pictures (layout-draw.ts), so

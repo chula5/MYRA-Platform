@@ -62,9 +62,9 @@ describe('pieces filed as something they are not', () => {
   })
   it('never puts a skirt or a dress on as a top', () => {
     expect(misfiled({ item_type: 'knitwear', product_name: 'Oriana knitted skirt' })).toBe(true)
-    expect(misfiled({ item_type: 'top', product_name: 'Aurelie Abito Canotta' })).toBe(true)
+    expect(misfiled({ item_type: 'blouse', product_name: 'Aurelie Abito Canotta' })).toBe(true)
     expect(misfiled({ item_type: 'shirt', product_name: 'Cotton dress shirt' })).toBe(false)
-    expect(misfiled({ item_type: 'top', product_name: 'Silk camisole top' })).toBe(false)
+    expect(misfiled({ item_type: 'blouse', product_name: 'Silk camisole top' })).toBe(false)
   })
 })
 
