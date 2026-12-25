@@ -29,7 +29,7 @@ import { findPieces } from './ways-search'
 import { WAYS_LAYOUTS, WAYS_MOST, WAYS_PLAIN, byLabel, chosenLook, madeInstead, madeWith, type WaysFound, type WaysLayout, type WaysLook, type WaysPost, type WaysUndo, type WaysRun, type WaysState } from './ways-themes'
 
 const db = () => createAdminClient() as any
-const RUNS = 12
+const RUNS = 30
 
 /** A piece three outfits can be built around: clothes, in the shops, with a price, not a pre-loved one-off. */
 const heroable = (i: any) => Number(i.price_gbp) > 0 && sellable(i) && !isSecondHand(i) && !misfiled(i) && !!reviewAnchorKind(i.item_type)
@@ -127,6 +127,7 @@ export async function listWays(only?: string): Promise<WaysState> {
       const occasions = occasionsOf(p)
       const mine = ((looks ?? []) as any[]).filter((l) => l.project_id === p.project_id)
       const cards: WaysPost[] = []
+      const posted = new Set(((posts ?? []) as any[]).filter((x) => x.project_id === p.project_id).flatMap((x) => ((x.images ?? []) as any[]).flatMap((i) => (i?.layout?.photos ?? []) as string[])))
       for (const index of Array.from(new Set(mine.map((l) => Number(l.anchor_index)))).sort((a, b) => a - b)) {
         const rows = mine.filter((l) => Number(l.anchor_index) === index)
         const hero = piece(rows[0].anchor, 'anchor')
@@ -134,8 +135,8 @@ export async function listWays(only?: string): Promise<WaysState> {
         const ways = occasions.map((occasion) => ({
           occasion,
           looks: rows.filter((l) => l.way_label === occasion)
-            // The outfit chosen last leads, then the others as MYRA ranked them.
-            .sort((a, b) => String(b.picked_at ?? '').localeCompare(String(a.picked_at ?? '')))
+            // The outfit in the post leads, then the one chosen last, then the others as MYRA ranked them.
+            .sort((a, b) => Number(posted.has(b.shoot_url)) - Number(posted.has(a.shoot_url)) || String(b.picked_at ?? '').localeCompare(String(a.picked_at ?? '')))
             .map((l): WaysLook => ({
               lookId: String(l.look_id), chosen: l.decision === 'picked', photo: l.shoot_url ?? null,
               shooting: l.shoot_status === 'queued' || l.shoot_status === 'running', shootError: l.shoot_status === 'failed' ? String(l.shoot_error ?? 'No photograph came back') : null,

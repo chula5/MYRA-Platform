@@ -37,7 +37,7 @@ function Way({ occasion, looks, look, taken, busy, show, swap, remove, add, agai
   const at = look ? free.indexOf(look) : -1
   const step = (by: 1 | -1) => { const id = flick(looks, look?.lookId, by, taken); if (id) show(id) }
   // The next and the last picture are fetched before she asks, so a flick shows at once.
-  const beside = [1, -1].map((by) => looks.find((l) => l.lookId === flick(looks, look?.lookId, by as 1 | -1, taken))?.photo).filter((u): u is string => !!u && u !== look?.photo)
+  const beside = Array.from(new Set([1, -1].map((by) => looks.find((l) => l.lookId === flick(looks, look?.lookId, by as 1 | -1, taken))?.photo).filter((u): u is string => !!u && u !== look?.photo)))
   const arrow = (by: 1 | -1, over: boolean) => (
     <button type="button" aria-label={`${by > 0 ? 'Next' : 'Previous'} outfit for ${occasion}`} onClick={() => step(by)}
       className={`flex h-10 w-10 items-center justify-center rounded-full bg-white text-[18px] leading-none text-[#0A0A0A] ring-1 ring-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white ${over ? `absolute top-1/2 -translate-y-1/2 ${by > 0 ? 'right-2' : 'left-2'}` : ''}`}>{by > 0 ? '→' : '←'}</button>
@@ -323,19 +323,19 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
         </div>
         {!state ? <p className="py-16 text-center text-[12px] tracking-[0.1em] text-[#0A0A0A]">READING…</p>
           : !state.runs.length ? <p className="py-16 text-center text-[13px] text-[#0A0A0A] normal-case">Nothing yet. Choose a theme above and MYRA will build the outfits.</p>
-          : state.runs.map((r) => (
-            <div key={r.projectId} className="mt-6">
+          : <div className="grid grid-cols-1 items-start gap-x-6 2xl:grid-cols-2">{state.runs.map((r) => (
+            <div key={r.projectId} className={`mt-6 min-w-0 ${r.posts.length > 1 ? '2xl:col-span-2' : ''}`}>
               <div className="flex flex-wrap items-baseline gap-4 border-b border-[#E2E0DB] pb-2">
                 <h3 className="text-[13px] tracking-[0.1em] text-[#0A0A0A]">{r.title}</h3>
                 <span className="text-[12px] text-[#0A0A0A] normal-case">{r.status === 'queued' || r.status === 'running' ? `Building outfits: ${r.tried} of ${r.planned} pieces done` : r.error && !r.posts.length ? r.error : `${r.posts.length} piece${r.posts.length === 1 ? '' : 's'}`}</span>
                 <a className={`${LINK} ml-auto`} href={`/admin/outfit-review/projects/${r.projectId}`}>OPEN IN OUTFIT REVIEW</a>
                 {!r.posts.some((p) => p.ways.some((w) => w.looks.some((l) => l.chosen))) && r.status !== 'running' && <button type="button" className={LINK} disabled={!!busy} onClick={() => void send({ action: 'remove', projectId: r.projectId })}>REMOVE</button>}
               </div>
-              <div className="mt-4 grid gap-6 2xl:grid-cols-2">
+              <div className={`mt-4 grid grid-cols-1 gap-6 ${r.posts.length > 1 ? '2xl:grid-cols-2' : ''}`}>
                 {r.posts.map((p) => {
                   const looks = looksOf(p), whole = looks.every(Boolean), left = looks.filter(needsPhoto) as WaysLook[]
                   return (
-                    <div key={p.key} className="rounded-[14px] border border-[#E2E0DB] bg-[#FAFAF9] p-4">
+                    <div key={p.key} className="min-w-0 rounded-[14px] border border-[#E2E0DB] bg-[#FAFAF9] p-4">
                       <div className="mb-4 flex flex-wrap items-center gap-4">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={thumbUrl(p.piece.image_url, 200)} alt="" className="h-16 w-14 rounded-[8px] bg-white object-contain" />
@@ -350,7 +350,7 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
                           : whole && left.length > 0 ? <button type="button" className={BTN_LINE} disabled={!!busy} onClick={() => void photograph(left)}>PHOTOGRAPH {left.length === 3 ? 'THESE THREE' : left.length === 1 ? 'THIS ONE' : 'THESE TWO'}</button>
                           : canMake(p) ? <button type="button" className={BTN_DARK} disabled={!!busy} onClick={() => void make([p])}>{instead(p) ? 'PUT THESE IN THE POST' : inPost(p) ? 'MAKE IT IN THIS TEMPLATE TOO' : 'MAKE THE POST'}</button> : null}
                       </div>
-                      <div className="grid grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 gap-6 sm:grid-cols-3 sm:gap-3">
                         {p.ways.map((w, i) => <Way key={w.occasion} occasion={w.occasion} looks={w.looks} look={looks[i]} taken={looks.filter((l, n) => l && n !== i).map((l) => l!.lookId)} busy={!!busy} show={(id) => setShown((s) => ({ ...s, [`${p.key}:${w.occasion}`]: id }))}
                           swap={(out) => setPicking({ post: p, way: w.occasion, look: looks[i]!, out })} remove={(out) => void change(p, w.occasion, looks[i]!, { out: out.item_id })}
                           add={() => setPicking({ post: p, way: w.occasion, look: looks[i]!, out: null })} again={() => void regenerate(p, w.occasion)} />)}
@@ -360,7 +360,7 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
                 })}
               </div>
             </div>
-          ))}
+          ))}</div>}
       </section>
 
       {picking && (
