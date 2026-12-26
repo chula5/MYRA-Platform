@@ -5,7 +5,7 @@
 //                  under them, the App Store badge under that on the end slide, then the phone
 //                  running off the foot of the picture.
 //   a cover        the grid's PHOTO COVER: the phones are the picture, lit like the studio rooms
-//                  (a flash on the backdrop, a crisp shadow), the bottom 38% darkened, and the
+//                  (a flash on the backdrop, a crisp shadow), and the
 //                  small line over the title bottom left at 47px. Nothing else.
 //   no phone       the grid's COLOUR SLIDE: flat colour, the small line and the big headline
 //                  bottom left. Nothing else.
@@ -101,8 +101,6 @@ async function coverPicture(sharp: Sharp, view: AppView): Promise<Layer> {
 const svg = (inner: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${inner}</svg>`)
 /** The flash on the backdrop: brighter where it lands, falling away to the corners. */
 const ROOM_LIGHT = svg('<defs><radialGradient id="l" cx="50%" cy="36%" r="78%"><stop offset="0" stop-color="#fff" stop-opacity="0.2"/><stop offset="0.55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.2"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#l)"/>')
-/** The grid's photo cover: only the bottom 38% is darkened, to 62% black at the foot. */
-const COVER_SHADE = svg(`<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.62"/></linearGradient></defs><rect y="${Math.round(H * 0.62)}" width="100%" height="${Math.round(H * 0.38)}" fill="url(#g)"/>`)
 
 /** The slide as a JPEG Instagram takes. Throws with a message she can read. */
 export async function composeAppSlide(slide: AppSlide): Promise<Buffer> {
@@ -117,15 +115,15 @@ export async function composeAppSlide(slide: AppSlide): Promise<Buffer> {
   const page = (style: Record<string, unknown>, ...children: (ReturnType<typeof h> | null)[]) =>
     h('div', { style: { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', fontFamily: 'Archivo', ...style } }, ...children)
 
-  // A cover with phones: the picture, the shade, and the small label. White on any ground.
+  // A cover with phones: the picture and the small label, in the ground's own ink. Nothing dark
+  // is laid over the foot of it (Chloe, 2026-12-26).
   if (slide.cover && view) {
     const label = (text: string, weight: number) => h('div', { style: { display: 'flex', flexWrap: 'wrap', maxWidth: W - SIDE * 2, fontWeight: weight, fontSize: LABEL, lineHeight: LABEL_LEAD, letterSpacing: LABEL * LABEL_TRACK } },
       ...text.split(' ').map((word, i) => h('span', { key: i, style: { marginRight: LABEL * 0.3 } }, word)))
     return finish([
       { input: ROOM_LIGHT, left: 0, top: 0 },
       await coverPicture(sharp, view),
-      { input: COVER_SHADE, left: 0, top: 0 },
-      await letter(page({ color: '#FFFFFF', justifyContent: 'flex-end', padding: `0 ${SIDE}px ${FOOT}px` }, title ? label(title, 800) : null, kicker ? label(kicker, 500) : null)),
+      await letter(page({ color: ground.ink, justifyContent: 'flex-end', padding: `0 ${SIDE}px ${FOOT}px` }, title ? label(title, 800) : null, kicker ? label(kicker, 500) : null)),
     ])
   }
 

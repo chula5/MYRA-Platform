@@ -54,7 +54,7 @@ export default function CoverPicker({ post, projectPhotos, act, close, api: API 
   // Never a slide that already has words on it (a cover, a template slide): the photograph
   // under that slide is offered in its place, so lettering is never set over lettering.
   const own = useMemo(() => {
-    const plain = post.images.filter((s) => s.url && !s.cover && !s.layout && !s.app).map((s) => s.url)
+    const plain = post.images.filter((s) => s.url && !s.cover && !s.layout && !s.app && !s.phone).map((s) => s.url)
     const under = post.images.flatMap((s) => (s.cover ? [s.cover.photo] : s.layout?.photos ?? []))
     return Array.from(new Set([post.photo_url, ...projectPhotos, ...plain, ...under].filter(isCoverPicture)))
   }, [post.photo_url, post.images, projectPhotos])

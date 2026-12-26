@@ -77,6 +77,7 @@ export default function PostChat({ post, busy, act, onState }: { post: StudioPos
 
   return (
     <div className="mt-5 rounded-[12px] border border-[#E2E0DB] bg-[#FAFAF9] p-4">
+      <p className="mb-3 text-[13px] tracking-[0.12em] text-[#0A0A0A]">TELL MYRA WHAT TO CHANGE</p>
       {!!said.length && (
         <div className="mb-3 space-y-3" aria-live="polite">
           {said.map((t, i) => (
@@ -95,7 +96,7 @@ export default function PostChat({ post, busy, act, onState }: { post: StudioPos
       )}
       <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1200} aria-label="Say what to change on this post" disabled={thinking}
-          placeholder="Tell MYRA what to change: swap the second outfit, recreate it with paler coats"
+          placeholder="My wardrobe on the phone on slide 2, swap the second outfit, a shorter title"
           className="normal-case min-w-0 flex-1 rounded-[8px] border border-[#E2E0DB] bg-white px-3 py-2.5 text-[14px] text-[#4A4E57] placeholder:text-[#A8A8A4] focus:border-[#0A0A0A] focus:outline-none" />
         <button type="submit" disabled={thinking || busy || !text.trim()} className="rounded-full border border-[#0A0A0A] bg-[#0A0A0A] px-4 py-2 text-[11px] tracking-[0.14em] text-white transition-opacity hover:opacity-85 disabled:opacity-40">{thinking ? 'WORKING…' : 'SEND'}</button>
       </form>
