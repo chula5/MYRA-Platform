@@ -24,6 +24,7 @@ import { themeCaption } from './cover-store'
 import { piecesInPhotos } from './look-change'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
 import { brandsInCaption, creditLook } from './caption-looks'
+import { chooseHashtags, closeWith, hashtagsIn, withoutHashtags } from './hashtags'
 import { writeCaption } from './caption'
 import { piecesForBrandPost, type PostPieces } from './brand-pieces'
 import { sameName, sameShopPicture } from './brand-piece-match'
@@ -100,10 +101,25 @@ export async function loadState(): Promise<StudioState> {
       await updatePost(p.post_id, { status: p.status, error: p.error })
     }
   }
+  await giveHashtags(rows)
   const drafts = rows.filter((p) => p.status !== 'posted')
   const tags = await tagsFor(drafts, typedHandles(rows))
   drafts.forEach((p, i) => { p.tags = tags[i] })
   return { templates: (templates.data ?? []) as StudioTemplate[], posts: rows, connection }
+}
+
+/** Every draft has its hashtags, wherever it was made. Written only if nobody changed it meanwhile. */
+async function giveHashtags(rows: (StudioPost & { updated_at: string })[]): Promise<void> {
+  // A new video's caption is still being written, and lands only on an empty one: give it time.
+  const written = (p: StudioPost) => !!p.caption.trim() || Date.now() - new Date(p.created_at).getTime() > 15 * 60_000
+  const bare = rows.filter((p) => p.status === 'ready' && written(p) && !hashtagsIn(p.caption).length)
+  for (let i = 0; i < bare.length; i += 10) {
+    await Promise.all(bare.slice(i, i + 10).map(async (p) => {
+      const caption = closeWith(p.caption, chooseHashtags(p), CAPTION_LIMIT)
+      const { data } = await db().from('instagram_post').update({ caption }).eq('post_id', p.post_id).eq('status', 'ready').eq('updated_at', p.updated_at).select('post_id')
+      if (data?.length) p.caption = caption
+    }))
+  }
 }
 
 // ─── brands tagged ────────────────────────────────────────────────────────────
@@ -577,7 +593,8 @@ async function addImages(toId: string, images: PostImage[], pieces: PhotoPiece[]
     await updatePost(toId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
     return { error: no }
   }
-  const caption = captionWith(post.caption, brandsOn(images) ?? [], brandsOn(post.images) ?? []).slice(0, CAPTION_LIMIT)
+  // Brands that came in go with the words, above the hashtags.
+  const caption = closeWith(captionWith(withoutHashtags(post.caption), brandsOn(images) ?? [], brandsOn(post.images) ?? []), hashtagsIn(post.caption), CAPTION_LIMIT).slice(0, CAPTION_LIMIT)
   await updatePost(toId, {
     images: joinSlides(post.images, images), caption, status: 'ready',
     pieces: [...post.pieces, ...pieces].filter((p, i, all) => all.findIndex((x) => x.item_id === p.item_id) === i).slice(0, 30),
@@ -826,10 +843,11 @@ export async function rewriteCaption(postId: string, steer: string | null): Prom
     // A film with no pieces is an icon's: it is about her, and its title is "The Icon Edit: her name".
     about: waysOn(post.images) ?? wardrobeOn(post.images) ?? (brands ? brandAbout(post.project_title ?? 'Brands', brands) : heroes.length ? reelAbout(post.project_title ?? 'Untitled', heroes.length, first?.template_name) : filmOf(post) ? iconAbout((post.project_title ?? '').split(': ').slice(1).join(': ') || 'her') : null),
     pieces: heroes.length ? heroes : post.pieces, projectTitle: first?.layout && (layoutDef(first.layout.layout)?.pieces === 1 || layoutDef(first.layout.layout)?.ways) ? null : post.project_title, templateName: first?.template_name ?? null, templateNotes: template?.notes ?? null,
-    wordsOnPicture: first?.text ?? null, examples: await captionExamples(), steer: steer?.trim() || null, previous: post.caption || null,
+    wordsOnPicture: first?.text ?? null, examples: await captionExamples(), steer: steer?.trim() || null, previous: withoutHashtags(post.caption) || null,
     endsOnApp: endsOnApp(post.images) || post.images[post.images.length - 1]?.layout?.layout === 'wardrobe-style',
   })
-  return saveCaption(postId, caption)
+  // Other words, the same hashtags: hers may be among them.
+  return saveCaption(postId, closeWith(withoutHashtags(caption), hashtagsIn(post.caption).length ? hashtagsIn(post.caption) : chooseHashtags(post), CAPTION_LIMIT))
 }
 
 // ─── posting ─────────────────────────────────────────────────────────────────
@@ -843,9 +861,11 @@ export async function publishPost(postId: string): Promise<Result> {
   try {
     const film = filmOf(post)
     const [tags] = await tagsFor([post], await handlesTyped())
-    const { mediaId, permalink, untagged } = await publishToInstagram(post.images.map((s) => s.url), post.caption, film ? { videoUrl: film } : undefined, handlesToSend(tags))
+    // Nothing goes up without hashtags, even a draft made and sent before this page was next read.
+    const caption = closeWith(post.caption, chooseHashtags(post), CAPTION_LIMIT)
+    const { mediaId, permalink, untagged } = await publishToInstagram(post.images.map((s) => s.url), caption, film ? { videoUrl: film } : undefined, handlesToSend(tags))
     const error = untagged.length ? `It is on Instagram, but Instagram would not let these be tagged: ${untagged.map((n) => `@${n}`).join(', ')}` : null
-    await updatePost(postId, { status: 'posted', ig_media_id: mediaId, ig_permalink: permalink, posted_at: now(), error })
+    await updatePost(postId, { status: 'posted', ig_media_id: mediaId, ig_permalink: permalink, posted_at: now(), caption, error })
     return {}
   } catch (err) {
     const message = said(err, 'Instagram refused the post')
