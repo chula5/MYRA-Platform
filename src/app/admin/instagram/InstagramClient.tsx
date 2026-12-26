@@ -580,7 +580,7 @@ function PostCard({ post, posts, templates, connection, act, projectPhotos, grou
             <div className="mt-3"><button type="button" className={hasCover ? BTN_LINE : BTN_DARK} onClick={() => setCoverOpen(true)}>{hasCover ? 'CHANGE THE COVER' : 'ADD A COVER · 5 OPTIONS'}</button></div>
           )}
           {!busy && !film && post.images.some(canJoin) && joinable(posts, post.post_id).length > 0 && !joining && (
-            <div className="mt-3"><button type="button" className={BTN_LINE} onClick={() => setJoining(true)}>ADD TO ANOTHER POST</button></div>
+            <div className="mt-3"><button type="button" className={BTN_LINE} onClick={() => open(false, () => setJoining(true))}>ADD TO ANOTHER POST</button></div>
           )}
           {!busy && joining && (
             <JoinPost post={post} posts={posts} close={() => setJoining(false)}
