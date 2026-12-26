@@ -77,6 +77,21 @@ describe('drawing', () => {
   })
 })
 
+describe('the logo on a phone page', () => {
+  it('takes a corner clear of the phone and the words, and stays off pages saved without it', async () => {
+    expect(cleanPhone({ screen: SCREEN }).logo).toBe('none')
+    const sharp = await loadSharp()
+    const flat = await sharp({ create: { width: 858, height: 1865, channels: 3, background: '#202020' } }).png().toBuffer()
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array(flat)))
+    // The phone fills the top left and the words the foot's left, so the logo goes top right.
+    const jpg = await composePhone(cleanPhone({ screen: SCREEN.replace(/v\d+/, 'v77'), ground: 'black', title: 'WORDS', small: '', wordsX: 8.3, wordsY: 90, x: 21, y: 3, size: 32, logo: 'small' }))
+    const max = async (left: number, top: number) => (await sharp(await sharp(jpg).extract({ left, top, width: 170, height: 70 }).png().toBuffer()).greyscale().stats()).channels[0].max
+    expect(await max(860, 65)).toBeGreaterThan(240)
+    expect(await max(860, 1220)).toBeLessThan(60)
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('a picture with words', () => {
   it('never takes a phone, and centred words are not also "best spot"', () => {
     const p = cleanPhone({ art: true, picture: PIC, screen: SCREEN, slot, best: true, centre: true, logo: 'huge', logoY: 500 })
