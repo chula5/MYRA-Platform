@@ -10,7 +10,7 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { getConnection, recentAccountMedia } from './publish'
 import type { AccountMedia } from './types'
 import { publishPost } from './store'
-import { LATE_MS } from './schedule-plan'
+import { LATE_MS, SCHEDULE_MOST } from './schedule-plan'
 
 const db = () => createAdminClient() as any
 export const SCHEDULE_SETUP = 'Scheduling needs its one database change first (0136_instagram_schedule.sql)'
@@ -30,11 +30,17 @@ export async function loadSchedule(): Promise<ScheduleState> {
   return { times: Object.fromEntries(((data ?? []) as any[]).map((p) => [String(p.post_id), String(p.scheduled_for)])), blocked, account }
 }
 
+/** Posts saved side by side; a month of them all at once is too much for the database. */
+const AT_ONCE = 20
+
 export async function schedulePosts(items: { postId: string; at: string }[]): Promise<{ error?: string; set: number }> {
-  const good = items.slice(0, 60).map((i) => ({ postId: i.postId, at: new Date(i.at) })).filter((i) => i.postId && !Number.isNaN(i.at.getTime()))
+  // Never a silent cut: a post left without a time would simply not go up.
+  if (items.length > SCHEDULE_MOST) return { error: `Choose up to ${SCHEDULE_MOST} posts at a time`, set: 0 }
+  const good = items.map((i) => ({ postId: i.postId, at: new Date(i.at) })).filter((i) => i.postId && !Number.isNaN(i.at.getTime()))
   if (!good.length) return { error: 'Choose the posts and a time first', set: 0 }
   if (good.some((i) => i.at.getTime() <= Date.now())) return { error: 'One of those times has already passed', set: 0 }
-  const results = await Promise.all(good.map((i) => db().from('instagram_post').update({ scheduled_for: i.at.toISOString(), error: null }).eq('post_id', i.postId).eq('status', 'ready').select('post_id')))
+  const results: any[] = []
+  for (let n = 0; n < good.length; n += AT_ONCE) results.push(...(await Promise.all(good.slice(n, n + AT_ONCE).map((i) => db().from('instagram_post').update({ scheduled_for: i.at.toISOString(), error: null }).eq('post_id', i.postId).eq('status', 'ready').select('post_id')))))
   const bad = results.find((r) => r.error)?.error
   const set = results.reduce((n, r) => n + (r.data?.length ?? 0), 0)
   if (bad) return { error: said(bad.message), set }
@@ -42,8 +48,11 @@ export async function schedulePosts(items: { postId: string; at: string }[]): Pr
 }
 
 export async function unschedulePosts(postIds: string[]): Promise<{ error?: string }> {
-  const { error } = await db().from('instagram_post').update({ scheduled_for: null }).in('post_id', postIds.slice(0, 60)).neq('status', 'posted')
-  return error ? { error: said(error.message) } : {}
+  for (let n = 0; n < postIds.length; n += 60) {
+    const { error } = await db().from('instagram_post').update({ scheduled_for: null }).in('post_id', postIds.slice(n, n + 60)).neq('status', 'posted')
+    if (error) return { error: said(error.message) }
+  }
+  return {}
 }
 
 /** Post what is due. Called by the cron only. */

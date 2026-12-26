@@ -15,6 +15,15 @@ export const LATE_MS = 3 * 60 * 60_000
 /** The cron looks this often, so a time is met to within it. */
 export const EVERY_MINUTES = 15
 
+/** The most times a day the panel offers. MYRA's own limit: she plans five a day (2026-12-26). */
+export const TIMES_MOST = 10
+const USUAL = ['18:00', '09:00', '12:30', '20:00', '15:00', '07:30', '10:30', '16:30', '19:00', '21:30']
+/** The next time of day to offer beside these. */
+export const nextTime = (at: string[]): string | null => (at.length >= TIMES_MOST ? null : USUAL.find((t) => !at.includes(t)) ?? null)
+
+/** The most posts one press can give times to: a month at ten a day. */
+export const SCHEDULE_MOST = 300
+
 /** A time for each of `count` posts, in order, skipping what is past or already taken. */
 export function spreadTimes(count: number, s: Spread, taken: string[] = [], now = new Date()): Date[] {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.from)

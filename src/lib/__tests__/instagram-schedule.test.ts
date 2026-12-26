@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayValue, spreadTimes } from '../instagram-studio/schedule-plan'
+import { TIMES_MOST, dayValue, nextTime, spreadTimes } from '../instagram-studio/schedule-plan'
 import { misfiled, occasionPull, stylingFor, suitsOccasion } from '../occasion-styling'
 import { OCCASIONS, WAYS_PLAIN, WAYS_THEMES, chosenLook, madeWith } from '../instagram-studio/ways-themes'
 
@@ -17,6 +17,18 @@ describe('spreading posts over days', () => {
   })
   it('stays at the same clock time when the clocks change', () => {
     expect(spreadTimes(3, { from: '2027-03-27', times: ['18:00'], days: all }, [], now).map((d) => d.getHours())).toEqual([18, 18, 18])
+  })
+  it('plans thirty days at five a day, every post with its own time', () => {
+    const at = ['18:00']
+    while (at.length < 5) at.push(nextTime(at)!)
+    const out = spreadTimes(150, { from: '2026-12-27', times: at, days: all }, [], now)
+    expect(new Set(out.map((d) => d.getTime())).size).toBe(150)
+    expect(dayValue(out[149])).toBe('2027-01-25')
+  })
+  it('offers a different time each press, then stops', () => {
+    const at: string[] = []
+    for (let t = nextTime(at); t; t = nextTime(at)) at.push(t)
+    expect(new Set(at).size).toBe(TIMES_MOST)
   })
   it('gives nothing for no days, no times or a bad date', () => {
     expect(spreadTimes(2, { from: '2026-12-26', times: ['18:00'], days: [] }, [], now)).toEqual([])
