@@ -31,6 +31,7 @@ import AskBar from './AskBar'
 import PostChat from './PostChat'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
 import { BRAND_LAYOUTS, LIVE_LAYOUTS, piecesInWays, sharedPiece, waysTitle, wornWith, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
+import { SILVER_CSS } from '@/lib/instagram-studio/silver'
 
 const API = '/api/admin/instagram'
 /** A ready template is chosen by "layout:<id>"; one of her own by its template_id. */
@@ -355,7 +356,7 @@ function AppSlideEditor({ initial, saveLabel, onSave, close }: { initial: AppSli
             <div className="mt-2 flex gap-2">
               {(Object.keys(APP_GROUNDS) as AppGround[]).map((g) => (
                 <button key={g} type="button" aria-pressed={app.ground === g} title={APP_GROUNDS[g].label} onClick={() => set({ ground: g })}
-                  className={`h-9 w-9 rounded-full border border-[#E2E0DB] ring-offset-2 ${app.ground === g ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`} style={{ background: APP_GROUNDS[g].colour }}>
+                  className={`h-9 w-9 rounded-full border border-[#E2E0DB] ring-offset-2 ${app.ground === g ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`} style={{ background: g === 'grey' ? SILVER_CSS : APP_GROUNDS[g].colour }}>
                   <span className="sr-only">{APP_GROUNDS[g].label}</span>
                 </button>
               ))}

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 import { CAROUSEL_LIMIT, type StudioPost } from '@/lib/instagram-studio/types'
 import { ART_START, PHONE_GROUNDS, PHONE_PLACES, PHONE_START, SCREEN_GROUPS, SMALL_MOST, WORD_PLACES, cleanPhone, phoneQuery, phoneWants, type PhoneAsset, type PhoneGround, type PhoneIdea, type PhoneInk, type PhoneLibrary, type PhoneLogo, type PhoneSlide } from '@/lib/instagram-studio/phone-slide'
+import { SILVER_CSS } from '@/lib/instagram-studio/silver'
 
 const API = '/api/admin/instagram/phones'
 type Shelf = keyof PhoneLibrary
@@ -125,8 +126,8 @@ function Choices({ page, set, lib }: { page: PhoneSlide; set: (over: Partial<Pho
             </div>
           ))}
           {!page.art && (Object.keys(PHONE_GROUNDS) as PhoneGround[]).map((g) => (
-            <button key={g} type="button" aria-pressed={!page.picture && page.ground === g} onClick={() => set({ picture: null, slot: null, ground: g })} style={{ background: PHONE_GROUNDS[g] }}
-              className={`flex aspect-[4/5] items-end rounded-[10px] border border-[#E2E0DB] p-3 text-[12px] tracking-[0.1em] ${g === 'black' || g === 'rose' ? 'text-white' : 'text-[#0A0A0A]'} ${RING(!page.picture && page.ground === g)}`}>{g.toUpperCase()}</button>
+            <button key={g} type="button" aria-pressed={!page.picture && page.ground === g} onClick={() => set({ picture: null, slot: null, ground: g })} style={{ background: g === 'grey' ? SILVER_CSS : PHONE_GROUNDS[g] }}
+              className={`flex aspect-[4/5] items-end rounded-[10px] border border-[#E2E0DB] p-3 text-[12px] tracking-[0.1em] ${g === 'black' || g === 'rose' ? 'text-white' : 'text-[#0A0A0A]'} ${RING(!page.picture && page.ground === g)}`}>{g === 'grey' ? 'SILVER' : g.toUpperCase()}</button>
           ))}
         </div>
         {!library && !error && <p className="mt-3 text-[13px] normal-case text-[#0A0A0A]">Reading your saved pictures…</p>}

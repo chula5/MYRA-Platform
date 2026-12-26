@@ -17,6 +17,7 @@
 import 'server-only'
 import { coverPhotograph, letterLine, lineWidth, loadOwnFile, loadSharp, placeLine, type DrawBox, type DrawLayer, type LetterLine, type SharpLib } from './cover-draw'
 import { WARDROBE_POST, isSavedScreen, layoutDef, printPrice, shortName, type LayoutPiece, type PhoneScreen, type PostLayout } from './layouts'
+import { silverSvg } from './silver'
 
 const W = 1080, H = 1350
 const BOLD = 800, MEDIUM = 500
@@ -1397,7 +1398,7 @@ async function drawWardrobeCover(c: Ctx): Promise<Buffer> {
 }
 
 /** Where an app's first screen puts things: a whole phone, in a phone's own proportions, on a 1080 × 1350 slide. */
-const STEP = { ground: '#D2D2D6', x: 238, y: 30, w: 604, h: 1290, r: 88 }
+const STEP = { x: 238, y: 30, w: 604, h: 1290, r: 88 }
 const PANEL: Rect = { x: 256, y: 128, w: 568, h: 640 }
 const PANEL_R = 54, PANEL_GROUND = '#ECECED'
 
@@ -1476,7 +1477,7 @@ async function onStep(c: Ctx, at: number, panel: Buffer): Promise<Buffer> {
   // The phone's own edge round the white, then the whole handset brought in from the slide's edges.
   const held = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: handset(), left: 0, top: 0 }, ...layers]).png().toBuffer()
   const across = Math.round(W * HELD), down = Math.round(H * HELD)
-  return jpeg(sharp, await canvas(sharp, STEP.ground).png().toBuffer(), [{ input: await sharp(held).resize(across, down).png().toBuffer(), left: Math.round((W - across) / 2), top: Math.round((H - down) / 2) }])
+  return jpeg(sharp, await sharp(Buffer.from(silverSvg(W, H))).png().toBuffer(), [{ input: await sharp(held).resize(across, down).png().toBuffer(), left: Math.round((W - across) / 2), top: Math.round((H - down) / 2) }])
 }
 
 const panelOf = (sharp: Sharp, layers: Layer[]) => sharp({ create: { width: PANEL.w, height: PANEL.h, channels: 3, background: PANEL_GROUND } }).composite(layers).png().toBuffer()

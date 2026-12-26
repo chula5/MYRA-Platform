@@ -61,7 +61,10 @@ describe('drawing', () => {
     expect(near(await at(over, 60, 1320), [64, 96, 128])).toBe(true)
     // A headline over the top of the phone sends the phone down: the ground, not the screen, is under the words.
     const pushed = await composePhone(cleanPhone({ screen: SCREEN, ground: 'grey', big: true, title: 'ONE / TWO / THREE', small: 'MORE', wordsX: 8.3, wordsY: 6.5, x: 50, y: 20, size: 57 }))
-    expect(near(await at(pushed, 800, 420), [210, 210, 214])).toBe(true)
+    expect(near(await at(pushed, 800, 420), [232, 233, 236])).toBe(true)
+    // That ground is the MYRA silver: pale at the top, deeper at the foot.
+    expect((await at(pushed, 20, 4)).every((v, i) => Math.abs(v - [241, 242, 244][i]) < 4)).toBe(true)
+    expect((await at(pushed, 20, 1345)).every((v, i) => Math.abs(v - [211, 213, 217][i]) < 4)).toBe(true)
     expect(near(await at(pushed, 540, 1200), [224, 32, 32])).toBe(true)
     const held = await composePhone(cleanPhone({ picture: HELD, screen: SCREEN, slot }))
     expect(near(await at(held, 486, 700), [224 * 0.94, 32 * 0.94, 32 * 0.94])).toBe(true)
