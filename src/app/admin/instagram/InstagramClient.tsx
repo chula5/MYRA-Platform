@@ -18,6 +18,7 @@ import VideosTab from './reels/VideosTab'
 import ThemesTab from './ThemesTab'
 import WaysTab from './WaysTab'
 import SchedulePanel from './SchedulePanel'
+import PlannerTab from './PlannerTab'
 import { PostTags, ScheduleButton } from './PostTiming'
 import CoverPicker from './CoverPicker'
 import PhonesTab, { PhoneEditor } from './PhonesTab'
@@ -675,7 +676,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   initial: StudioState; groups: ProjectPhotoGroup[]; photosError: string | null; notice: { error: string | null; connected: boolean }
 }) {
   const [state, setState] = useState(initial)
-  const [tab, setTab] = useState<'themes' | 'ways' | 'make' | 'brands' | 'phones' | 'art' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
+  const [tab, setTab] = useState<'plan' | 'themes' | 'ways' | 'make' | 'brands' | 'phones' | 'art' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
   /** The brand slide chosen on MAKE A POST, for the BRANDS tab to open with. */
   const [brandFirst, setBrandFirst] = useState<LayoutId | null>(null)
@@ -798,6 +799,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
     return <p className="rounded-[12px] border border-[#E2E0DB] bg-white px-4 py-6 text-[12px] tracking-[0.08em] text-[#B83A3A]">{state.setup.toUpperCase()}</p>
   }
 
+  const openPost = (id?: string) => { setTab('posts'); if (id) setTimeout(() => document.getElementById(`post-${id}`)?.scrollIntoView({ block: 'start' }), 80) }
   const TAB = (on: boolean) => `pb-2 text-[12px] tracking-[0.14em] border-b-2 transition-colors ${on ? 'border-[#0A0A0A] text-[#0A0A0A]' : 'border-transparent text-[#A8A8A4] hover:text-[#4A4E57]'}`
 
   return (
@@ -807,6 +809,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
       <AskBar act={act} onKept={() => setTab('posts')} />
 
       <div className="mb-8 flex gap-8 border-b border-[#E2E0DB]">
+        <button type="button" className={TAB(tab === 'plan')} onClick={() => setTab('plan')}>PLANNER</button>
         <button type="button" className={TAB(tab === 'themes')} onClick={() => setTab('themes')}>THEMES</button>
         <button type="button" className={TAB(tab === 'ways')} onClick={() => setTab('ways')}>3 WAYS</button>
         <button type="button" className={TAB(tab === 'make')} onClick={() => setTab('make')}>MAKE A POST</button>
@@ -819,7 +822,9 @@ export default function InstagramClient({ initial, groups, photosError, notice }
 
       {error && <p className="mb-6 text-[12px] text-[#B83A3A]" role="alert">{error}</p>}
 
-      {tab === 'themes' ? (
+      {tab === 'plan' ? (
+        <PlannerTab posts={state.posts} refresh={reread} onTimes={setTimes} make={() => setTab('ways')} edit={openPost} />
+      ) : tab === 'themes' ? (
         <ThemesTab initial={null} onPosted={() => { void reread(); setTab('posts') }} />
       ) : tab === 'ways' ? (
         <WaysTab posts={state.posts} onPosted={() => void reread()} openPosts={() => setTab('posts')} />
@@ -904,7 +909,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
       ) : tab === 'phones' ? (
         <PhonesTab key="phones" posts={state.posts} onState={take} openPosts={() => setTab('posts')} />
       ) : tab === 'art' ? (
-        <PhonesTab key="art" art posts={state.posts} onState={take} openPosts={(id) => { setTab('posts'); if (id) setTimeout(() => document.getElementById(`post-${id}`)?.scrollIntoView({ block: 'start' }), 80) }} />
+        <PhonesTab key="art" art posts={state.posts} onState={take} openPosts={openPost} />
       ) : tab === 'videos' ? (
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (

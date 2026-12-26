@@ -4,14 +4,15 @@
 // what times, and each gets its slot. Shown over all the drafts on POSTS, and over the 3 ways
 // ones on their own tab. The times are hers (this computer's clock).
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
-import type { AccountMedia, StudioPost } from '@/lib/instagram-studio/types'
+import type { StudioPost } from '@/lib/instagram-studio/types'
 import { gridOf } from '@/lib/instagram-studio/grid'
 import { dayValue, nextTime, spreadTimes, whenWords as when } from '@/lib/instagram-studio/schedule-plan'
+import { postName as nameOf } from '@/lib/instagram-studio/day-plan'
 import GridPanel from './GridPanel'
+import { useSchedule } from './useSchedule'
 
-const API = '/api/admin/instagram/schedule'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
 const BTN_DARK = `${BTN} border-[#0A0A0A] bg-[#0A0A0A] text-white hover:opacity-85`
 const LINK = 'text-[11px] tracking-[0.12em] text-[#0A0A0A] hover:text-[#0A0A0A] disabled:opacity-40'
@@ -20,12 +21,11 @@ const LABEL = 'text-[11px] tracking-[0.16em] text-[#0A0A0A]'
 const CHIP = (on: boolean) => `rounded-full border px-3 py-1.5 text-[11px] tracking-[0.12em] transition-colors ${on ? 'border-[#0A0A0A] bg-[#0A0A0A] text-white' : 'border-[#E2E0DB] text-[#0A0A0A] hover:border-[#0A0A0A]'}`
 const WEEK: [number, string][] = [[1, 'MON'], [2, 'TUE'], [3, 'WED'], [4, 'THU'], [5, 'FRI'], [6, 'SAT'], [0, 'SUN']]
 
-const nameOf = (p: StudioPost) => p.images.map((s) => s.layout?.title || s.cover?.title || s.phone?.title || '').find(Boolean) || p.project_title || 'Post'
-
 /** What is inside a post: every slide in order, then its caption. */
-function Inside({ post, chosen, toggle, close, edit }: { post: StudioPost; chosen: boolean; toggle: () => void; close: () => void; edit?: () => void }) {
+export function Inside({ post, chosen, toggle, close, edit }: { post: StudioPost; chosen: boolean; toggle: () => void; close?: () => void; edit?: () => void }) {
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [post.post_id])
+  const own = !!close // in the planner it sits inside a panel that does its own scrolling
+  useEffect(() => { if (own) box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [own, post.post_id])
   const film = post.images.find((s) => s.video_url)
   return (
     <div ref={box} className="col-span-full min-w-0 scroll-my-6 rounded-[12px] bg-[#F5F5F3] p-4" role="region" aria-label={`Inside ${nameOf(post)}`}>
@@ -33,7 +33,7 @@ function Inside({ post, chosen, toggle, close, edit }: { post: StudioPost; chose
         <p className="text-[13px] tracking-[0.08em] text-[#0A0A0A]">{nameOf(post)} · {film ? 'VIDEO' : `${post.images.length} SLIDE${post.images.length === 1 ? '' : 'S'}`}</p>
         <div className="flex items-center gap-4">
           {edit && <button type="button" className={LINK} onClick={edit}>EDIT THIS POST</button>}
-          <button type="button" className={LINK} onClick={close}>CLOSE</button>
+          {close && <button type="button" className={LINK} onClick={close}>CLOSE</button>}
           <button type="button" className={BTN_DARK} onClick={toggle}>{chosen ? 'TAKE OUT' : 'CHOOSE THIS POST'}</button>
         </div>
       </div>
@@ -71,56 +71,12 @@ export default function SchedulePanel({ posts, all, refresh, canEdit, title = 'S
   /** Told the times whenever they are read, for the cards. */
   onTimes?: (times: Record<string, string>) => void
 }) {
-  const [account, setAccount] = useState<AccountMedia[] | null>(null)
+  const { times, account, blocked, setup, error, busy, send } = useSchedule({ postedCount: (all ?? posts).filter((p) => p.status === 'posted').length, refresh, incoming, onTimes })
   const [opened, setOpened] = useState<string | null>(null)
-  const [times, setTimes] = useState<Record<string, string> | null>(null)
-  const [blocked, setBlocked] = useState<string | null>(null)
-  const [setup, setSetup] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [chosen, setChosen] = useState<string[]>([])
   const [from, setFrom] = useState(() => dayValue(new Date(Date.now() + 86_400_000)))
   const [at, setAt] = useState<string[]>(['18:00'])
   const [days, setDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6])
-
-  const latest = useRef<Record<string, string>>({})
-  const again = useRef(refresh)
-  again.current = refresh
-  const tell = useRef(onTimes)
-  tell.current = onTimes
-  const take = useCallback((j: any) => {
-    if (!j?.times) { setTimes((t) => t ?? {}); return }
-    latest.current = j.times
-    tell.current?.(j.times)
-    setTimes(j.times); setBlocked(j.blocked ?? null); setSetup(j.setup ?? null)
-    // One failed read of the profile does not empty the grid.
-    setAccount((a) => j.account ?? (j.blocked ? null : a))
-  }, [])
-  const load = useCallback(async () => {
-    const due = Object.values(latest.current).some((t) => new Date(t).getTime() <= Date.now())
-    try { take(await (await fetch(API, { cache: 'no-store' })).json()) } catch { setTimes((t) => t ?? {}) }
-    if (due) await again.current?.()
-  }, [take])
-  useEffect(() => { if (incoming) take(incoming) }, [incoming, take])
-  // Read again when a post goes up from here, every minute, and on coming back to the page.
-  const postedCount = (all ?? posts).filter((p) => p.status === 'posted').length
-  useEffect(() => { void load() }, [load, postedCount])
-  useEffect(() => {
-    const look = () => { if (document.visibilityState === 'visible') void load() }
-    const t = setInterval(look, 60_000)
-    document.addEventListener('visibilitychange', look)
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', look) }
-  }, [load])
-  const send = async (body: Record<string, unknown>) => {
-    setBusy(true); setError(null)
-    try {
-      const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-      const j = await r.json().catch(() => ({}))
-      take(j)
-      if (!r.ok || j?.error) { setError(j?.error || 'That did not go through. Try again'); return false }
-      return true
-    } catch { setError('That did not go through. Try again'); return false } finally { setBusy(false) }
-  }
 
   const ready = useMemo(() => posts.filter((p) => p.status === 'ready' && p.images.some((s) => s.url)), [posts])
   // What she chose and is still there, in her order.
