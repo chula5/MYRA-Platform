@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
       const form = await req.formData()
       const file = form.get('file')
       if (!(file instanceof File) || !file.type.startsWith('image/')) return NextResponse.json({ error: 'Choose a picture' }, { status: 400 })
-      const kind = form.get('kind') === 'screens' ? 'screens' : 'pictures'
+      const kind = form.get('kind') === 'screens' ? 'screens' : form.get('kind') === 'art' ? 'art' : 'pictures'
       const asset = await addPhoneAsset(kind, { data: Buffer.from(await file.arrayBuffer()), contentType: file.type, group: String(form.get('group') || (kind === 'screens' ? 'Other' : 'Pictures')), label: String(form.get('label') ?? '') })
       return asset ? NextResponse.json({ asset }) : NextResponse.json({ error: 'That picture could not be saved. Try again' }, { status: 502 })
     }

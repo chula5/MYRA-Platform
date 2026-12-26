@@ -153,7 +153,7 @@ export async function chatAboutPost(postId: string, message: string, history: Ch
 
   const [projects, made, library] = await Promise.all([
     listProjectPhotos(), listMadePhotos().catch(() => []),
-    post.images.some((s) => s.phone) ? phoneLibrary().catch((): PhoneLibrary => ({ pictures: [], screens: [] })) : { pictures: [], screens: [] },
+    post.images.some((s) => s.phone) ? phoneLibrary().catch((): PhoneLibrary => ({ pictures: [], screens: [], art: [] })) : { pictures: [], screens: [], art: [] },
   ])
   const screens = numbered(library.screens, 'S'), pictures = numbered(library.pictures, 'B')
   const offered = offerPhotos([...projects.groups, ...made], post, [said, ...history.slice(-4).filter((t) => t.from === 'her').map((t) => t.text)].join(' '))

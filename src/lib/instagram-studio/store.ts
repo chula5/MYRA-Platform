@@ -16,7 +16,7 @@ import { composeAppSlide } from './app-slide'
 import { composeCover } from './cover-draw'
 import { composeLayout } from './layout-draw'
 import { composePhone } from './phone-draw'
-import { PHONE_SLIDE_NAME, cleanPhone, phoneWants, phoneWords, type PhoneSlide } from './phone-slide'
+import { ART_SLIDE_NAME, PHONE_SLIDE_NAME, cleanPhone, phoneWants, phoneWords, type PhoneSlide } from './phone-slide'
 import { WARDROBE_POST, isWardrobeLayout, cleanLayout, sharedPiece, waysTitle, wornWith, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type LayoutPiece, type PostLayout } from './layouts'
 import { themeCaption } from './cover-store'
 import { piecesInPhotos } from './look-change'
@@ -309,7 +309,7 @@ export async function createAppPost(slides: AppSlide[], caption = ''): Promise<R
 
 // ─── phone pages ─────────────────────────────────────────────────────────────
 
-const phoneImage = (phone: PhoneSlide, url = ''): PostImage => ({ url, template_id: null, template_name: PHONE_SLIDE_NAME, text: phoneWords(phone) || null, phone })
+const phoneImage = (phone: PhoneSlide, url = ''): PostImage => ({ url, template_id: null, template_name: phone.art ? ART_SLIDE_NAME : PHONE_SLIDE_NAME, text: phoneWords(phone) || null, phone })
 
 /** A post of phone pages, in order. A caption she leaves empty is written from the words on them. */
 export async function createPhonePost(input: { slides: unknown[]; caption?: string; endWithApp?: boolean }): Promise<Result & { postId?: string }> {
@@ -331,12 +331,13 @@ export async function createPhonePost(input: { slides: unknown[]; caption?: stri
     return { error: said(err, 'The picture could not be drawn') }
   }
   const on = slides.map(phoneWords).filter(Boolean)
+  const art = slides.every((s) => s.art)
   const caption = input.caption?.trim() || await writeCaption({
-    about: `The post: ${slides.length > 1 ? `a carousel of ${slides.length} pages` : 'one picture'} about the MYRA app, a styling app that builds outfits from what she owns and what is in the shops. Each page is an app screen on a phone.${on.length ? ` The words on it: ${on.map((w, i) => `${i + 1}) ${w}`).join('; ')}.` : ''} Write one to three short lines. You cannot see the screens, so name no piece, brand or price.`,
+    about: art ? `The post: ${slides.length > 1 ? `${slides.length} pictures` : 'one picture'} from MYRA, a styling app whose sign is a mirror, posted for the look of it${on.length ? ` with a line on it: ${on.join('; ')}` : ' with only the logo on it'}. Write one short, dry, witty line that does not repeat it and turns it to MYRA: name MYRA and one thing it really does (builds whole outfits, styles any one piece, styles what she already owns, suggests what to wear to an event). Never a list of features. You cannot see the picture, so describe nothing in it.` : `The post: ${slides.length > 1 ? `a carousel of ${slides.length} pages` : 'one picture'} about the MYRA app, a styling app that builds outfits from what she owns and what is in the shops. Each page is an app screen on a phone.${on.length ? ` The words on it: ${on.map((w, i) => `${i + 1}) ${w}`).join('; ')}.` : ''} Write one to three short lines. You cannot see the screens, so name no piece, brand or price.`,
     pieces: [], projectTitle: null, templateName: null, templateNotes: null, wordsOnPicture: on.join('; ') || null, examples: await captionExamples(), endsOnApp: input.endWithApp,
   })
   const { data, error } = await db().from('instagram_post').insert({
-    project_title: slides[0].title || 'The MYRA app', photo_url: images[0].url, pieces: [], images, caption: caption.slice(0, CAPTION_LIMIT), status: 'ready',
+    project_title: slides[0].title.replace(/ \/ /g, ' ') || (slides[0].art ? 'Picture + logo' : 'The MYRA app'), photo_url: images[0].url, pieces: [], images, caption: caption.slice(0, CAPTION_LIMIT), status: 'ready',
   }).select('post_id').single()
   return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : { postId: String(data.post_id) }
 }

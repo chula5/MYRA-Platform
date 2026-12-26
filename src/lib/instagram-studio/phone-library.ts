@@ -10,7 +10,7 @@ import { getCloudinaryConfig } from '@/lib/cloudinary-config'
 import { uploadImageBytesToCloudinary } from '@/lib/cloudinary-persist'
 import { assetName, readAssetName, readSlotTag, slotTag, type PhoneAsset, type PhoneLibrary } from './phone-slide'
 
-export const PHONE_FOLDERS = { pictures: 'instagram-phone-pictures', screens: 'instagram-phone-screens' } as const
+export const PHONE_FOLDERS = { pictures: 'instagram-phone-pictures', screens: 'instagram-phone-screens', art: 'instagram-art-pictures' } as const
 export type PhoneKind = keyof typeof PHONE_FOLDERS
 const HIDDEN = 'hidden'
 const FRESH_MS = 60_000
@@ -35,8 +35,8 @@ async function list(kind: PhoneKind): Promise<PhoneAsset[]> {
 
 export async function phoneLibrary(): Promise<PhoneLibrary> {
   if (kept && Date.now() - kept.at < FRESH_MS) return kept.library
-  const [pictures, screens] = await Promise.all([list('pictures'), list('screens')])
-  kept = { at: Date.now(), library: { pictures, screens } }
+  const [pictures, screens, art] = await Promise.all([list('pictures'), list('screens'), list('art')])
+  kept = { at: Date.now(), library: { pictures, screens, art } }
   return kept.library
 }
 
