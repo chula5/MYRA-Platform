@@ -255,7 +255,7 @@ async function framed(sharp: SharpLib, p: PhoneSlide): Promise<Buffer> {
   const wide = await sharp(whole).resize({ width: W, kernel: 'lanczos3' }).png().toBuffer({ resolveWithObject: true })
   const h = Math.min(H - top, wide.info.height)
   const part = await sharp(wide.data).extract({ left: 0, top: Math.round(((wide.info.height - h) * p.crop) / 100), width: W, height: h }).png().toBuffer()
-  const page = await sharp({ create: { width: W, height: H, channels: 3, background: PHONE_GROUNDS[p.ground] } }).composite([{ input: part, left: 0, top: H - h }, ...(logo ? [logo] : [])]).png().toBuffer()
+  const page = await (p.ground === 'grey' ? sharp(Buffer.from(silverSvg(W, H))).removeAlpha() : sharp({ create: { width: W, height: H, channels: 3, background: PHONE_GROUNDS[p.ground] } })).composite([{ input: part, left: 0, top: H - h }, ...(logo ? [logo] : [])]).png().toBuffer()
   return sharp(await lettered(sharp, page, { ...p, picture: null, slot: null, screen: null, logo: 'none', best: false, ...WORD_PLACES['top left'] })).removeAlpha().jpeg({ quality: 93, chromaSubsampling: '4:4:4' }).toBuffer()
 }
 

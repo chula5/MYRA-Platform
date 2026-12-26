@@ -548,10 +548,10 @@ async function drawBeside(c: Ctx): Promise<Buffer> {
   const f = await figure(sharp, bytes)
   const half = ((f.x1 - f.x0) * Math.min((feet - head) / (f.y1 - f.y0), (W * 0.94) / (f.x1 - f.x0))) / 2
   // A wall that falls dark at its corners, or none to spare round her, cannot be drawn out: the
-  // photograph then stands whole on the grid's grey, down to the foot of the page.
+  // photograph then stands whole on MYRA's silver, down to the foot of the page.
   const framed = async () => {
     const h = H - head, w = Math.min(690, Math.round((h * f.w) / f.h))
-    return canvas(sharp, '#D2D2D6').composite([{ input: await sharp(bytes).rotate().resize(w, h, { fit: 'cover', position: 'bottom' }).png().toBuffer(), left: W - w, top: head }]).png().toBuffer()
+    return sharp(Buffer.from(silverSvg(W, H))).removeAlpha().composite([{ input: await sharp(bytes).rotate().resize(w, h, { fit: 'cover', position: 'bottom' }).png().toBuffer(), left: W - w, top: head }]).png().toBuffer()
   }
   const wall = await sharp(bytes).rotate().resize(24, 32, { fit: 'fill' }).greyscale().raw().toBuffer()
   const dim = Math.min(wall[0], wall[23], wall[24 * 31], wall[24 * 32 - 1]) < Math.max(wall[24 * 12 + 1], wall[24 * 12 + 22], wall[24 * 8 + 4], wall[24 * 8 + 19]) - 34

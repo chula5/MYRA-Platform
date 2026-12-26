@@ -10,6 +10,7 @@ import { thumbUrl } from '@/lib/image-utils'
 import type { PhotoPiece, ProjectPhotoGroup } from '@/lib/review-photos'
 import { APP_GROUNDS, APP_VIEWS, appSlideQuery, type AppGround } from '@/lib/instagram-studio/app-views'
 import { cleanLayout, layoutDef, layoutPicked, layoutQuery } from '@/lib/instagram-studio/layouts'
+import { SILVER_CSS } from '@/lib/instagram-studio/silver'
 import { PHONE_GROUNDS, cleanPhone, phoneQuery, type PhoneAsset, type PhoneGround, type PhoneLibrary } from '@/lib/instagram-studio/phone-slide'
 import { WRITING_POSTS, withWords, wordLimits, wordsOf, writingExample, type WritingPost, type WritingSlide } from '@/lib/instagram-studio/writing'
 
@@ -227,14 +228,14 @@ export default function WritingTab({ groups, onState, openPosts }: { groups: Pro
               </div>
               {'layout' in s && !def?.ways && s.layout.photos.length > 1 && <p className="mt-1.5 text-[12px] normal-case text-[#0A0A0A]">Press an outfit to change it</p>}
               {'phone' in s && (s.phone.framed || !s.phone.picture) && <div className="mt-3 flex items-center gap-2.5" role="group" aria-label="Colour">
-                {(Object.keys(PHONE_GROUNDS) as PhoneGround[]).map((g) => <button key={g} type="button" aria-label={g} aria-pressed={s.phone.ground === g} disabled={!!busy} style={{ background: PHONE_GROUNDS[g] }} className={`h-8 w-8 rounded-full border border-[#C9C7C2] ${s.phone.ground === g ? 'ring-2 ring-[#0A0A0A] ring-offset-2' : ''}`} onClick={() => change(w.key, (x) => ('phone' in x ? { phone: { ...x.phone, ground: g } } : x))} />)}
+                {(Object.keys(PHONE_GROUNDS) as PhoneGround[]).map((g) => <button key={g} type="button" aria-label={g === 'grey' ? 'silver' : g} aria-pressed={s.phone.ground === g} disabled={!!busy} style={{ background: g === 'grey' ? SILVER_CSS : PHONE_GROUNDS[g] }} className={`h-8 w-8 rounded-full border border-[#C9C7C2] ${s.phone.ground === g ? 'ring-2 ring-[#0A0A0A] ring-offset-2' : ''}`} onClick={() => change(w.key, (x) => ('phone' in x ? { phone: { ...x.phone, ground: g } } : x))} />)}
               </div>}
               {'app' in s && <>
                 <select className={`${FIELD} mt-2 normal-case`} value={s.app.view ?? ''} disabled={!!busy} aria-label="What the phone shows" onChange={(e) => change(w.key, (x) => ('app' in x ? { app: { ...x.app, view: e.target.value } } : x))}>
                   {APP_VIEWS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                 </select>
                 <div className="mt-3 flex items-center gap-2.5" role="group" aria-label="Colour">
-                  {(Object.keys(APP_GROUNDS) as AppGround[]).map((g) => <button key={g} type="button" aria-label={g} aria-pressed={s.app.ground === g} disabled={!!busy} style={{ background: APP_GROUNDS[g].colour }} className={`h-8 w-8 rounded-full border border-[#C9C7C2] ${s.app.ground === g ? 'ring-2 ring-[#0A0A0A] ring-offset-2' : ''}`} onClick={() => change(w.key, (x) => ('app' in x ? { app: { ...x.app, ground: g } } : x))} />)}
+                  {(Object.keys(APP_GROUNDS) as AppGround[]).map((g) => <button key={g} type="button" aria-label={g === 'grey' ? 'silver' : g} aria-pressed={s.app.ground === g} disabled={!!busy} style={{ background: g === 'grey' ? SILVER_CSS : APP_GROUNDS[g].colour }} className={`h-8 w-8 rounded-full border border-[#C9C7C2] ${s.app.ground === g ? 'ring-2 ring-[#0A0A0A] ring-offset-2' : ''}`} onClick={() => change(w.key, (x) => ('app' in x ? { app: { ...x.app, ground: g } } : x))} />)}
                 </div>
               </>}
             </div>
