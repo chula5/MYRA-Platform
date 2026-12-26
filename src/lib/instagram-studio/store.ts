@@ -15,6 +15,8 @@ import { recreateTemplate } from './image'
 import { composeAppSlide } from './app-slide'
 import { composeCover } from './cover-draw'
 import { composeLayout } from './layout-draw'
+import { composePhone } from './phone-draw'
+import { PHONE_SLIDE_NAME, cleanPhone, phoneWants, phoneWords, type PhoneSlide } from './phone-slide'
 import { WARDROBE_POST, isWardrobeLayout, cleanLayout, sharedPiece, waysTitle, wornWith, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type LayoutPiece, type PostLayout } from './layouts'
 import { themeCaption } from './cover-store'
 import { piecesInPhotos } from './look-change'
@@ -166,6 +168,8 @@ async function fillSlide(post: StudioPost, index: number): Promise<Result> {
       jpeg = await composeCover(slide.cover)
     } else if (slide?.layout) {
       jpeg = await composeLayout(slide.layout)
+    } else if (slide?.phone) {
+      jpeg = await composePhone(slide.phone)
     } else {
       const template = slide?.template_id ? await getTemplate(slide.template_id) : null
       if (!slide || !template) throw new Error('That template has been deleted. Remove this picture and add it again with another')
@@ -298,6 +302,75 @@ export async function createAppPost(slides: AppSlide[], caption = ''): Promise<R
   }).select('post_id').single()
   if (error || !data) return { error: missing(error?.message ?? '') ? SETUP_HINT : error?.message ?? 'The post could not be started' }
   return { postId: data.post_id }
+}
+
+// ─── phone pages ─────────────────────────────────────────────────────────────
+
+const phoneImage = (phone: PhoneSlide, url = ''): PostImage => ({ url, template_id: null, template_name: PHONE_SLIDE_NAME, text: phoneWords(phone) || null, phone })
+
+/** A post of phone pages, in order. A caption she leaves empty is written from the words on them. */
+export async function createPhonePost(input: { slides: unknown[]; caption?: string; endWithApp?: boolean }): Promise<Result & { postId?: string }> {
+  const slides = input.slides.map(cleanPhone)
+  if (!slides.length) return { error: 'Add a page first' }
+  if (slides.length > CAROUSEL_LIMIT - (input.endWithApp ? 1 : 0)) return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
+  const wants = slides.map(phoneWants).find(Boolean)
+  if (wants) return { error: wants }
+  const images: PostImage[] = []
+  try {
+    for (const phone of slides) {
+      const url = await uploadImageBytesToCloudinary(await composePhone(phone), 'image/jpeg', { folder: 'instagram-posts', publicId: `phone-${images.length + 1}-${Date.now()}` })
+      if (!url) throw new Error('The picture was drawn but could not be saved')
+      images.push(phoneImage(phone, url))
+    }
+    if (input.endWithApp) images.push(await drawnAppSlide(DEFAULT_APP_SLIDE))
+  } catch (err) {
+    console.error('[instagram-studio] phone', err)
+    return { error: said(err, 'The picture could not be drawn') }
+  }
+  const on = slides.map(phoneWords).filter(Boolean)
+  const caption = input.caption?.trim() || await writeCaption({
+    about: `The post: ${slides.length > 1 ? `a carousel of ${slides.length} pages` : 'one picture'} about the MYRA app, a styling app that builds outfits from what she owns and what is in the shops. Each page is an app screen on a phone.${on.length ? ` The words on it: ${on.map((w, i) => `${i + 1}) ${w}`).join('; ')}.` : ''} Write one to three short lines. You cannot see the screens, so name no piece, brand or price.`,
+    pieces: [], projectTitle: null, templateName: null, templateNotes: null, wordsOnPicture: on.join('; ') || null, examples: await captionExamples(), endsOnApp: input.endWithApp,
+  })
+  const { data, error } = await db().from('instagram_post').insert({
+    project_title: slides[0].title || 'The MYRA app', photo_url: images[0].url, pieces: [], images, caption: caption.slice(0, CAPTION_LIMIT), status: 'ready',
+  }).select('post_id').single()
+  return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : { postId: String(data.post_id) }
+}
+
+/** A phone page on a post she already has; the download slide stays last. */
+export async function addPhoneSlide(postId: string, raw: unknown): Promise<Result> {
+  const phone = cleanPhone(raw)
+  const wants = phoneWants(phone)
+  if (wants) return { error: wants }
+  const film = await getPost(postId)
+  if (film && filmOf(film)) return { error: A_VIDEO }
+  const post = await claim(postId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  if (post.images.length >= CAROUSEL_LIMIT) {
+    await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
+    return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
+  }
+  const at = endsOnApp(post.images) ? post.images.length - 1 : post.images.length
+  post.images = [...post.images.slice(0, at), phoneImage(phone), ...post.images.slice(at)]
+  await updatePost(postId, { images: post.images })
+  return fillSlide(post, at)
+}
+
+/** Another screen, picture, place or words; the old page stays until the new one lands. */
+export async function setPhoneSlide(postId: string, index: number, raw: unknown, caption?: string): Promise<Result> {
+  const phone = cleanPhone(raw)
+  const wants = phoneWants(phone)
+  if (wants) return { error: wants }
+  const post = await claim(postId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  if (!post.images[index]?.phone) {
+    await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
+    return { error: 'That slide is no longer there' }
+  }
+  post.images = post.images.map((s, i) => (i === index ? { ...phoneImage(phone, s.url), ...keptTags(s) } : s))
+  if (typeof caption === 'string') await updatePost(postId, { caption: caption.slice(0, CAPTION_LIMIT) })
+  return fillSlide(post, index)
 }
 
 // ─── ready templates ─────────────────────────────────────────────────────────
