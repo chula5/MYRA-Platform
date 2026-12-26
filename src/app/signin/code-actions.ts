@@ -73,6 +73,14 @@ async function openMemberFor(user: { id: string; user_metadata?: Record<string, 
   } catch (err) {
     console.error('[sign-in] welcome email failed', err)
   }
+  // And a note to Chloe that someone new has come in.
+  try {
+    const { sendNewSignupEmail } = await import('@/lib/studio/new-signup-email')
+    const told = await sendNewSignupEmail(email)
+    if (!told.sent) console.error('[sign-in] sign-up alert not sent:', told.error)
+  } catch (err) {
+    console.error('[sign-in] sign-up alert failed', err)
+  }
   return true
 }
 
