@@ -15,6 +15,7 @@
 // over them the way the covers do it. Nothing here is generated.
 
 import 'server-only'
+import { fitTitle } from './app-views'
 import { coverPhotograph, letterLine, lineWidth, loadOwnFile, loadSharp, placeLine, type DrawBox, type DrawLayer, type LetterLine, type SharpLib } from './cover-draw'
 import { WARDROBE_POST, isSavedScreen, layoutDef, printPrice, shortName, type LayoutPiece, type PhoneScreen, type PostLayout } from './layouts'
 import { silverSvg } from './silver'
@@ -483,19 +484,19 @@ async function partOf(sharp: Sharp, bytes: Buffer, w: number, h: number, from: n
  * The whole photograph on the post with her standing between two heights, never cropped into
  * her: where the photograph runs out, its own wall and floor are carried on to the edges.
  */
-async function standing(sharp: Sharp, bytes: Buffer, head: number, feet: number, W = 1080, H = 1350): Promise<Buffer> {
+async function standing(sharp: Sharp, bytes: Buffer, head: number, feet: number, W = 1080, H = 1350, middle = W / 2, instead?: () => Promise<Buffer>): Promise<Buffer> {
   const f = await figure(sharp, bytes)
   const scale = Math.min((feet - head) / (f.y1 - f.y0), (W * 0.94) / (f.x1 - f.x0))
   const w = Math.round(f.w * scale), h = Math.round(f.h * scale)
   const turned = await sharp(bytes).rotate().toBuffer()
   let img = await sharp(turned).resize(w, h, { fit: 'fill' }).removeAlpha().png().toBuffer()
   // Her feet on the line; across, the middle of her on the middle of the post.
-  const x = Math.round(W / 2 - ((f.x0 + f.x1) / 2) * scale), y = Math.round(feet - f.y1 * scale)
+  const x = Math.round(middle - ((f.x0 + f.x1) / 2) * scale), y = Math.round(feet - f.y1 * scale)
   const need = { left: Math.max(0, x), right: Math.max(0, W - x - w), top: Math.max(0, y), bottom: Math.max(0, H - y - h) }
   const room = { left: f.x0 * scale, right: (f.w - f.x1) * scale, top: f.y0 * scale, bottom: (f.h - f.y1) * scale }
   // No clear wall at all on a side that needs more of it: the photograph fills the post instead.
   const sides = ['left', 'right', 'top', 'bottom'] as const
-  if (sides.some((side) => need[side] > 12 && (room[side] < 8 || need[side] > room[side] * 16))) return tile(sharp, bytes, W, H)
+  if (sides.some((side) => need[side] > 12 && (room[side] < 8 || need[side] > room[side] * 16))) return instead ? instead() : tile(sharp, bytes, W, H)
   for (const side of sides) {
     const more = need[side]
     if (!more) continue
@@ -533,6 +534,37 @@ const grid = (cols: number, rows: number, x: number, y: number, w: number, h: nu
 async function drawPhoto(c: Ctx): Promise<Buffer> {
   const picture = await grained(c.sharp, await tile(c.sharp, await c.photo(0), W, H))
   return jpeg(c.sharp, picture, await photoWords(c.sharp, picture, c.l.kicker, c.l.title, true))
+}
+
+/** A headline at the grid's big size across the top, one whole look standing under it to the right, the small line beside her. */
+async function drawBeside(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const top = 90, max = W - SIDE - 60
+  let size = 133, lines = await wrapped(sharp, c.l.title, BOLD, -0.01, size, max, 9)
+  if (lines.length > 3) { const fit = fitTitle(c.l.title, max); size = fit.size; lines = fit.lines }
+  const pitch = Math.round(size * 0.92), cap = (await letterLine(sharp, 'H', BOLD, -0.01, size)).cap.height * size
+  const foot = Math.round(top + (lines.length - 1) * pitch + cap), feet = 1285, head = foot + 45, middle = 745
+  const bytes = await c.photo(0)
+  const f = await figure(sharp, bytes)
+  const half = ((f.x1 - f.x0) * Math.min((feet - head) / (f.y1 - f.y0), (W * 0.94) / (f.x1 - f.x0))) / 2
+  // A wall that falls dark at its corners, or none to spare round her, cannot be drawn out: the
+  // photograph then stands whole on MYRA's silver, down to the foot of the page.
+  const framed = async () => {
+    const h = H - head, w = Math.min(690, Math.round((h * f.w) / f.h))
+    return sharp(Buffer.from(silverSvg(W, H))).removeAlpha().composite([{ input: await sharp(bytes).rotate().resize(w, h, { fit: 'cover', position: 'bottom' }).png().toBuffer(), left: W - w, top: head }]).png().toBuffer()
+  }
+  const wall = await sharp(bytes).rotate().resize(24, 32, { fit: 'fill' }).greyscale().raw().toBuffer()
+  const dim = Math.min(wall[0], wall[23], wall[24 * 31], wall[24 * 32 - 1]) < Math.max(wall[24 * 12 + 1], wall[24 * 12 + 22], wall[24 * 8 + 4], wall[24 * 8 + 19]) - 34
+  const asFrame = dim || await standing(sharp, bytes, head, feet, W, H, middle, async () => Buffer.alloc(0)).then((b) => !b.length)
+  const picture = asFrame ? await framed() : await grained(sharp, await standing(sharp, bytes, head, feet, W, H, middle), 6)
+  const room = Math.max(260, (asFrame ? W - Math.min(690, ((H - head) * f.w) / f.h) : middle - half) - SIDE - 30)
+  // " / " is a line break she set herself.
+  const small = (await Promise.all((c.l.kicker ?? '').split(' / ').map((t) => t.trim()).filter(Boolean).map((t) => wrapped(sharp, t, MEDIUM, 0.14, 43, room, 6)))).flat()
+  const set = await wordsOn(sharp, picture, [
+    ...lines.map((text, i) => ({ text, weight: BOLD, track: -0.01, size, x: SIDE, capTop: top + i * pitch, align: 'left' as const, ink: BLACK })),
+    ...small.map((text, i) => ({ text, weight: MEDIUM, track: 0.14, size: 43, x: SIDE, capTop: foot + 35 + i * 61, align: 'left' as const, ink: BLACK })),
+  ])
+  return jpeg(sharp, picture, [...set.layers, await logoOn(sharp, picture, 130, SIDE, 1230)])
 }
 
 async function drawHalves(c: Ctx): Promise<Buffer> {
@@ -1576,6 +1608,7 @@ export async function composeLayout(l: PostLayout): Promise<Buffer> {
   const c: Ctx = { sharp, l, photo }
   switch (def.id) {
     case 'photo': return drawPhoto(c)
+    case 'beside': return drawBeside(c)
     case 'halves': return drawHalves(c)
     case 'card': return drawCard(c)
     case 'four': return drawFour(c)

@@ -29,6 +29,8 @@ export interface PhoneSlide {
    *  clockwise from the top left, as hundredths of the page. The picture is see-through there and
    *  the screen goes in behind it, so fingers stay in front. Then x, y and size mean nothing. */
   slot: number[] | null
+  /** The words stand on `ground` above the photograph, which runs edge to edge under them: for a picture too busy to read words on. */
+  framed: boolean
   /** Which part of a tall photograph is kept: 0 its top, 100 its foot. */
   crop: number
   /** The app screen on the phone; null leaves the phone out (a cover). */
@@ -74,7 +76,7 @@ export const WORD_PLACES = {
 } as const
 
 export const PHONE_START: PhoneSlide = {
-  picture: null, ground: 'grey', slot: null, crop: 50, screen: null, x: PHONE_PLACES.middle, y: 9, size: 32,
+  picture: null, ground: 'grey', slot: null, framed: false, crop: 50, screen: null, x: PHONE_PLACES.middle, y: 9, size: 32,
   title: 'YOUR STYLE, SORTED', small: 'THE MYRA APP', big: false, ...WORD_PLACES['bottom left'], ink: 'auto', best: true,
   centre: false, art: false, logo: 'small', logoY: 50,
 }
@@ -104,6 +106,7 @@ export function cleanPhone(raw: unknown): PhoneSlide {
     picture: isLibraryPicture(r.picture) ? r.picture : null,
     ground: typeof r.ground === 'string' && Object.prototype.hasOwnProperty.call(PHONE_GROUNDS, r.ground) ? (r.ground as PhoneGround) : s.ground,
     slot: r.art !== true && isLibraryPicture(r.picture) ? cleanSlot(r.slot) : null,
+    framed: r.art !== true && isLibraryPicture(r.picture) && r.framed === true,
     crop: between(r.crop, 0, 100, s.crop),
     screen: r.art !== true && isLibraryPicture(r.screen) ? r.screen : null,
     x: between(r.x, 10, 90, s.x),
