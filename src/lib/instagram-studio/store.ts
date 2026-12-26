@@ -15,7 +15,7 @@ import { recreateTemplate } from './image'
 import { composeAppSlide } from './app-slide'
 import { composeCover } from './cover-draw'
 import { composeLayout } from './layout-draw'
-import { cleanLayout, sharedPiece, waysTitle, wornWith, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type LayoutPiece, type PostLayout } from './layouts'
+import { WARDROBE_POST, isWardrobeLayout, cleanLayout, sharedPiece, waysTitle, wornWith, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type LayoutPiece, type PostLayout } from './layouts'
 import { themeCaption } from './cover-store'
 import { piecesInPhotos } from './look-change'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
@@ -329,10 +329,13 @@ export async function createLayoutPost(input: { layout: unknown; photos: { lookI
     ? def.each
       ? eachWay
       : [cleanLayout({ ...base, photos: chosen.map((p) => p.url), pieces: [{ image: shared.image_url, brand: shared.brand ?? '', name: shared.name, price: shared.price }] }), ...(input.eachWay ? eachWay : [])]
+    : def.wardrobe
+    // The cover is hers; the slides after it start in their own words, and the ring holds this look's pieces.
+    ? [cleanLayout({ ...base, photos: [chosen[0].url] }), ...WARDROBE_POST.map((id) => cleanLayout({ layout: id, pieces: layoutDef(id)?.pieces ? layoutPicked(layoutDef(id)!, from[0].pieces, input.pieceIds) : [] }))]
     : def.each
     ? chosen.map((p, i) => cleanLayout({ ...base, photos: [p.url], ...(def.numbered && /^look \d+$/i.test(base.title) ? { title: `LOOK ${i + 1}` } : {}), ...(def.names ? { captions: [pieceLine(from[i].pieces)] } : {}) }))
     : [cleanLayout({ ...base, photos: chosen.map((p) => p.url), pieces: def.pieces ? layoutPicked(def, from[0].pieces, input.pieceIds) : [] })]
-  const wants = layoutWants(layouts[0])
+  const wants = layouts.map(layoutWants).find(Boolean)
   if (wants) return { error: wants }
   const images: PostImage[] = []
   try {
@@ -354,6 +357,8 @@ export async function createLayoutPost(input: { layout: unknown; photos: { lookI
   // The phone on its own has no outfit to write about: the caption is hers.
   const caption = shared
     ? await writeCaption({ about: waysAbout(layouts[0].title, from.map((l) => wornWith(l.pieces, shared)), shared, layouts[0].captions), pieces: [], projectTitle: null, templateName: null, templateNotes: null, wordsOnPicture: words, examples: await captionExamples(), endsOnApp: input.endWithApp })
+    : def.wardrobe
+    ? await writeCaption({ about: WARDROBE_ABOUT, pieces: [], projectTitle: null, templateName: null, templateNotes: null, wordsOnPicture: words, examples: await captionExamples(), endsOnApp: true })
     : !chosen.length ? '' : oneLook
     ? await writeCaption({ pieces, projectTitle: only ? null : from[0].projectTitle, templateName: def.label, templateNotes: null, wordsOnPicture: words, examples: await captionExamples(), endsOnApp: input.endWithApp })
     : await themeCaption(base.title || from[0].projectTitle, null, from.map((l) => l.pieces))
@@ -364,6 +369,8 @@ export async function createLayoutPost(input: { layout: unknown; photos: { lookI
   return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : { postId: String(data.post_id) }
 }
 
+const WARDROBE_ABOUT = 'The post: how easy it is to put the clothes you own into the MYRA app. You add a photo of yourself in an outfit, MYRA pulls out each piece as its own picture, you say yes to the ones to keep, and then you can browse your wardrobe and see it styled with new pieces. Three to five short, plain lines on that and nothing else. Do not list or describe the clothes in the pictures, and do not say how long it takes.'
+const wardrobeOn = (images: PostImage[]) => (images.some((s) => s.layout && isWardrobeLayout(s.layout.layout)) ? WARDROBE_ABOUT : null)
 const waysAbout = (title: string, outfits: LayoutPiece[][], piece?: { brand: string | null; name: string } | null, occasions: string[] = []) => `The post: "${title}", one piece worn in three different outfits, to show how far it goes. ${piece ? `The piece is ${[piece.brand, piece.name].filter(Boolean).join(' ')}: the post is about that and nothing else, even if something it is worn with comes back in more than one outfit. ` : ''}${outfits.some((o) => o.length) ? `What it is worn with: ${outfits.map((o, i) => `${i + 1}) ${o.map((p) => [p.brand, p.name].filter(Boolean).join(' ')).join(', ')}`).join('; ')}. ` : ''}${occasions.some(Boolean) ? `Each outfit is for an occasion: ${occasions.map((o, i) => (o ? `${i + 1}) ${o}` : '')).filter(Boolean).join('; ')}. Start each outfit\u2019s line with its occasion. ` : ''}Write one or two short lines about the idea of the piece styled three ways, then a line for each outfit, numbered 1 to 3, saying in a few plain words what it is worn with: what each piece is, never a brand on its own. Use only what is listed here; do not say who the piece is by unless it is given.`
 
 /** The three outfits of a "3 ways" post, from its own slides; null for any other post. */
@@ -528,7 +535,7 @@ export async function setBrandCover(postId: string, index: number, url: string |
 export async function redesignSlide(postId: string, index: number, input: { was: string; layout: unknown; photos: { lookId: string; url: string }[]; pieceIds: string[] }): Promise<Result> {
   let layout = cleanLayout(input.layout)
   const def = layoutDef(layout.layout)
-  if (!def || def.ways || !(def.live || def.brand)) return { error: 'That template is no longer there' }
+  if (!def || def.ways || !(def.live || def.brand || def.wardrobe)) return { error: 'That template is no longer there' }
   const brand = isBrandLayout(layout.layout)
   const before = await getPost(postId)
   if (!before) return { error: 'That post is no longer there' }
@@ -651,10 +658,10 @@ export async function rewriteCaption(postId: string, steer: string | null): Prom
   const heroes = filmOf(post) ? post.pieces.filter((p) => p.slot === 'anchor') : []
   const caption = await writeCaption({
     // A film with no pieces is an icon's: it is about her, and its title is "The Icon Edit: her name".
-    about: waysOn(post.images) ?? (brands ? brandAbout(post.project_title ?? 'Brands', brands) : heroes.length ? reelAbout(post.project_title ?? 'Untitled', heroes.length, first?.template_name) : filmOf(post) ? iconAbout((post.project_title ?? '').split(': ').slice(1).join(': ') || 'her') : null),
+    about: waysOn(post.images) ?? wardrobeOn(post.images) ?? (brands ? brandAbout(post.project_title ?? 'Brands', brands) : heroes.length ? reelAbout(post.project_title ?? 'Untitled', heroes.length, first?.template_name) : filmOf(post) ? iconAbout((post.project_title ?? '').split(': ').slice(1).join(': ') || 'her') : null),
     pieces: heroes.length ? heroes : post.pieces, projectTitle: first?.layout && (layoutDef(first.layout.layout)?.pieces === 1 || layoutDef(first.layout.layout)?.ways) ? null : post.project_title, templateName: first?.template_name ?? null, templateNotes: template?.notes ?? null,
     wordsOnPicture: first?.text ?? null, examples: await captionExamples(), steer: steer?.trim() || null, previous: post.caption || null,
-    endsOnApp: endsOnApp(post.images),
+    endsOnApp: endsOnApp(post.images) || post.images[post.images.length - 1]?.layout?.layout === 'wardrobe-style',
   })
   return saveCaption(postId, caption)
 }

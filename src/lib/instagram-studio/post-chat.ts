@@ -91,7 +91,7 @@ function describe(post: StudioPost, offered: Offered[]): string {
   return [
     `THE POST: "${post.project_title ?? 'Untitled'}"`, ...slides, `Caption:\n${post.caption || '(none)'}`,
     `Its pieces: ${post.pieces.map((p) => [p.brand, p.name].filter(Boolean).join(' ')).join('; ') || '(none)'}`,
-    `TEMPLATES for recreate:\n${LIVE_LAYOUTS.filter((l) => !l.screen).map((l) => `${l.id}: ${l.about}. ${l.each ? 'a slide for each photograph' : `${Math.max(1, l.min)} to ${Math.max(1, l.photos)} photographs`}`).join('\n')}`,
+    `TEMPLATES for recreate:\n${LIVE_LAYOUTS.filter((l) => !l.screen && !l.wardrobe).map((l) => `${l.id}: ${l.about}. ${l.each ? 'a slide for each photograph' : `${Math.max(1, l.min)} to ${Math.max(1, l.photos)} photographs`}`).join('\n')}`,
     `PHOTOGRAPHS:\n${offered.map((p) => `${p.id} [${p.project}] ${lookText(p.pieces)}`).join('\n') || '(none)'}`,
   ].join('\n\n')
 }

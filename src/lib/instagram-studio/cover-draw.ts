@@ -260,5 +260,5 @@ export async function composeCover(cover: PostCover, photoBytes?: Buffer): Promi
 
 // The same lettering and files for the studio's other drawn pictures (layout-draw.ts), so
 // every word MYRA sets on a post is cut from one fount in one way.
-export { line as letterLine, place as placeLine, widthAt as lineWidth, loadAsset as loadOwnFile }
+export { line as letterLine, place as placeLine, widthAt as lineWidth, loadAsset as loadOwnFile, photograph as coverPhotograph }
 export type { Line as LetterLine, Layer as DrawLayer, Box as DrawBox, Sharp as SharpLib }

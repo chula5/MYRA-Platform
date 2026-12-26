@@ -26,7 +26,7 @@ import RedesignPage from './RedesignPage'
 import AskBar from './AskBar'
 import PostChat from './PostChat'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
-import { BRAND_LAYOUTS, LIVE_LAYOUTS, piecesInWays, sharedPiece, waysTitle, wornWith, PHONE_SCREENS, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
+import { BRAND_LAYOUTS, LIVE_LAYOUTS, piecesInWays, sharedPiece, waysTitle, wornWith, screensFor, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
 
 const API = '/api/admin/instagram'
 /** A ready template is chosen by "layout:<id>"; one of her own by its template_id. */
@@ -391,10 +391,10 @@ function AppSlideEditor({ initial, saveLabel, onSave, close }: { initial: AppSli
 // ─── a ready template's words ────────────────────────────────────────────────
 
 /** What the phone in the picture shows. */
-function ScreenPicker({ value, onPick, photo }: { value: PhoneScreen; onPick: (s: PhoneScreen) => void; photo: boolean }) {
+function ScreenPicker({ def, value, onPick, photo }: { def: LayoutDef; value: PhoneScreen; onPick: (s: PhoneScreen) => void; photo: boolean }) {
   return (
     <div className="flex flex-wrap items-end gap-3">
-      {PHONE_SCREENS.filter((s) => s.id !== 'photo' || photo).map((s) => (
+      {screensFor(def).filter((s) => s.id !== 'photo' || photo).map((s) => (
         <button key={s.id} type="button" aria-pressed={value === s.id} onClick={() => onPick(s.id)} className="w-14 text-center">
           <span className={`flex aspect-[1/2] w-full items-center justify-center overflow-hidden rounded-[8px] border border-[#E2E0DB] bg-white text-[9px] tracking-[0.1em] text-[#6B6B6B] ring-offset-2 ${value === s.id ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`}>
             {s.id === 'logo' ? 'MYRA' : s.id === 'photo' ? 'PHOTO' : (
@@ -421,7 +421,7 @@ function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave:
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={`${API}/layout?${layoutQuery(shown)}`} alt="The slide as it will post" className="aspect-[4/5] w-full rounded-[8px] bg-[#F2F2F0] object-contain" />
       <div className="min-w-0 space-y-3">
-        {def.screen && <div><span className={LABEL}>ON THE PHONE</span><div className="mt-2"><ScreenPicker value={l.screen} photo={!!l.photos.length} onPick={(screen) => setL((x) => ({ ...x, screen }))} /></div></div>}
+        {def.screen && <div><span className={LABEL}>ON THE PHONE</span><div className="mt-2"><ScreenPicker def={def} value={l.screen} photo={!!l.photos.length} onPick={(screen) => setL((x) => ({ ...x, screen }))} /></div></div>}
         {def.captions && [0, 1].map((i) => (
           <label key={i} className="block"><span className={LABEL}>{i ? 'CAPTION, LOWER ROW' : 'CAPTION, UPPER ROW'}</span><input className={`${INPUT} mt-1`} value={l.captions[i] ?? ''} maxLength={80} onChange={(e) => setL((x) => ({ ...x, captions: [0, 1].map((n) => (n === i ? e.target.value : x.captions[n] ?? '')) }))} placeholder="First line / second line" /></label>
         ))}
@@ -846,7 +846,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
               )}
               {ready && (ready.screen || ready.captions || (ready.pieces > 0 && !ready.ways && photo)) && (
                 <div className="flex flex-wrap items-end gap-4 border-b border-[#E2E0DB] px-6 py-3">
-                  {ready.screen && <ScreenPicker value={words.screen} photo={!!photo} onPick={(screen) => setWords((w) => ({ ...w, screen }))} />}
+                  {ready.screen && <ScreenPicker def={ready} value={words.screen} photo={!!photo} onPick={(screen) => setWords((w) => ({ ...w, screen }))} />}
                   {ready.captions && [0, 1].map((i) => (
                     <input key={i} className={`${INPUT} max-w-[420px]`} value={words.captions[i] ?? ''} maxLength={80} placeholder="First line / second line" aria-label={i ? 'Caption, lower row' : 'Caption, upper row'}
                       onChange={(e) => setWords((w) => ({ ...w, captions: [0, 1].map((n) => (n === i ? e.target.value : w.captions[n] ?? '')) }))} />
