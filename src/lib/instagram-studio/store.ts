@@ -73,14 +73,16 @@ async function claim(postId: string, to: 'generating' | 'posting', from: string[
 
 export async function loadState(): Promise<StudioState> {
   const connection = await getConnection().catch(() => ({ configured: false, connected: false, username: null, expected: 'myraassistant', expiresAt: null, blocked: SETUP_HINT }))
-  const [templates, posts] = await Promise.all([
+  // Every draft, however old: one made weeks ago may still be waiting for its day.
+  const [templates, drafted, posted] = await Promise.all([
     db().from('instagram_template').select(TEMPLATE_COLS).order('created_at', { ascending: true }),
-    db().from('instagram_post').select(POST_COLS).order('created_at', { ascending: false }).limit(120),
+    db().from('instagram_post').select(POST_COLS).neq('status', 'posted').order('created_at', { ascending: false }).limit(500),
+    db().from('instagram_post').select(POST_COLS).eq('status', 'posted').order('created_at', { ascending: false }).limit(120),
   ])
-  const error = templates.error ?? posts.error
+  const error = templates.error ?? drafted.error ?? posted.error
   if (error) return { templates: [], posts: [], connection, setup: missing(error.message) ? SETUP_HINT : error.message }
 
-  const rows = (posts.data ?? []) as (StudioPost & { updated_at: string })[]
+  const rows = ([...(drafted.data ?? []), ...(posted.data ?? [])] as (StudioPost & { updated_at: string })[]).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
   for (const p of rows) {
     const idle = Date.now() - new Date(p.updated_at).getTime()
     if (p.status === 'generating' && idle > GENERATING_STALE_MS) {
@@ -110,7 +112,7 @@ async function tagsFor(posts: StudioPost[], typed: Record<string, string>): Prom
 
 /** The names she has typed on any post. */
 async function handlesTyped(): Promise<Record<string, string>> {
-  const { data } = await db().from('instagram_post').select('images').order('created_at', { ascending: false }).limit(120)
+  const { data } = await db().from('instagram_post').select('images').order('created_at', { ascending: false }).limit(500)
   return typedHandles((data ?? []) as { images: PostImage[] }[])
 }
 

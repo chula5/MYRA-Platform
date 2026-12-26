@@ -91,8 +91,11 @@ export async function piecesInPhotos(urls: string[]): Promise<Map<string, string
   for (const u of urls) { const id = outfitInPhoto(u); if (id) of.set(u, id) }
   const out = new Map<string, string[]>()
   if (!of.size) return out
-  const { data } = await db().from('outfit_item').select('outfit_id, item_id').in('outfit_id', Array.from(new Set(of.values())))
-  of.forEach((id, u) => out.set(u, (data ?? []).filter((r: any) => r.outfit_id === id).map((r: any) => String(r.item_id))))
+  // A hundred outfits at a time: a month of posts is past the thousand rows one answer holds.
+  const ids = Array.from(new Set(of.values()))
+  const parts = await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, (_, n) => db().from('outfit_item').select('outfit_id, item_id').in('outfit_id', ids.slice(n * 100, (n + 1) * 100))))
+  const data = parts.flatMap((p: any) => p.data ?? [])
+  of.forEach((id, u) => out.set(u, data.filter((r: any) => r.outfit_id === id).map((r: any) => String(r.item_id))))
   return out
 }
 
