@@ -9,8 +9,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 import type { ProjectPhoto, ProjectPhotoGroup } from '@/lib/review-photos'
-import { BRAND_LAYOUTS, LIVE_LAYOUTS, screensFor, isBrandLayout, layoutDef, layoutExample, layoutNeeds, layoutQuery, type LayoutId } from '@/lib/instagram-studio/layouts'
+import { BRAND_LAYOUTS, LIVE_LAYOUTS, isBrandLayout, layoutDef, layoutExample, layoutNeeds, layoutQuery, type LayoutId } from '@/lib/instagram-studio/layouts'
 import { openPage, pageLayout, pagePlaces, pageWants, withTemplate, type PageDraft } from '@/lib/instagram-studio/page-redesign'
+import ScreenPicker from './ScreenPicker'
 import type { StudioPost } from '@/lib/instagram-studio/types'
 
 const BTN = 'px-5 py-2.5 text-[12px] tracking-[0.12em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -106,7 +107,7 @@ export default function RedesignPage({ post, index, groups, act, close, api = '/
           <div>
             <p className={HEAD}>2 · {isBrand ? 'BRAND AND PICTURES' : 'OUTFITS'}</p>
             {def.screen && (
-              <div className="mt-3 flex flex-wrap gap-2">{screensFor(def).map((s) => <button key={s.id} type="button" aria-pressed={d.screen === s.id} className={CHIP(d.screen === s.id)} onClick={() => set({ screen: s.id })}>{s.label.toUpperCase()}</button>)}</div>
+              <div className="mt-3"><ScreenPicker def={def} value={d.screen} photo onPick={(screen) => set({ screen })} api={api} /></div>
             )}
             {places.length > 0 && <>
               <p className={HINT}>{places.length > 1 ? 'Press the place you want to change, then choose what goes in it.' : def.pieces === 1 && !isBrand ? 'Choose the outfit the piece is from.' : 'Choose what goes on the page.'}</p>

@@ -1,6 +1,6 @@
 'use client'
 
-// INSTAGRAM STUDIO. The tabs (BRANDS, posts that introduce brands, is ./BrandsTab; PHONE SCREENS, an app screen on a phone over a wardrobe picture, is ./PhonesTab; WRITING, carousels carried by their words, is ./WritingTab): THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
+// INSTAGRAM STUDIO. The tabs (BRANDS, posts that introduce brands, is ./BrandsTab; PHONE SCREENS, an app screen on a phone over a wardrobe picture, is ./PhonesTab; PICTURE + WORDS, an art picture with a line or the logo, is the same file with `art`; WRITING, carousels carried by their words, is ./WritingTab): THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
 // template, pick an outfit photo, GENERATE), VIDEOS (a theme or an icon → a film of it;
 // ./reels/VideosTab) and POSTS (each draft with its pictures or its video, pieces and caption,
 // and the POST button). Any picture post can end on the APP SLIDE (a phone showing the app, a
@@ -24,13 +24,14 @@ import PhonesTab, { PhoneEditor } from './PhonesTab'
 import WritingTab from './WritingTab'
 import BrandsTab, { Pictures as BrandPictures } from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
+import ScreenPicker from './ScreenPicker'
 import RedesignPage from './RedesignPage'
 import JoinPost, { joinable } from './JoinPost'
 import { canJoin } from '@/lib/instagram-studio/post-join'
 import AskBar from './AskBar'
 import PostChat from './PostChat'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
-import { BRAND_LAYOUTS, LIVE_LAYOUTS, piecesInWays, sharedPiece, waysTitle, wornWith, screensFor, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
+import { BRAND_LAYOUTS, LIVE_LAYOUTS, piecesInWays, sharedPiece, waysTitle, wornWith, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
 
 const API = '/api/admin/instagram'
 /** A ready template is chosen by "layout:<id>"; one of her own by its template_id. */
@@ -394,25 +395,6 @@ function AppSlideEditor({ initial, saveLabel, onSave, close }: { initial: AppSli
 
 // ─── a ready template's words ────────────────────────────────────────────────
 
-/** What the phone in the picture shows. */
-function ScreenPicker({ def, value, onPick, photo }: { def: LayoutDef; value: PhoneScreen; onPick: (s: PhoneScreen) => void; photo: boolean }) {
-  return (
-    <div className="flex flex-wrap items-end gap-3">
-      {screensFor(def).filter((s) => s.id !== 'photo' || photo).map((s) => (
-        <button key={s.id} type="button" aria-pressed={value === s.id} onClick={() => onPick(s.id)} className="w-14 text-center">
-          <span className={`flex aspect-[1/2] w-full items-center justify-center overflow-hidden rounded-[8px] border border-[#E2E0DB] bg-white text-[9px] tracking-[0.1em] text-[#6B6B6B] ring-offset-2 ${value === s.id ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`}>
-            {s.id === 'logo' ? 'MYRA' : s.id === 'photo' ? 'PHOTO' : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={phoneScreenUrl(s.id)} alt="" loading="lazy" className="h-full w-full object-cover object-top" />
-            )}
-          </span>
-          <span className="mt-1 block text-[10px] leading-tight text-[#6B6B6B]">{s.label}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
 /** The words on one drawn slide. The preview is the slide itself. */
 function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave: (l: PostLayout) => void; close: () => void }) {
   const [l, setL] = useState<PostLayout>(initial)
@@ -546,7 +528,7 @@ function PostCard({ post, posts, templates, connection, act, projectPhotos, grou
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {!locked && !film && <button type="button" className={PAGE_DARK} aria-expanded={redesignAt === i} onClick={() => open(redesignAt === i, () => setRedesignAt(i))}>REDESIGN</button>}
                   {!locked && s.app && <button type="button" className={PAGE_BTN} onClick={() => open(appEditor === i, () => setAppEditor(i))}>{s.app.view ? 'CHANGE SCREEN OR WORDS' : 'EDIT WORDS'}</button>}
-                  {!locked && s.phone && <button type="button" className={PAGE_BTN} aria-expanded={phoneAt === i} onClick={() => open(phoneAt === i, () => setPhoneAt(i))}>CHANGE SCREEN OR WORDS</button>}
+                  {!locked && s.phone && <button type="button" className={PAGE_BTN} aria-expanded={phoneAt === i} onClick={() => open(phoneAt === i, () => setPhoneAt(i))}>{s.phone.art ? 'CHANGE PICTURE OR WORDS' : 'CHANGE SCREEN OR WORDS'}</button>}
                   {!locked && s.cover && <button type="button" className={PAGE_BTN} onClick={() => open(coverOpen, () => setCoverOpen(true))}>EDIT COVER</button>}
                   {!locked && s.layout && s.layout.layout !== 'shop-look' && <button type="button" className={PAGE_BTN} onClick={() => open(layoutAt === i, () => setLayoutAt(i))}>{s.layout.layout === 'phone' ? 'EDIT' : 'EDIT WORDS'}</button>}
                   {!locked && s.layout && s.layout.photos.length > 0 && !isBrandLayout(s.layout.layout) && <button type="button" className={PAGE_BTN} onClick={() => open(photosAt === i, () => setPhotosAt(i))}>{s.layout.photos.length > 1 ? 'CHANGE AN OUTFIT' : 'CHANGE THE OUTFIT'}</button>}
@@ -694,7 +676,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   initial: StudioState; groups: ProjectPhotoGroup[]; photosError: string | null; notice: { error: string | null; connected: boolean }
 }) {
   const [state, setState] = useState(initial)
-  const [tab, setTab] = useState<'themes' | 'ways' | 'make' | 'brands' | 'phones' | 'writing' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
+  const [tab, setTab] = useState<'themes' | 'ways' | 'make' | 'brands' | 'phones' | 'art' | 'writing' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
   /** The brand slide chosen on MAKE A POST, for the BRANDS tab to open with. */
   const [brandFirst, setBrandFirst] = useState<LayoutId | null>(null)
@@ -831,6 +813,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <button type="button" className={TAB(tab === 'make')} onClick={() => setTab('make')}>MAKE A POST</button>
         <button type="button" className={TAB(tab === 'brands')} onClick={() => { setBrandFirst(null); setTab('brands') }}>BRANDS</button>
         <button type="button" className={TAB(tab === 'phones')} onClick={() => setTab('phones')}>PHONE SCREENS</button>
+        <button type="button" className={TAB(tab === 'art')} onClick={() => setTab('art')}>PICTURE + WORDS</button>
         <button type="button" className={TAB(tab === 'writing')} onClick={() => setTab('writing')}>WRITING</button>
         <button type="button" className={TAB(tab === 'videos')} onClick={() => setTab('videos')}>VIDEOS</button>
         <button type="button" className={TAB(tab === 'posts')} onClick={() => setTab('posts')}>POSTS <span className="opacity-60">{state.posts.length}</span>{drafts > 0 && <span className="opacity-60"> · {drafts} DRAFT{drafts === 1 ? '' : 'S'}</span>}</button>
@@ -866,7 +849,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
               )}
               {ready && (ready.screen || ready.captions || (ready.pieces > 0 && !ready.ways && photo)) && (
                 <div className="flex flex-wrap items-end gap-4 border-b border-[#E2E0DB] px-6 py-3">
-                  {ready.screen && <ScreenPicker def={ready} value={words.screen} photo={!!photo} onPick={(screen) => setWords((w) => ({ ...w, screen }))} />}
+                  {ready.screen && <ScreenPicker bar def={ready} value={words.screen} photo={!!photo} onPick={(screen) => setWords((w) => ({ ...w, screen }))} />}
                   {ready.captions && [0, 1].map((i) => (
                     <input key={i} className={`${INPUT} max-w-[420px]`} value={words.captions[i] ?? ''} maxLength={80} placeholder="First line / second line" aria-label={i ? 'Caption, lower row' : 'Caption, upper row'}
                       onChange={(e) => setWords((w) => ({ ...w, captions: [0, 1].map((n) => (n === i ? e.target.value : w.captions[n] ?? '')) }))} />
@@ -921,7 +904,9 @@ export default function InstagramClient({ initial, groups, photosError, notice }
       ) : tab === 'brands' ? (
         <BrandsTab first={brandFirst} posts={state.posts} make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
       ) : tab === 'phones' ? (
-        <PhonesTab posts={state.posts} onState={take} openPosts={() => setTab('posts')} />
+        <PhonesTab key="phones" posts={state.posts} onState={take} openPosts={() => setTab('posts')} />
+      ) : tab === 'art' ? (
+        <PhonesTab key="art" art posts={state.posts} onState={take} openPosts={(id) => { setTab('posts'); if (id) setTimeout(() => document.getElementById(`post-${id}`)?.scrollIntoView({ block: 'start' }), 80) }} />
       ) : tab === 'writing' ? (
         <WritingTab groups={groups} onState={take} openPosts={() => setTab('posts')} />
       ) : tab === 'videos' ? (

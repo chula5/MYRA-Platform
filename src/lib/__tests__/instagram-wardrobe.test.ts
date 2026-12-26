@@ -17,6 +17,13 @@ describe('the wardrobe post', () => {
     expect(layoutWants(cleanLayout({ layout: 'wardrobe-ring' }))).toBeTruthy()
     expect(layoutWants(cleanLayout({ layout: 'wardrobe-ring', pieces: [{ image: 'https://res.cloudinary.com/x/a.jpg' }] }))).toBeNull()
   })
+  it('takes a screen saved under PHONE SCREENS on any phone, and no other address', () => {
+    const saved = 'https://res.cloudinary.com/x/image/upload/v12/instagram-phone-screens/a-piece__albie-dress__abc.jpg'
+    for (const layout of ['phone', 'wardrobe-found', 'wardrobe-style']) expect(cleanLayout({ layout, screen: saved }).screen).toBe(saved)
+    expect(layoutWants(cleanLayout({ layout: 'phone', screen: saved }))).toBeNull()
+    expect(cleanLayout({ layout: 'photo', screen: saved }).screen).not.toBe(saved)
+    for (const bad of ['https://example.com/instagram-phone-screens/a.jpg', 'https://res.cloudinary.com/x/image/upload/v1/other/a.jpg', `${saved}?x=1`]) expect(cleanLayout({ layout: 'phone', screen: bad }).screen).toBe('logo')
+  })
   it('only ever shows a real screen of the app, and leaves the other phone as it was', () => {
     expect(cleanLayout({ layout: 'wardrobe-found', screen: 'logo' }).screen).toBe('found')
     expect(cleanLayout({ layout: 'wardrobe-style', screen: 'photo' }).screen).toBe('styled')

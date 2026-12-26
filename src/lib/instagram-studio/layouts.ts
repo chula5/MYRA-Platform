@@ -130,7 +130,10 @@ export const PHONE_SCREENS = [
   { id: 'styled', label: 'Styled with yours' },
   { id: 'photo', label: 'A photograph' },
 ] as const
-export type PhoneScreen = (typeof PHONE_SCREENS)[number]['id']
+/** One of those, or the address of a screen saved under PHONE SCREENS. */
+export type PhoneScreen = (typeof PHONE_SCREENS)[number]['id'] | `https://${string}`
+/** A screen from the saved library (phone-library.ts), and nothing else on the web. */
+export const isSavedScreen = (v: unknown): v is `https://${string}` => typeof v === 'string' && v.length < 600 && /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/v\d+\/instagram-phone-screens\/[^/?#]+$/.test(v)
 /** The slides after the wardrobe post's cover, in order. */
 export const WARDROBE_POST: LayoutId[] = ['wardrobe-ring', 'wardrobe-found', 'wardrobe-style']
 export const isWardrobeLayout = (id: unknown) => !!layoutDef(id)?.wardrobe
@@ -179,7 +182,7 @@ export function cleanLayout(raw: unknown): PostLayout {
     })
     .filter((p) => p.image)
     .slice(0, def.pieces)
-  const screen = screensFor(def).find((s) => s.id === r.screen)?.id ?? (def.id === 'wardrobe-found' ? 'found' : def.id === 'wardrobe-style' ? 'styled' : 'logo')
+  const screen: PhoneScreen = def.screen && isSavedScreen(r.screen) ? r.screen : screensFor(def).find((s) => s.id === r.screen)?.id ?? (def.id === 'wardrobe-found' ? 'found' : def.id === 'wardrobe-style' ? 'styled' : 'logo')
   return {
     layout: def.id,
     photos,

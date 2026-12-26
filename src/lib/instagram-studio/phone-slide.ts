@@ -9,9 +9,15 @@
 // the phone stays small enough to leave it the hero, the title is bold with one lighter line
 // under it, in black or white and never both. The choices live on the slide
 // (PostImage.phone), so it can always be drawn again. No server code here.
+//
+// The same page without a phone is a PICTURE + WORDS page (`art`). Chloe, 2026-12-26: "more like
+// artsy images to use for single captions, phrases or quotes… some are silver, so mirror-esque…
+// maybe just the MYRA logo on the silver glitter shoes". One picture from its own shelf, with a
+// line, the logo, or both.
 
 export type PhoneGround = 'grey' | 'rose' | 'black' | 'white'
 export type PhoneInk = 'auto' | 'black' | 'white'
+export type PhoneLogo = 'none' | 'small' | 'big'
 
 export interface PhoneSlide {
   /** The photograph behind; null is a plain colour (`ground`). */
@@ -41,11 +47,18 @@ export interface PhoneSlide {
   ink: PhoneInk
   /** MYRA stands the words in whichever corner they read best in (wordsX and wordsY are then unused). */
   best: boolean
+  /** The words stand centred across the page, their middle at wordsY. */
+  centre: boolean
+  /** A picture with words and never a phone. */
+  art: boolean
+  /** The MYRA logo: big across the picture (its middle at logoY), or small in a corner. */
+  logo: PhoneLogo
+  logoY: number
 }
 
 /** One picture in the library. */
 export interface PhoneAsset { id: string; url: string; label: string; group: string; slot?: number[] }
-export interface PhoneLibrary { pictures: PhoneAsset[]; screens: PhoneAsset[] }
+export interface PhoneLibrary { pictures: PhoneAsset[]; screens: PhoneAsset[]; art: PhoneAsset[] }
 
 export const PHONE_SLIDE_NAME = 'Phone'
 export const PHONE_GROUNDS: Record<PhoneGround, string> = { grey: '#D2D2D6', rose: '#B46E69', black: '#111111', white: '#FBFBFA' }
@@ -62,7 +75,10 @@ export const WORD_PLACES = {
 export const PHONE_START: PhoneSlide = {
   picture: null, ground: 'grey', slot: null, framed: false, crop: 50, screen: null, x: PHONE_PLACES.middle, y: 9, size: 32,
   title: 'YOUR STYLE, SORTED', small: 'THE MYRA APP', big: false, ...WORD_PLACES['bottom left'], ink: 'auto', best: true,
+  centre: false, art: false, logo: 'none', logoY: 50,
 }
+export const ART_START: PhoneSlide = { ...PHONE_START, art: true, title: '', small: '' }
+export const ART_SLIDE_NAME = 'Picture + words'
 
 /** The small line may run to three short lines; " / " in either line starts a new one. */
 export const SMALL_MOST = 72
@@ -86,10 +102,10 @@ export function cleanPhone(raw: unknown): PhoneSlide {
   return {
     picture: isLibraryPicture(r.picture) ? r.picture : null,
     ground: typeof r.ground === 'string' && Object.prototype.hasOwnProperty.call(PHONE_GROUNDS, r.ground) ? (r.ground as PhoneGround) : s.ground,
-    slot: isLibraryPicture(r.picture) ? cleanSlot(r.slot) : null,
-    framed: isLibraryPicture(r.picture) && r.framed === true,
+    slot: r.art !== true && isLibraryPicture(r.picture) ? cleanSlot(r.slot) : null,
+    framed: r.art !== true && isLibraryPicture(r.picture) && r.framed === true,
     crop: between(r.crop, 0, 100, s.crop),
-    screen: isLibraryPicture(r.screen) ? r.screen : null,
+    screen: r.art !== true && isLibraryPicture(r.screen) ? r.screen : null,
     x: between(r.x, 10, 90, s.x),
     y: between(r.y, -10, 80, s.y),
     size: between(r.size, 20, 60, s.size),
@@ -99,12 +115,16 @@ export function cleanPhone(raw: unknown): PhoneSlide {
     wordsX: between(r.wordsX, 4, 80, s.wordsX),
     wordsY: between(r.wordsY, 3, 94, s.wordsY),
     ink: r.ink === 'black' || r.ink === 'white' ? r.ink : 'auto',
-    best: r.best === true,
+    best: r.best === true && r.centre !== true,
+    centre: r.centre === true,
+    art: r.art === true,
+    logo: r.logo === 'small' || r.logo === 'big' ? r.logo : 'none',
+    logoY: between(r.logoY, 5, 95, s.logoY),
   }
 }
 
 /** Why this cannot be drawn yet, in her words; null when it can. */
-export const phoneWants = (p: PhoneSlide): string | null => (!p.picture && !p.screen ? 'Choose a picture or a screen first' : p.slot && !p.screen ? 'Choose the screen for the phone in this picture' : null)
+export const phoneWants = (p: PhoneSlide): string | null => (p.art && !p.picture ? 'Choose a picture first' : !p.picture && !p.screen ? 'Choose a picture or a screen first' : p.slot && !p.screen ? 'Choose the screen for the phone in this picture' : null)
 export const phoneWords = (p: PhoneSlide) => [p.title, p.small].map((t) => t.replace(/ \/ /g, ' ')).filter(Boolean).join(' · ')
 export const phoneQuery = (p: PhoneSlide) => `p=${encodeURIComponent(JSON.stringify(p))}`
 
