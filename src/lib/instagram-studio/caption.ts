@@ -8,6 +8,7 @@
 import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
 import type { PhotoPiece } from '@/lib/review-photos'
+import { withoutHashtags } from './hashtags'
 import { CAPTION_LIMIT } from './types'
 
 const MODEL = 'claude-sonnet-5-5'
@@ -17,9 +18,10 @@ const VOICE = `You write Instagram captions for MYRA (always in capitals: MYRA),
 Voice: a sharp fashion editor. Declarative, confident, slightly oblique; trusts the reader. Specific details over adjectives. Shorter than feels natural. British spelling, prices in £.
 Never: explain too much; say elevated, timeless, effortless, sustainable, curated, chic, must-have or AI-powered; open with "I"; ask a question to drive comments; use exclamation marks.
 
-When example captions are given they outrank everything above: match their length, line breaks, how (and whether) the pieces and brands are listed, and whether they use emoji or hashtags. Take their form, never their sentences.
-With no examples: one or two short lines about the look, a blank line, then each piece on its own line as BRAND in capitals, then what it is. No hashtags, no emoji.
+When example captions are given they outrank everything above: match their length, line breaks, how (and whether) the pieces and brands are listed, and whether they use emoji. Take their form, never their sentences.
+With no examples: one or two short lines about the look, a blank line, then each piece on its own line as BRAND in capitals, then what it is. No emoji.
 
+Never write hashtags: MYRA adds them underneath.
 Name only pieces from the list you are given, with the brand spelt as given. Never invent a price, a fabric or a detail that is not in the list.
 Put the finished caption, and nothing else, between <caption> and </caption>: no quotation marks, no preamble, and never a word about the examples or how you chose.`
 
@@ -51,7 +53,7 @@ export async function writeCaption(input: {
   const fallback = plainCaption(input.pieces)
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) return fallback
-  const examples = input.examples.map((e) => e.trim()).filter(Boolean).slice(0, 12)
+  const examples = input.examples.map((e) => withoutHashtags(e).trim()).filter(Boolean).slice(0, 12)
   const brief = [
     examples.length ? `Captions Chloe has posted, newest first:\n\n${examples.map((e, i) => `--- ${i + 1}\n${e}`).join('\n\n')}\n\n---` : 'There are no example captions yet.',
     input.about || `The post: one outfit${input.projectTitle ? `, from the project "${input.projectTitle}"` : ''}.`,
