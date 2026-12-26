@@ -7,6 +7,7 @@
 import 'server-only'
 import { letterLine, loadOwnFile, loadSharp, placeLine, type DrawLayer, type SharpLib } from './cover-draw'
 import { fitTitle } from './app-views'
+import { silverSvg } from './silver'
 import { PHONE_GROUNDS, WORD_PLACES, phoneWants, type PhoneSlide } from './phone-slide'
 
 const W = 1080, H = 1350, MARGIN = 60
@@ -275,7 +276,7 @@ export async function composePhone(p: PhoneSlide): Promise<Buffer> {
     const cw = Math.min(mw, Math.floor((mh * W) / H)), ch = Math.min(mh, Math.floor((mw * H) / W))
     page = await sharp(turned.data).extract({ left: Math.round(((mw - cw) * (p.art ? p.crop : 50)) / 100), top: Math.round(((mh - ch) * p.crop) / 100), width: cw, height: ch }).resize(W, H, { fit: 'fill', kernel: 'lanczos3' }).removeAlpha().png().toBuffer()
   } else {
-    page = await sharp({ create: { width: W, height: H, channels: 3, background: PHONE_GROUNDS[p.ground] } }).png().toBuffer()
+    page = await (p.ground === 'grey' ? sharp(Buffer.from(silverSvg(W, H))).removeAlpha() : sharp({ create: { width: W, height: H, channels: 3, background: PHONE_GROUNDS[p.ground] } })).png().toBuffer()
   }
   p = await clearOfWords(sharp, p)
   return sharp(await lettered(sharp, await withPhone(sharp, page, p), p)).removeAlpha().jpeg({ quality: 93, chromaSubsampling: '4:4:4' }).toBuffer()
