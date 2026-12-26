@@ -16,7 +16,7 @@
 
 import 'server-only'
 import { coverPhotograph, letterLine, lineWidth, loadOwnFile, loadSharp, placeLine, type DrawBox, type DrawLayer, type LetterLine, type SharpLib } from './cover-draw'
-import { WARDROBE_POST, layoutDef, printPrice, shortName, type LayoutPiece, type PhoneScreen, type PostLayout } from './layouts'
+import { WARDROBE_POST, isSavedScreen, layoutDef, printPrice, shortName, type LayoutPiece, type PhoneScreen, type PostLayout } from './layouts'
 
 const W = 1080, H = 1350
 const BOLD = 800, MEDIUM = 500
@@ -649,6 +649,14 @@ async function drawPolaroid(c: Ctx): Promise<Buffer> {
   return jpeg(c.sharp, picture, [...set.layers, { input: mark.png, left: Math.round(540 - mark.width / 2), top: 978 }])
 }
 
+/** A screen of the app: one of ours, or one she saved. A saved screenshot leaves the island out, so it is drawn on. */
+async function screenFile(sharp: Sharp, id: PhoneScreen): Promise<Buffer> {
+  if (!isSavedScreen(id)) return own(`instagram/layouts/screens/${id}.webp`, 'That screen of the app')
+  const w = 921, h = 2000
+  return sharp(await fetchPicture(sized(id))).rotate().resize(w, h, { fit: 'cover', position: 'top' })
+    .composite([{ input: svg(`<rect x="${w / 2 - 128}" y="35" width="256" height="77" rx="38.5" fill="#000"/>`, w, h) }]).png().toBuffer()
+}
+
 /** What the phone shows, upright, a little larger than it will be once it is in the hand. */
 async function phoneScreen(c: Ctx): Promise<Buffer> {
   const s = sizeOf(PHONE), w = Math.round(s.w * 1.3), h = Math.round(s.h * 1.3)
@@ -657,7 +665,7 @@ async function phoneScreen(c: Ctx): Promise<Buffer> {
     const mark = await logo(c.sharp, 'black', Math.round(w * 0.6))
     return c.sharp({ create: { width: w, height: h, channels: 3, background: '#EFEFED' } }).composite([{ input: mark.png, left: Math.round((w - mark.width) / 2), top: Math.round(h * 0.4 - mark.height / 2) }]).png().toBuffer()
   }
-  return c.sharp(await own(`instagram/layouts/screens/${c.l.screen}.webp`, 'That screen of the app')).resize(w, h, { fit: 'cover', position: 'top' }).removeAlpha().png().toBuffer()
+  return c.sharp(await screenFile(c.sharp, c.l.screen)).resize(w, h, { fit: 'cover', position: 'top' }).removeAlpha().png().toBuffer()
 }
 
 async function drawPhone(c: Ctx): Promise<Buffer> {
@@ -1480,7 +1488,7 @@ async function ringPanel(c: Ctx): Promise<Buffer> {
 
 /** A screen of the app in a phone `w` across, cut to what shows in the panel. `from` is how far down it starts. */
 async function phoneIn(sharp: Sharp, id: PhoneScreen, w: number, left: number, top: number, from = 0): Promise<Layer[]> {
-  const shot = await sharp(await own(`instagram/layouts/screens/${id}.webp`, 'The app screen')).resize({ width: w }).png().toBuffer({ resolveWithObject: true })
+  const shot = await sharp(await screenFile(sharp, id)).resize({ width: w }).png().toBuffer({ resolveWithObject: true })
   const edge = Math.round(w * 0.022), whole = shot.info.height + edge * 2, across = w + edge * 2, r = Math.round(w * 0.13)
   const body = await sharp(svg(`<rect width="${across}" height="${whole}" rx="${r + edge}" fill="#0A0A0A"/>`, across, whole))
     .composite([{ input: await rounded(sharp, shot.data, w, shot.info.height, r), left: edge, top: edge }]).png().toBuffer()

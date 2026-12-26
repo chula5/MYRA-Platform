@@ -23,13 +23,14 @@ import CoverPicker from './CoverPicker'
 import PhonesTab, { PhoneEditor } from './PhonesTab'
 import BrandsTab, { Pictures as BrandPictures } from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
+import ScreenPicker from './ScreenPicker'
 import RedesignPage from './RedesignPage'
 import JoinPost, { joinable } from './JoinPost'
 import { canJoin } from '@/lib/instagram-studio/post-join'
 import AskBar from './AskBar'
 import PostChat from './PostChat'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
-import { BRAND_LAYOUTS, LIVE_LAYOUTS, piecesInWays, sharedPiece, waysTitle, wornWith, screensFor, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, phoneScreenUrl, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
+import { BRAND_LAYOUTS, LIVE_LAYOUTS, piecesInWays, sharedPiece, waysTitle, wornWith, cleanLayout, isBrandLayout, layoutDef, layoutExample, layoutFewest, layoutHasWords, layoutNeeds, layoutPicked, layoutQuery, layoutTakes, pieceLine, type PhoneScreen, startLayout, type LayoutDef, type LayoutId, type PostLayout } from '@/lib/instagram-studio/layouts'
 
 const API = '/api/admin/instagram'
 /** A ready template is chosen by "layout:<id>"; one of her own by its template_id. */
@@ -392,25 +393,6 @@ function AppSlideEditor({ initial, saveLabel, onSave, close }: { initial: AppSli
 }
 
 // ─── a ready template's words ────────────────────────────────────────────────
-
-/** What the phone in the picture shows. */
-function ScreenPicker({ def, value, onPick, photo }: { def: LayoutDef; value: PhoneScreen; onPick: (s: PhoneScreen) => void; photo: boolean }) {
-  return (
-    <div className="flex flex-wrap items-end gap-3">
-      {screensFor(def).filter((s) => s.id !== 'photo' || photo).map((s) => (
-        <button key={s.id} type="button" aria-pressed={value === s.id} onClick={() => onPick(s.id)} className="w-14 text-center">
-          <span className={`flex aspect-[1/2] w-full items-center justify-center overflow-hidden rounded-[8px] border border-[#E2E0DB] bg-white text-[9px] tracking-[0.1em] text-[#6B6B6B] ring-offset-2 ${value === s.id ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`}>
-            {s.id === 'logo' ? 'MYRA' : s.id === 'photo' ? 'PHOTO' : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={phoneScreenUrl(s.id)} alt="" loading="lazy" className="h-full w-full object-cover object-top" />
-            )}
-          </span>
-          <span className="mt-1 block text-[10px] leading-tight text-[#6B6B6B]">{s.label}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
 
 /** The words on one drawn slide. The preview is the slide itself. */
 function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave: (l: PostLayout) => void; close: () => void }) {
@@ -865,7 +847,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
               )}
               {ready && (ready.screen || ready.captions || (ready.pieces > 0 && !ready.ways && photo)) && (
                 <div className="flex flex-wrap items-end gap-4 border-b border-[#E2E0DB] px-6 py-3">
-                  {ready.screen && <ScreenPicker def={ready} value={words.screen} photo={!!photo} onPick={(screen) => setWords((w) => ({ ...w, screen }))} />}
+                  {ready.screen && <ScreenPicker bar def={ready} value={words.screen} photo={!!photo} onPick={(screen) => setWords((w) => ({ ...w, screen }))} />}
                   {ready.captions && [0, 1].map((i) => (
                     <input key={i} className={`${INPUT} max-w-[420px]`} value={words.captions[i] ?? ''} maxLength={80} placeholder="First line / second line" aria-label={i ? 'Caption, lower row' : 'Caption, upper row'}
                       onChange={(e) => setWords((w) => ({ ...w, captions: [0, 1].map((n) => (n === i ? e.target.value : w.captions[n] ?? '')) }))} />
