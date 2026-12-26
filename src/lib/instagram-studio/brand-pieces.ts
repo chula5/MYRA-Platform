@@ -7,10 +7,11 @@
 
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase-server'
-import { detectStoreCurrency, foldBrandName, readShopProduct } from '@/lib/brand-watch'
+import { detectStoreCurrency, readShopProduct } from '@/lib/brand-watch'
 import { keepQueueRows, type KeepReport } from '@/lib/brand-watch-keep'
 import { toGbpAmount } from '@/lib/currency'
 import type { PostLayout } from './layouts'
+import { labelRows } from './brand-lists'
 import { matchHeld, sameName, sameShopPicture, type HeldPiece } from './brand-piece-match'
 
 const db = () => createAdminClient() as any
@@ -21,13 +22,8 @@ interface Shop { brandIds: string[]; origin: string | null; held: HeldPiece[] }
 
 /** The brand's rows, its pieces, and the shop that is its own (not a store that sells others too). */
 async function shopOf(name: string): Promise<Shop> {
-  const { data: rows } = await db().from('brand').select('brand_id, name')
-  const key = foldBrandName(name)
-  const all = (rows ?? []) as { brand_id: string; name: string }[]
-  let mine = all.filter((r) => foldBrandName(r.name) === key)
-  // "Tove" is TOVE Studio in the library.
-  if (!mine.length && key.length > 3) mine = all.filter((r) => foldBrandName(r.name).startsWith(key))
-  const brandIds = mine.map((r) => r.brand_id)
+  const { data: rows } = await db().from('brand').select('brand_id, name, aliases')
+  const brandIds = labelRows((rows ?? []) as { brand_id: string; name: string; aliases: string[] | null }[], name).map((r) => r.brand_id)
   if (!brandIds.length) return { brandIds, origin: null, held: [] }
   const held: HeldPiece[] = []
   for (let from = 0; ; from += 1000) {

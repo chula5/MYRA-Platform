@@ -1543,7 +1543,8 @@ export async function composeLayout(l: PostLayout): Promise<Buffer> {
   const def = layoutDef(l.layout)
   if (!def) throw new Error('That template is no longer there')
   const sharp = await loadSharp()
-  const needsPhoto = def.photos > 0 && !(def.id === 'phone' && l.screen !== 'photo')
+  // A brand post's cover stands without a photograph: the title on rose.
+  const needsPhoto = def.photos > 0 && def.id !== 'brand-cover' && !(def.id === 'phone' && l.screen !== 'photo')
   if (needsPhoto && !l.photos.length) throw new Error(def.photos === 1 ? 'Choose a photograph for it first' : 'Choose its photographs first')
   if (def.pieces && !def.brand && !def.ways && !l.pieces.length) throw new Error('Choose the piece it shows first')
   // A layout with more places than photographs goes round them again, so it always draws.

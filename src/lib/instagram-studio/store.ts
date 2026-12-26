@@ -25,6 +25,7 @@ import { brandsInCaption, creditLook } from './caption-looks'
 import { writeCaption } from './caption'
 import { piecesForBrandPost, type PostPieces } from './brand-pieces'
 import { sameName, sameShopPicture } from './brand-piece-match'
+import { canJoin, captionWith, joinSlides, roomIn } from './post-join'
 import type { PhotoPiece } from '@/lib/review-photos'
 import { iconAbout, reelAbout } from './reel-words'
 import { PublishError, getConnection, publishToInstagram, recentAccountCaptions } from './publish'
@@ -463,7 +464,8 @@ function brandsOn(images: PostImage[]): string[] | null {
   return Array.from(new Set(slides.flatMap((l) => (l.captions.some(Boolean) ? l.captions.filter(Boolean) : [l.title])).filter(Boolean)))
 }
 
-const brandAbout = (title: string, brands: string[]) => `The post: a carousel called "${title}" that introduces these brands, one a slide: ${brands.join(', ')}. The pictures are the brands' own. There is no outfit to describe and there may be no pieces. Write one or two short lines, then every brand's name on its own line in capitals, in this order, spelt exactly so. You are given nothing about the brands but their names: say nothing about where they are from, who designs them, what they cost or how well known they are, and make no claim that depends on it.`
+const oneBrandAbout = (brand: string) => `The post: a carousel about one brand, ${brand}, shown in its own pictures. There is no outfit to describe and there may be no pieces. Write one or two short lines that introduce ${brand}, its name spelt exactly so. You are given nothing about the brand but its name: say nothing about where it is from, who designs it, what it costs or how well known it is, and make no claim that depends on it.`
+const brandAbout = (title: string, brands: string[]) => brands.length === 1 ? oneBrandAbout(brands[0]) : `The post: a carousel called "${title}" that introduces these brands, one a slide: ${brands.join(', ')}. The pictures are the brands' own. There is no outfit to describe and there may be no pieces. Write one or two short lines, then every brand's name on its own line in capitals, in this order, spelt exactly so. You are given nothing about the brands but their names: say nothing about where they are from, who designs them, what they cost or how well known they are, and make no claim that depends on it.`
 
 const brandPieceRows = (stock: PostPieces, layouts: PostLayout[]): PhotoPiece[] => stock.items.map((i) => ({
   item_id: i.item_id, image_url: i.image_url ?? '', name: i.product_name, price: i.price_gbp ? `£${Math.round(i.price_gbp).toLocaleString('en-GB')}` : '', slot: i.item_type,
@@ -474,8 +476,17 @@ const brandPieceRows = (stock: PostPieces, layouts: PostLayout[]): PhotoPiece[] 
  * A post about brands: a cover and a slide for each, drawn from the brands' own pictures. The
  * slides arrive as they stand on the BRANDS tab; nothing is taken from an outfit of ours.
  */
-export async function createBrandPost(input: { title: string; slides: unknown[]; endWithApp?: boolean }): Promise<Result> {
+export async function createBrandPost(input: { title: string; slides: unknown[]; endWithApp?: boolean; /** Into this draft, instead of a post of its own. */ addTo?: string }): Promise<Result> {
   const layouts = input.slides.filter((s) => isBrandLayout((s as { layout?: unknown } | null)?.layout)).map(cleanLayout)
+    // The other post has a cover already.
+    .filter((l) => !input.addTo || l.layout !== 'brand-cover')
+  if (input.addTo) {
+    // Known before anything is drawn or added to MYRA.
+    const into = await getPost(input.addTo)
+    const no = !into || into.status === 'posted' ? 'That post is no longer a draft' : filmOf(into) ? A_VIDEO : tooMany(into.images, layouts.length)
+    if (no) return { error: no }
+    input = { ...input, endWithApp: false }
+  }
   if (!layouts.length) return { error: 'Choose a brand first' }
   if (layouts.length > CAROUSEL_LIMIT - (input.endWithApp ? 1 : 0)) return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
   for (const l of layouts) {
@@ -500,10 +511,45 @@ export async function createBrandPost(input: { title: string; slides: unknown[];
     console.error('[instagram-studio] brands', err)
     return { error: said(err, 'The picture could not be drawn') }
   }
+  if (input.addTo) return addImages(input.addTo, images, pieces)
   const brands = brandsOn(images) ?? []
   const caption = await writeCaption({ about: brandAbout(title, brands), pieces: [], projectTitle: null, templateName: null, templateNotes: null, wordsOnPicture: title, examples: await captionExamples(), endsOnApp: input.endWithApp })
   const { error } = await db().from('instagram_post').insert({ project_title: title, photo_url: images[0].url, pieces, images, caption: caption || brands.map((b) => b.toUpperCase()).join('\n'), status: 'ready' })
   return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : {}
+}
+
+// ─── one post into another ───────────────────────────────────────────────────
+
+const tooMany = (into: PostImage[], adding: number): string | null => {
+  const room = roomIn(into)
+  return adding <= room ? null : room ? `That post has room for ${room} more ${room === 1 ? 'slide' : 'slides'}` : `That post already has ${CAROUSEL_LIMIT} slides, the most Instagram takes`
+}
+
+/** Finished slides and their pieces onto the end of a draft; the brands they show join its caption. */
+async function addImages(toId: string, images: PostImage[], pieces: PhotoPiece[]): Promise<Result> {
+  const post = await claim(toId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  const no = filmOf(post) ? A_VIDEO : tooMany(post.images, images.length)
+  if (no) {
+    await updatePost(toId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
+    return { error: no }
+  }
+  const caption = captionWith(post.caption, brandsOn(images) ?? [], brandsOn(post.images) ?? []).slice(0, CAPTION_LIMIT)
+  await updatePost(toId, {
+    images: joinSlides(post.images, images), caption, status: 'ready',
+    pieces: [...post.pieces, ...pieces].filter((p, i, all) => all.findIndex((x) => x.item_id === p.item_id) === i).slice(0, 30),
+  })
+  return {}
+}
+
+/** Slides of one post copied into another draft; the post they came from stays as it is. */
+export async function joinPosts(fromId: string, toId: string, indexes: number[]): Promise<Result> {
+  if (fromId === toId) return { error: 'Choose another post' }
+  const from = await getPost(fromId)
+  if (!from) return { error: 'That post is no longer there' }
+  const slides = from.images.filter((s, i) => indexes.includes(i) && canJoin(s))
+  if (!slides.length) return { error: 'Choose a slide first' }
+  return addImages(toId, slides, from.pieces)
 }
 
 /** Other words on a ready template's slide; the old picture stays until the new one lands. */
@@ -729,7 +775,9 @@ export async function rewriteCaption(postId: string, steer: string | null): Prom
   const first = post.images[0]
   const template = first?.template_id ? await getTemplate(first.template_id) : null
   // A video's caption is about the pieces that lead it, not every piece of every outfit in it.
-  const brands = brandsOn(post.images)
+  // Brand slides added to a post of outfits do not make it a post about brands.
+  const outfits = post.images.some((s) => !s.app && !s.cover && !(s.layout && isBrandLayout(s.layout.layout)))
+  const brands = outfits ? null : brandsOn(post.images)
   const heroes = filmOf(post) ? post.pieces.filter((p) => p.slot === 'anchor') : []
   const caption = await writeCaption({
     // A film with no pieces is an icon's: it is about her, and its title is "The Icon Edit: her name".

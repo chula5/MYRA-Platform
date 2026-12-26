@@ -24,6 +24,8 @@ import PhonesTab, { PhoneEditor } from './PhonesTab'
 import BrandsTab, { Pictures as BrandPictures } from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
 import RedesignPage from './RedesignPage'
+import JoinPost, { joinable } from './JoinPost'
+import { canJoin } from '@/lib/instagram-studio/post-join'
 import AskBar from './AskBar'
 import PostChat from './PostChat'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
@@ -449,7 +451,7 @@ function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave:
 
 // ─── a post ──────────────────────────────────────────────────────────────────
 
-function PostCard({ post, templates, connection, act, projectPhotos, groups, onState, time, onSchedule }: { time: string | null; onSchedule: (json: any) => void; onState: (json: any) => void; post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[]; groups: ProjectPhotoGroup[] }) {
+function PostCard({ post, posts, templates, connection, act, projectPhotos, groups, onState, time, onSchedule }: { time: string | null; onSchedule: (json: any) => void; onState: (json: any) => void; post: StudioPost; posts: StudioPost[]; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[]; groups: ProjectPhotoGroup[] }) {
   const posted = post.status === 'posted'
   const busy = post.status === 'generating' || post.status === 'posting'
   const locked = posted || busy
@@ -479,11 +481,12 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
   // The page being designed again (RedesignPage), and the one whose cross was pressed.
   const [redesignAt, setRedesignAt] = useState<number | null>(null)
   const [crossAt, setCrossAt] = useState<number | null>(null)
-  const shut = () => { setAppEditor(null); setLayoutAt(null); setPhoneAt(null); setPhotosAt(null); setBrandCoverAt(null); setCoverOpen(false); setRedesignAt(null); setCrossAt(null) }
+  const shut = () => { setAppEditor(null); setLayoutAt(null); setPhoneAt(null); setPhotosAt(null); setBrandCoverAt(null); setCoverOpen(false); setRedesignAt(null); setCrossAt(null); setJoining(false) }
   /** One panel at a time; the same button closes it. */
   const open = (on: boolean, show: () => void) => { shut(); if (!on) show() }
   const endsOnApp = !!post.images[post.images.length - 1]?.app?.button
   const [coverOpen, setCoverOpen] = useState(false)
+  const [joining, setJoining] = useState(false)
   const hasCover = !!post.images[0]?.cover
   const ownOutfit = !!post.look_id
 
@@ -575,6 +578,13 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
           )}
           {!locked && !film && (hasCover || post.images.length < CAROUSEL_LIMIT) && !coverOpen && (
             <div className="mt-3"><button type="button" className={hasCover ? BTN_LINE : BTN_DARK} onClick={() => setCoverOpen(true)}>{hasCover ? 'CHANGE THE COVER' : 'ADD A COVER · 5 OPTIONS'}</button></div>
+          )}
+          {!busy && !film && post.images.some(canJoin) && joinable(posts, post.post_id).length > 0 && !joining && (
+            <div className="mt-3"><button type="button" className={BTN_LINE} onClick={() => open(false, () => setJoining(true))}>ADD TO ANOTHER POST</button></div>
+          )}
+          {!busy && joining && (
+            <JoinPost post={post} posts={posts} close={() => setJoining(false)}
+              join={async (toId, indexes) => { if (await act({ action: 'joinPosts', postId: post.post_id, toId, indexes })) { setJoining(false); document.getElementById(`post-${toId}`)?.scrollIntoView({ behavior: 'smooth' }) } }} />
           )}
           {!locked && coverOpen && <CoverPicker post={post} projectPhotos={projectPhotos} act={act} close={() => setCoverOpen(false)} />}
           {!locked && brandCoverAt !== null && post.images[brandCoverAt]?.layout?.layout === 'brand-cover' && (
@@ -907,7 +917,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
           )}
         </>
       ) : tab === 'brands' ? (
-        <BrandsTab first={brandFirst} make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+        <BrandsTab first={brandFirst} posts={state.posts} make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
       ) : tab === 'phones' ? (
         <PhonesTab posts={state.posts} onState={take} openPosts={() => setTab('posts')} />
       ) : tab === 'videos' ? (
@@ -915,7 +925,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
       ) : state.posts.length ? (
         <div className="space-y-6">
           <SchedulePanel posts={state.posts} refresh={reread} canEdit incoming={schedule} onTimes={setTimes} />
-          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} onState={take} time={times[p.post_id] ?? null} onSchedule={setSchedule} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
+          {state.posts.map((p) => <PostCard key={p.post_id} post={p} posts={state.posts} templates={state.templates} connection={state.connection} act={act} onState={take} time={times[p.post_id] ?? null} onSchedule={setSchedule} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
         </div>
       ) : (
         <p className="py-20 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">{working ? 'MAKING YOUR FIRST POST…' : 'NO POSTS YET. MAKE ONE FROM A THEME, OR FROM A TEMPLATE AND AN OUTFIT PHOTO.'}</p>
