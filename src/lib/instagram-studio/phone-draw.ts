@@ -189,12 +189,25 @@ async function lettered(sharp: SharpLib, page: Buffer, p: PhoneSlide): Promise<B
   return sharp(page).composite(layers.filter((l): l is DrawLayer => !!l)).png().toBuffer()
 }
 
+/** The words on a plain colour, and the photograph edge to edge under them, just as it is. */
+async function framed(sharp: SharpLib, p: PhoneSlide): Promise<Buffer> {
+  const set = await setWords(sharp, { ...p, best: false, ...WORD_PLACES['top left'] })
+  const top = set.length ? Math.round(Math.max(...set.map(({ box: b }) => b.top + b.height)) + 52) : 0
+  const whole = p.slot && p.screen ? await inHand(sharp, await read(p.picture!, true), await read(p.screen), p.slot) : await sharp(await read(p.picture!)).rotate().removeAlpha().png().toBuffer()
+  const wide = await sharp(whole).resize({ width: W, kernel: 'lanczos3' }).png().toBuffer({ resolveWithObject: true })
+  const h = Math.min(H - top, wide.info.height)
+  const part = await sharp(wide.data).extract({ left: 0, top: Math.round(((wide.info.height - h) * p.crop) / 100), width: W, height: h }).png().toBuffer()
+  const page = await sharp({ create: { width: W, height: H, channels: 3, background: PHONE_GROUNDS[p.ground] } }).composite([{ input: part, left: 0, top: H - h }]).png().toBuffer()
+  return sharp(await lettered(sharp, page, { ...p, picture: null, slot: null, screen: null, best: false, ...WORD_PLACES['top left'] })).removeAlpha().jpeg({ quality: 93, chromaSubsampling: '4:4:4' }).toBuffer()
+}
+
 /** The page as a JPEG Instagram takes. Throws with a message she can read. */
 export async function composePhone(p: PhoneSlide): Promise<Buffer> {
   const wants = phoneWants(p)
   if (wants) throw new Error(wants)
   const sharp = await loadSharp()
   let page: Buffer
+  if (p.picture && p.framed) return framed(sharp, p)
   if (p.picture && p.slot && p.screen) {
     const page = await inHand(sharp, await read(p.picture, true), await read(p.screen), p.slot)
     return sharp(await lettered(sharp, page, p)).removeAlpha().jpeg({ quality: 93, chromaSubsampling: '4:4:4' }).toBuffer()

@@ -225,12 +225,16 @@ function Setting({ page, set, ...words }: { page: PhoneSlide; set: (over: Partia
         <button type="button" aria-pressed={page.best} className={CHIP(page.best)} onClick={() => set({ best: true })}>BEST SPOT</button>
         {(Object.keys(WORD_PLACES) as (keyof typeof WORD_PLACES)[]).map((k) => { const on = !page.best && page.wordsX === WORD_PLACES[k].wordsX && page.wordsY === WORD_PLACES[k].wordsY; return <button key={k} type="button" aria-pressed={on} className={CHIP(on)} onClick={() => set({ ...WORD_PLACES[k], best: false })}>{k.toUpperCase()}</button> })}
       </div>
+      {page.picture && <div className="flex flex-wrap items-center gap-2">
+        <button type="button" aria-pressed={page.framed} className={CHIP(page.framed)} onClick={() => set({ framed: !page.framed, ...(page.framed ? {} : { big: true }) })}>WORDS ABOVE THE PICTURE</button>
+        {page.framed && (Object.keys(PHONE_GROUNDS) as PhoneGround[]).map((g) => <button key={g} type="button" aria-pressed={page.ground === g} className={CHIP(page.ground === g)} onClick={() => set({ ground: g })}>{g.toUpperCase()}</button>)}
+      </div>}
       <button type="button" aria-expanded={fine} className={CHIP(fine)} onClick={() => setFine((f) => !f)}>MOVE THINGS EXACTLY</button>
       {fine && (
         <div className="space-y-3 rounded-[12px] border border-[#E2E0DB] p-4">
           {page.screen && !page.slot && <>{SLIDE('PHONE ACROSS', page.x, 10, 90, (x) => set({ x }))}{SLIDE('PHONE DOWN', page.y, -10, 80, (y) => set({ y }))}{SLIDE('PHONE SIZE', page.size, 20, 60, (size) => set({ size }))}</>}
           {SLIDE('WORDS ACROSS', page.wordsX, 4, 80, (wordsX) => set({ wordsX, best: false }))}{SLIDE('WORDS DOWN', page.wordsY, 3, 94, (wordsY) => set({ wordsY, best: false }))}
-          {page.picture && !page.slot && SLIDE('PICTURE CROP', page.crop, 0, 100, (crop) => set({ crop }))}
+          {page.picture && (page.framed || !page.slot) && SLIDE('PICTURE CROP', page.crop, 0, 100, (crop) => set({ crop }))}
           <div className="flex flex-wrap gap-2 pt-1">
             {(['auto', 'black', 'white'] as PhoneInk[]).map((k) => <button key={k} type="button" aria-pressed={page.ink === k} className={CHIP(page.ink === k)} onClick={() => set({ ink: k })}>{k === 'auto' ? 'MYRA PICKS' : `${k.toUpperCase()} WORDS`}</button>)}
             <button type="button" aria-pressed={page.big} className={CHIP(page.big)} onClick={() => set({ big: !page.big })}>BIG TITLE</button>

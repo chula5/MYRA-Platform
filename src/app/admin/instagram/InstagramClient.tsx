@@ -1,6 +1,6 @@
 'use client'
 
-// INSTAGRAM STUDIO. The tabs (BRANDS, posts that introduce brands, is ./BrandsTab; PHONE SCREENS, an app screen on a phone over a wardrobe picture, is ./PhonesTab): THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
+// INSTAGRAM STUDIO. The tabs (BRANDS, posts that introduce brands, is ./BrandsTab; PHONE SCREENS, an app screen on a phone over a wardrobe picture, is ./PhonesTab; WRITING, carousels carried by their words, is ./WritingTab): THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
 // template, pick an outfit photo, GENERATE), VIDEOS (a theme or an icon → a film of it;
 // ./reels/VideosTab) and POSTS (each draft with its pictures or its video, pieces and caption,
 // and the POST button). Any picture post can end on the APP SLIDE (a phone showing the app, a
@@ -21,6 +21,7 @@ import SchedulePanel from './SchedulePanel'
 import { PostTags, ScheduleButton } from './PostTiming'
 import CoverPicker from './CoverPicker'
 import PhonesTab, { PhoneEditor } from './PhonesTab'
+import WritingTab from './WritingTab'
 import BrandsTab, { Pictures as BrandPictures } from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
 import RedesignPage from './RedesignPage'
@@ -693,7 +694,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   initial: StudioState; groups: ProjectPhotoGroup[]; photosError: string | null; notice: { error: string | null; connected: boolean }
 }) {
   const [state, setState] = useState(initial)
-  const [tab, setTab] = useState<'themes' | 'ways' | 'make' | 'brands' | 'phones' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
+  const [tab, setTab] = useState<'themes' | 'ways' | 'make' | 'brands' | 'phones' | 'writing' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
   /** The brand slide chosen on MAKE A POST, for the BRANDS tab to open with. */
   const [brandFirst, setBrandFirst] = useState<LayoutId | null>(null)
@@ -830,6 +831,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <button type="button" className={TAB(tab === 'make')} onClick={() => setTab('make')}>MAKE A POST</button>
         <button type="button" className={TAB(tab === 'brands')} onClick={() => { setBrandFirst(null); setTab('brands') }}>BRANDS</button>
         <button type="button" className={TAB(tab === 'phones')} onClick={() => setTab('phones')}>PHONE SCREENS</button>
+        <button type="button" className={TAB(tab === 'writing')} onClick={() => setTab('writing')}>WRITING</button>
         <button type="button" className={TAB(tab === 'videos')} onClick={() => setTab('videos')}>VIDEOS</button>
         <button type="button" className={TAB(tab === 'posts')} onClick={() => setTab('posts')}>POSTS <span className="opacity-60">{state.posts.length}</span>{drafts > 0 && <span className="opacity-60"> · {drafts} DRAFT{drafts === 1 ? '' : 'S'}</span>}</button>
       </div>
@@ -920,6 +922,8 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <BrandsTab first={brandFirst} posts={state.posts} make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
       ) : tab === 'phones' ? (
         <PhonesTab posts={state.posts} onState={take} openPosts={() => setTab('posts')} />
+      ) : tab === 'writing' ? (
+        <WritingTab groups={groups} onState={take} openPosts={() => setTab('posts')} />
       ) : tab === 'videos' ? (
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (

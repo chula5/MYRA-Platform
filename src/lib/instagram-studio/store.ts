@@ -18,6 +18,8 @@ import { composeLayout } from './layout-draw'
 import { composePhone } from './phone-draw'
 import { PHONE_SLIDE_NAME, cleanPhone, phoneWants, phoneWords, type PhoneSlide } from './phone-slide'
 import { WARDROBE_POST, isWardrobeLayout, cleanLayout, sharedPiece, waysTitle, wornWith, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type LayoutPiece, type PostLayout } from './layouts'
+import { LOOKS as WRITING_LOOKS } from './writing-pictures'
+import type { WritingSlide } from './writing'
 import { themeCaption } from './cover-store'
 import { piecesInPhotos } from './look-change'
 import { APP_SLIDE_NAME, DEFAULT_APP_SLIDE, appSlideTitle, type AppSlide } from './app-views'
@@ -337,6 +339,46 @@ export async function createPhonePost(input: { slides: unknown[]; caption?: stri
   })
   const { data, error } = await db().from('instagram_post').insert({
     project_title: slides[0].title || 'The MYRA app', photo_url: images[0].url, pieces: [], images, caption: caption.slice(0, CAPTION_LIMIT), status: 'ready',
+  }).select('post_id').single()
+  return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : { postId: String(data.post_id) }
+}
+
+/** A WRITING carousel (writing.ts) made a draft: its slides drawn, several kinds in one post, with her words and caption. */
+export async function createWritingPost(input: { name: string; slides: WritingSlide[]; caption: string; looks: { url: string; lookId: string }[] }): Promise<Result & { postId?: string }> {
+  const { slides } = input
+  if (!slides.length) return { error: 'There are no slides in it' }
+  if (slides.length > CAROUSEL_LIMIT) return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
+  const wants = slides.map((s) => ('phone' in s ? phoneWants(s.phone) : 'layout' in s ? layoutWants(s.layout) : null))
+  const lacking = wants.findIndex(Boolean)
+  if (lacking >= 0) return { error: `Slide ${lacking + 1}: ${wants[lacking]}` }
+  // The outfits in it, so the caption, the brand tags and CHANGE AN OUTFIT know what is worn. A
+  // photograph this page came with is known to be hers; any other has to be a project's.
+  const own = new Map<string, string>(Object.values(WRITING_LOOKS).map((l) => [l.url, l.lookId]))
+  const lookOf = new Map(input.looks.map((l) => [l.url, l.lookId]))
+  const urls = Array.from(new Set(slides.flatMap((s) => ('layout' in s ? s.layout.photos : []))))
+  const found = await Promise.all(urls.map(async (url) => getLookPhoto(own.get(url) ?? lookOf.get(url) ?? '', url).catch(() => null)))
+  if (urls.some((u, i) => !found[i] && !own.has(u))) return { error: 'One of those photos is no longer one of the project\'s photos' }
+  const pieces = found.flatMap((l) => l?.pieces ?? []).filter((p, i, all) => all.findIndex((x) => x.item_id === p.item_id) === i).slice(0, 60)
+  const images: PostImage[] = new Array(slides.length)
+  try {
+    const stamp = Date.now()
+    let next = 0
+    // Three at a time: quick enough for one press, light enough for the server.
+    await Promise.all([0, 1, 2].map(async () => {
+      while (next < slides.length) {
+        const i = next++, s = slides[i]
+        if ('app' in s) { images[i] = await drawnAppSlide(s.app); continue }
+        const url = await uploadImageBytesToCloudinary('phone' in s ? await composePhone(s.phone) : await composeLayout(s.layout), 'image/jpeg', { folder: 'instagram-posts', publicId: `writing-${i + 1}-${stamp}-${Math.random().toString(36).slice(2, 7)}` })
+        if (!url) throw new Error('The picture was drawn but could not be saved')
+        images[i] = 'phone' in s ? phoneImage(s.phone, url) : layoutImage(s.layout, url)
+      }
+    }))
+  } catch (err) {
+    console.error('[instagram-studio] writing', err)
+    return { error: said(err, 'The slides could not be drawn') }
+  }
+  const { data, error } = await db().from('instagram_post').insert({
+    project_title: input.name || 'Writing', photo_url: urls[0] ?? images[0].url, pieces, images, caption: input.caption.trim().slice(0, CAPTION_LIMIT), status: 'ready',
   }).select('post_id').single()
   return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : { postId: String(data.post_id) }
 }

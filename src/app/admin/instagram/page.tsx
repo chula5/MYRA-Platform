@@ -18,7 +18,7 @@ export default async function InstagramStudioPage({ searchParams }: { searchPara
           THEMES brings in ideas for posts every morning; press one and MYRA composes outfits around it. Or choose a template and an outfit photo:
           MYRA remakes the template with that outfit and writes the caption. Any draft can be given a cover, chosen from five. Under VIDEOS, a theme
           or an icon becomes a short film. 3 WAYS
-          styles one piece for three occasions and makes the posts in batches. PHONE SCREENS puts any screen of the app on a phone over a wardrobe picture. Nothing goes to Instagram until you press POST or give it a time.
+          styles one piece for three occasions and makes the posts in batches. PHONE SCREENS puts any screen of the app on a phone over a wardrobe picture. WRITING holds carousels carried by their words. Nothing goes to Instagram until you press POST or give it a time.
         </p>
       </div>
       <InstagramClient

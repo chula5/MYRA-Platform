@@ -13,6 +13,7 @@
 // Nothing here is generated, so the same choices always draw the same picture.
 
 import 'server-only'
+import { loadSharp } from './cover-draw'
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { createElement as h } from 'react'
@@ -104,7 +105,7 @@ const ROOM_LIGHT = svg('<defs><radialGradient id="l" cx="50%" cy="36%" r="78%"><
 
 /** The slide as a JPEG Instagram takes. Throws with a message she can read. */
 export async function composeAppSlide(slide: AppSlide): Promise<Buffer> {
-  const sharp = (await import('sharp')).default
+  const sharp = (await loadSharp()) as unknown as Sharp
   const ground = APP_GROUNDS[slide.ground]
   const view = appView(slide.view)
   const kicker = slide.kicker?.trim().toUpperCase() || null

@@ -12,7 +12,7 @@
 // No server code here, so the page can import it. Drawing is layout-draw.ts.
 
 export type LayoutId =
-  | 'photo' | 'halves' | 'card' | 'four' | 'four-captions' | 'six' | 'edit-five' | 'hero-four'
+  | 'photo' | 'beside' | 'halves' | 'card' | 'four' | 'four-captions' | 'six' | 'edit-five' | 'hero-four'
   | 'fold-out' | 'polaroid' | 'glass' | 'phone' | 'shop-look' | 'binder' | 'across' | 'prints'
   | 'logo-big' | 'logo-soft' | 'logo-four'
   | 'ways-row' | 'ways-wall' | 'ways-sheet' | 'ways-paper' | 'ways-one'
@@ -65,6 +65,8 @@ export function seasonNow(d = new Date()): string {
 
 export const LAYOUTS: LayoutDef[] = [
   { id: 'photo', label: 'One photo', about: 'The photograph, the logo top left, two lines bottom left', photos: 1, min: 1, pieces: 0, kicker: 'NEW IN', title: 'THE CHECK JACKET', kickerLabel: 'SMALL LINE', titleLabel: 'TITLE', live: true },
+  // Asked for 2026-12-26 with her old text carousels: "make them better and visual".
+  { id: 'beside', label: 'Big words and a look', about: 'A big headline with one full look standing under it, hair to shoes', photos: 1, min: 1, pieces: 0, kicker: 'THURSDAY, 7PM', title: 'WHERE ARE YOU GOING?', kickerLabel: 'SMALL LINE', titleLabel: 'BIG TITLE', live: true },
   { id: 'halves', label: 'Two halves', about: 'Two photographs side by side, front and back', photos: 2, min: 2, pieces: 0, kicker: 'NEW IN', title: 'THE WIDE LEG', kickerLabel: 'SMALL LINE', titleLabel: 'TITLE', live: true },
   { id: 'card', label: 'Close-up card', about: 'The photograph as a card on its own close-up', photos: 1, min: 1, pieces: 0, kicker: 'THE EDIT', title: 'THE LEOPARD COAT', kickerLabel: 'SMALL LINE', titleLabel: 'TITLE', live: true },
   { id: 'four', label: 'Four', about: 'Four looks, two by two, the words underneath', photos: 4, min: 4, pieces: 0, kicker: 'A NEW APPROACH', title: 'SARTORIAL STAPLES', kickerLabel: 'SMALL LINE', titleLabel: 'TITLE', live: true },
@@ -245,7 +247,7 @@ export function layoutWants(l: PostLayout): string | null {
 }
 
 /** The words a slide is known by in the carousel strip. */
-export const layoutWords = (l: PostLayout): string => [l.kicker, l.title].filter(Boolean).join(' · ') || l.captions.filter(Boolean).join(' · ')
+export const layoutWords = (l: PostLayout): string => (l.layout === 'beside' ? [l.title, l.kicker?.replace(/ \/ /g, ' ')] : [l.kicker, l.title]).filter(Boolean).join(' · ') || l.captions.filter(Boolean).join(' · ')
 
 // ─── which template suits a set of photographs ───────────────────────────────
 
