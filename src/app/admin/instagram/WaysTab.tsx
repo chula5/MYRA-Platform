@@ -11,6 +11,7 @@ import { LAYOUTS, layoutExample } from '@/lib/instagram-studio/layouts'
 import ItemPickerModal, { type PickerOption } from '@/components/admin/ItemPickerModal'
 import { OCCASIONS, WAYS_LAYOUTS, WAYS_MOST, WAYS_THEMES, chosenLook, flick, madeInstead, madeWith, type WaysFound, type WaysLayout, type WaysLook, type WaysPost, type WaysState, type WaysUndo } from '@/lib/instagram-studio/ways-themes'
 import SchedulePanel from './SchedulePanel'
+import WaysWall from './WaysWall'
 
 const WAYS_API = '/api/admin/instagram/ways'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -26,10 +27,13 @@ const needsPhoto = (l: WaysLook | null) => !!l && !l.photo && !l.shooting
 
 const PIECE_BTN = 'rounded-full bg-white px-3 py-1.5 text-[11px] tracking-[0.1em] text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white'
 
+/** The most other outfits shown under one. */
+const SPARES = 6
+
 /** One way: the outfit, on a model once photographed, or its pieces to swap, take out and add to; and the others MYRA built. */
-function Way({ occasion, looks, look, taken, busy, show, swap, remove, add, again }: {
+function Way({ occasion, looks, look, taken, busy, show, swap, remove, add, again, refuse }: {
   occasion: string; looks: WaysLook[]; look: WaysLook | null; /** The outfits the other two ways are showing. */ taken: string[]; busy: boolean
-  show: (id: string) => void; swap: (p: PhotoPiece) => void; remove: (p: PhotoPiece) => void; add: () => void; again: () => void
+  show: (id: string) => void; swap: (p: PhotoPiece) => void; remove: (p: PhotoPiece) => void; add: () => void; again: () => void; refuse: () => void
 }) {
   const [open, setOpen] = useState<string | null>(null)
   const touch = useRef<number | null>(null)
@@ -49,7 +53,7 @@ function Way({ occasion, looks, look, taken, busy, show, swap, remove, add, agai
       <div className={`relative overflow-hidden rounded-[10px] bg-white ring-1 ring-[#E2E0DB] ${pieces ? 'min-h-[200px]' : 'aspect-[2/3]'}`} title={look && !pieces ? pieceLine(look) : undefined}
         onTouchStart={(e) => { touch.current = e.touches[0].clientX }}
         onTouchEnd={(e) => { const by = touch.current === null ? 0 : e.changedTouches[0].clientX - touch.current; touch.current = null; if (Math.abs(by) > 45 && free.length > 1) step(by < 0 ? 1 : -1) }}>
-        {!look ? <span className="flex h-full items-center justify-center px-4 text-center text-[12px] text-[#0A0A0A] normal-case">Nothing in the library worked for this</span>
+        {!look ? <span className="flex h-full items-center justify-center px-4 text-center text-[12px] text-[#0A0A0A] normal-case">No outfit left for this. Regenerate for others</span>
           // eslint-disable-next-line @next/next/no-img-element
           : !pieces ? <img src={thumbUrl(look.photo!, 700)} alt={`${occasion}: ${pieceLine(look)}`} className="h-full w-full object-cover" />
           : <div className="grid grid-cols-2 gap-2 p-3">
@@ -72,13 +76,32 @@ function Way({ occasion, looks, look, taken, busy, show, swap, remove, add, agai
             </div>}
         {!pieces && free.length > 1 && <>{arrow(-1, true)}{arrow(1, true)}</>}
         {beside.map((u) => <link key={u} rel="prefetch" as="image" href={thumbUrl(u, 700)} />)}
+        {look && <button type="button" disabled={busy} onClick={refuse} aria-label={`Not this outfit for ${occasion}`} title="Not this one" className="absolute right-2 top-2 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white text-[20px] leading-none text-[#0A0A0A] ring-1 ring-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white disabled:opacity-40">×</button>}
         {look?.shooting && <span className="absolute inset-x-0 bottom-0 bg-white/90 py-1.5 text-center text-[11px] tracking-[0.12em] text-[#0A0A0A]">PHOTOGRAPH ON ITS WAY</span>}
       </div>
       {look?.shootError && !look.photo && !look.shooting && <p className="mt-1.5 text-[12px] text-[#B83A3A] normal-case">The photograph did not come out. Photograph it again, or try another outfit.</p>}
       {free.length > 1 && (
+        <div className="mt-3">
+          <p className="mb-1.5 text-[11px] tracking-[0.1em] text-[#0A0A0A]">SWAP THE WHOLE OUTFIT</p>
+          <div className="grid grid-cols-3 gap-2">
+            {free.filter((l) => l !== look).slice(0, SPARES).map((l) => (
+              <button key={l.lookId} type="button" title={pieceLine(l)} aria-label={`Use this outfit for ${occasion}: ${pieceLine(l)}`} onClick={() => { setOpen(null); show(l.lookId) }} className="aspect-[3/4] overflow-hidden rounded-[8px] bg-white ring-1 ring-[#E2E0DB] hover:ring-2 hover:ring-[#0A0A0A]">
+                {l.photo
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={thumbUrl(l.photo, 240)} alt="" className="h-full w-full object-cover" />
+                  : <span className="grid h-full grid-cols-2 gap-0.5 p-1">{l.pieces.slice(1, 5).map((p, i) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img key={`${p.item_id}-${i}`} src={thumbUrl(p.image_url, 160)} alt="" className="h-full min-h-0 w-full object-contain" />
+                    ))}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {free.length > 1 && (
         <div className="mt-2 flex items-center justify-center gap-3">
           {pieces && arrow(-1, false)}
-          <span className="text-[12px] text-[#0A0A0A]" aria-live="polite">OUTFIT {at + 1} OF {free.length}</span>
+          <span className="text-[12px] text-[#0A0A0A]" aria-live="polite">OUTFIT {at + 1} OF {free.length}{look?.checked ? ' · CHECKED' : ''}</span>
           {pieces && arrow(1, false)}
         </div>
       )}
@@ -136,7 +159,7 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
   /** What each post can take back, latest last. */
   const [undos, setUndos] = useState<Record<string, { undo: WaysUndo; shown: Record<string, string> }[]>>({})
 
-  const take = useCallback((j: any) => { if (Array.isArray(j?.runs)) setState({ runs: j.runs, shootsHere: !!j.shootsHere }) }, [])
+  const take = useCallback((j: any) => { if (Array.isArray(j?.runs)) setState({ runs: j.runs, shootsHere: !!j.shootsHere, spent: j.spent }) }, [])
   const reread = useCallback(async () => { try { const r = await fetch(WAYS_API, { cache: 'no-store' }); if (r.ok) take(await r.json()) } catch { /* the next look tries again */ } }, [take])
   useEffect(() => { void reread() }, [reread])
 
@@ -159,11 +182,28 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
     setBusy(null)
   }
   const regenerate = async (p: WaysPost, way: string | null) => {
-    setError(null); setBusy('FINDING OTHER OUTFITS…')
+    setError(null); setBusy('FINDING AND CHECKING OTHERS… ABOUT A MINUTE')
     const was = showing(p)
     const j = await send({ action: 'regenerate', projectId: p.projectId, index: p.index, way: way ?? '' })
     if (j?.show) { setShown((s) => ({ ...s, ...Object.fromEntries(Object.entries(j.show as Record<string, string>).map(([w, id]) => [`${p.key}:${w}`, id])) })); setUndos((u) => ({ ...u, [p.key]: [...(u[p.key] ?? []), { undo: j.undo, shown: was }] })) }
     setBusy(null)
+  }
+  const refuse = async (p: WaysPost, way: string, look: WaysLook) => {
+    setError(null); setBusy('TAKING IT OUT…')
+    const was = showing(p)
+    const j = await send({ action: 'refuse', lookId: look.lookId })
+    if (j) { setShown((s) => { const n = { ...s }; delete n[`${p.key}:${way}`]; return n }); if (j.undo) setUndos((u) => ({ ...u, [p.key]: [...(u[p.key] ?? []), { undo: j.undo, shown: was }] })) }
+    setBusy(null)
+  }
+  const [wall, setWall] = useState(false)
+  const closeWall = useCallback(() => setWall(false), [])
+  /** The pieces she tapped: one press, and MYRA settles the occasions. */
+  const styleWall = async (pieces: WaysFound[]) => {
+    setError(null); setBusy('STARTING…')
+    const names = Array.from(new Set(pieces.map((p) => p.brand).filter(Boolean))).slice(0, 3).join(', ')
+    await send({ action: 'start', title: `${pieces.length} pieces: ${names}`, ask: 'pieces she chose', occasions: [], itemIds: pieces.map((p) => p.item_id) })
+    setBusy(null); setWall(false)
+    setTimeout(() => document.getElementById('ways-outfits')?.scrollIntoView({ behavior: 'smooth' }), 50)
   }
   const undo = async (p: WaysPost) => {
     const last = (undos[p.key] ?? []).slice(-1)[0]
@@ -230,7 +270,8 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
 
       <section>
         <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">1 · THE PIECE</h2>
-        <p className="mt-1 text-[13px] text-[#0A0A0A] normal-case">Type a brand, a piece or a type of piece, or choose a theme. MYRA styles each piece three ways.</p>
+        <p className="mt-1 text-[13px] text-[#0A0A0A] normal-case">Tap the pieces you like, type one, or choose a theme. MYRA styles each piece three ways.</p>
+        <button type="button" className="mt-4 rounded-full bg-[#0A0A0A] px-8 py-4 text-[14px] tracking-[0.12em] text-white hover:opacity-85 disabled:opacity-40" disabled={!!busy} onClick={() => setWall(true)}>CHOOSE FROM ALL THE PIECES</button>
         <form className="mt-4 max-w-[720px]" onSubmit={(e) => { e.preventDefault(); if (!busy && total) void start() }}>
           <input type="search" className="w-full rounded-full border border-[#0A0A0A] bg-white px-6 py-3.5 text-[15px] text-[#0A0A0A] normal-case placeholder:text-[#0A0A0A]/60 focus:outline-none focus:ring-1 focus:ring-[#0A0A0A]" value={own} maxLength={60} placeholder="Toteme coat, burgundy skirt, silk blouse" aria-label="Search for a piece" onChange={(e) => setOwn(e.target.value)} />
         </form>
@@ -314,7 +355,8 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">4 · THE OUTFITS</h2>
-            <p className="mt-1 max-w-[820px] text-[13px] text-[#0A0A0A] normal-case">Six outfits for each piece: flick through them with the arrows and leave the three you want showing. Point at a piece to swap or remove it, or regenerate. Then photograph them. Each post needs all three photographs.{state && !state.shootsHere && ' Photographs are taken by MYRA on your Mac: they wait here until it is running.'}</p>
+            <p className="mt-1 max-w-[820px] text-[13px] text-[#0A0A0A] normal-case">MYRA builds outfits for each piece, looks at the photos, and only shows the ones that hold up. Leave the three you want showing: press another to swap the whole outfit, or the cross for one you do not like, and MYRA learns from it. Then photograph them. Each post needs all three photographs.{state && !state.shootsHere && ' Photographs are taken by MYRA on your Mac: they wait here until it is running.'}</p>
+            {state?.spent && <p className="mt-1 text-[13px] text-[#0A0A0A] normal-case">Checking outfits today: £{(state.spent.pence / 100).toFixed(2)} of £{(state.spent.limit / 100).toFixed(2)}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
             {toShoot.length > 0 && <button type="button" className={toMake.length ? BTN_LINE : BTN_DARK} disabled={!!busy} onClick={() => void photograph(toShoot)}>PHOTOGRAPH ALL · {toShoot.length}</button>}
@@ -327,10 +369,11 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
             <div key={r.projectId} className={`mt-6 min-w-0 ${r.posts.length > 1 ? '2xl:col-span-2' : ''}`}>
               <div className="flex flex-wrap items-baseline gap-4 border-b border-[#E2E0DB] pb-2">
                 <h3 className="text-[13px] tracking-[0.1em] text-[#0A0A0A]">{r.title}</h3>
-                <span className="text-[12px] text-[#0A0A0A] normal-case">{r.status === 'queued' || r.status === 'running' ? `Building outfits: ${r.tried} of ${r.planned} pieces done` : r.error && !r.posts.length ? r.error : `${r.posts.length} piece${r.posts.length === 1 ? '' : 's'}`}</span>
+                <span className="text-[12px] text-[#0A0A0A] normal-case">{r.status === 'queued' || r.status === 'running' ? `Building outfits: ${r.tried} of ${r.planned} pieces done` : r.status === 'paused' && r.error ? `${r.tried} of ${r.planned} pieces done. ${r.error}` : r.error && !r.posts.length ? r.error : `${r.posts.length} piece${r.posts.length === 1 ? '' : 's'}`}</span>
                 <a className={`${LINK} ml-auto`} href={`/admin/outfit-review/projects/${r.projectId}`}>OPEN IN OUTFIT REVIEW</a>
                 {!r.posts.some((p) => p.ways.some((w) => w.looks.some((l) => l.chosen))) && r.status !== 'running' && <button type="button" className={LINK} disabled={!!busy} onClick={() => void send({ action: 'remove', projectId: r.projectId })}>REMOVE</button>}
               </div>
+              {r.notes.length > 0 && <ul className="mt-3 space-y-1">{r.notes.map((n) => <li key={n} className="text-[13px] text-[#0A0A0A] normal-case">{n}.</li>)}</ul>}
               <div className={`mt-4 grid grid-cols-1 gap-6 ${r.posts.length > 1 ? '2xl:grid-cols-2' : ''}`}>
                 {r.posts.map((p) => {
                   const looks = looksOf(p), whole = looks.every(Boolean), left = looks.filter(needsPhoto) as WaysLook[]
@@ -353,7 +396,7 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
                       <div className="grid grid-cols-1 gap-6 sm:grid-cols-3 sm:gap-3">
                         {p.ways.map((w, i) => <Way key={w.occasion} occasion={w.occasion} looks={w.looks} look={looks[i]} taken={looks.filter((l, n) => l && n !== i).map((l) => l!.lookId)} busy={!!busy} show={(id) => setShown((s) => ({ ...s, [`${p.key}:${w.occasion}`]: id }))}
                           swap={(out) => setPicking({ post: p, way: w.occasion, look: looks[i]!, out })} remove={(out) => void change(p, w.occasion, looks[i]!, { out: out.item_id })}
-                          add={() => setPicking({ post: p, way: w.occasion, look: looks[i]!, out: null })} again={() => void regenerate(p, w.occasion)} />)}
+                          add={() => setPicking({ post: p, way: w.occasion, look: looks[i]!, out: null })} again={() => void regenerate(p, w.occasion)} refuse={() => void refuse(p, w.occasion, looks[i]!)} />)}
                       </div>
                     </div>
                   )
@@ -363,6 +406,7 @@ export default function WaysTab({ posts, onPosted, openPosts }: { posts: StudioP
           ))}</div>}
       </section>
 
+      {wall && <WaysWall busy={busy} onClose={closeWall} onStyle={(p) => void styleWall(p)} />}
       {picking && (
         <ItemPickerModal
           title={picking.out ? `SWAP ${picking.out.name.toUpperCase().slice(0, 60)}` : 'ADD A PIECE'} mode={picking.out ? 'swap' : 'add'}
