@@ -34,7 +34,7 @@ export type EditorialPose = {
   /** Only for outfits with a coat or jacket (hands in its pockets). */
   needsOuterwear?: boolean
 }
-export type EditorialScene = { key: string; bg: string; pose: string }
+export type EditorialScene = { key: string; bg: string; pose: string; /** Described in words only: it has no reference picture. */ words?: boolean }
 export type EditorialModel = { key: string; age: number; size: 6 | 8 | 10; text: string }
 
 export const BACKGROUNDS: Record<string, EditorialBackground> = {
@@ -63,6 +63,17 @@ export const BACKGROUNDS: Record<string, EditorialBackground> = {
     text: 'a plain pale grey-white studio wall that falls off to a darker grey vignette at the edges, with a pale floor; HARD on-camera flash from directly in front, so the figure is brightly and flatly lit with glossy highlights, and a dark hard-edged shadow hugs the outline of the figure on the wall right behind her; snapshot-like, crisp, slightly cool',
   },
 }
+
+/**
+ * Three outfits on one 3 WAYS look sheet have to read as one shoot, so they never take the rotation's
+ * coloured walls and walking poses: one near-white set, standing still and front on.
+ */
+const SHEET_BACKGROUND: EditorialBackground = {
+  key: 'sheet', label: 'Near-white, for look sheets',
+  text: 'a seamless near-white studio (#F4F4F4), wall and floor the same tone with no floor line, no corner and no vignette; soft, bright, even light from the front, crisp and clear with true colours and deep blacks; only a faint soft shadow at her feet and nothing on the wall behind her',
+}
+BACKGROUNDS.sheet = SHEET_BACKGROUND
+export const SHEET_SCENES: EditorialScene[] = ['straight', 'baglow', 'onepocket'].map((pose) => ({ key: `sheet-${pose}`, bg: 'sheet', pose, words: true }))
 
 export const POSES: Record<string, EditorialPose> = {
   threequarter: {

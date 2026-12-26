@@ -55,7 +55,7 @@ function Inside({ post, chosen, toggle, close, edit }: { post: StudioPost; chose
   )
 }
 
-export default function SchedulePanel({ posts, all, refresh, canEdit, incoming, onTimes }: {
+export default function SchedulePanel({ posts, all, refresh, canEdit, title = 'SCHEDULE', large = false, incoming, onTimes }: {
   posts: StudioPost[]
   /** Every post in the studio, for the grid, when `posts` is only some of them. */
   all?: StudioPost[]
@@ -63,6 +63,9 @@ export default function SchedulePanel({ posts, all, refresh, canEdit, incoming, 
   refresh?: () => Promise<void> | void
   /** The posts' own cards are on this page, to edit them. */
   canEdit?: boolean
+  title?: string
+  /** Big enough to judge a post by, for posts that are one slide. */
+  large?: boolean
   /** The schedule as it came back when a post's own card changed it. */
   incoming?: unknown
   /** Told the times whenever they are read, for the cards. */
@@ -139,7 +142,7 @@ export default function SchedulePanel({ posts, all, refresh, canEdit, incoming, 
       <div className="min-w-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">SCHEDULE</h2>
+          <h2 className="text-[14px] tracking-[0.1em] text-[#0A0A0A]">{title}</h2>
           <p className="mt-1 max-w-[760px] text-[13px] text-[#0A0A0A] normal-case">Click a post to see inside it. Press its circle to choose it, in the order they should go up, then set the days and times. Each one goes to Instagram by itself, within {15} minutes of its time.</p>
         </div>
         <div className="flex gap-4">
@@ -150,7 +153,7 @@ export default function SchedulePanel({ posts, all, refresh, canEdit, incoming, 
       {(setup || blocked) && <p className="mt-3 text-[13px] text-[#B83A3A] normal-case">{setup ?? `${blocked}. You can set times now, but nothing will go up until it is connected.`}</p>}
       {error && <p className="mt-3 text-[13px] text-[#B83A3A] normal-case" role="alert">{error}</p>}
 
-      <div className="mt-4 grid grid-flow-row-dense grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
+      <div className={`mt-4 grid grid-flow-row-dense ${large ? 'grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4' : 'grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3'}`}>
         {[...set, ...waiting].map((p) => {
           const n = going.indexOf(p.post_id), slot = n >= 0 ? slots[n] : null, has = times?.[p.post_id]
           return (
@@ -159,7 +162,7 @@ export default function SchedulePanel({ posts, all, refresh, canEdit, incoming, 
               <button type="button" aria-expanded={opened === p.post_id} aria-label={`See inside ${nameOf(p)}`} onClick={() => setOpened(opened === p.post_id ? null : p.post_id)} title={nameOf(p)}
                 className={`relative block w-full overflow-hidden rounded-[10px] bg-[#F2F2F0] ring-offset-2 ${n >= 0 ? 'ring-2 ring-[#0A0A0A]' : 'hover:ring-1 hover:ring-[#A8A8A4]'}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={thumbUrl(p.images.find((s) => s.url)!.url, 400)} alt={nameOf(p)} className="aspect-[4/5] w-full object-cover" />
+                <img src={thumbUrl(p.images.find((s) => s.url)!.url, large ? 900 : 400)} alt={nameOf(p)} className="aspect-[4/5] w-full object-cover" />
               </button>
               <button type="button" aria-pressed={n >= 0} aria-label={`${n >= 0 ? 'Take out' : 'Choose'} ${nameOf(p)}`} onClick={() => toggle(p.post_id)} className="absolute right-0 top-0 p-2">
                 <span className={`flex h-7 w-7 items-center justify-center rounded-full border text-[12px] ${n >= 0 ? 'border-white bg-[#0A0A0A] text-white' : 'border-[#0A0A0A] bg-white/90 text-[#0A0A0A] hover:bg-white'}`}>{n >= 0 ? n + 1 : '+'}</span>

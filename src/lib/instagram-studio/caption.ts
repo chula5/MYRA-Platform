@@ -21,7 +21,13 @@ When example captions are given they outrank everything above: match their lengt
 With no examples: one or two short lines about the look, a blank line, then each piece on its own line as BRAND in capitals, then what it is. No hashtags, no emoji.
 
 Name only pieces from the list you are given, with the brand spelt as given. Never invent a price, a fabric or a detail that is not in the list.
-Reply with the caption only: no quotation marks, no preamble.`
+Put the finished caption, and nothing else, between <caption> and </caption>: no quotation marks, no preamble, and never a word about the examples or how you chose.`
+
+/** Only what is inside the marks is the caption: once the model’s own notes about the examples were kept with it (2026-12-25). */
+export function markedCaption(reply: string): string | null {
+  const inside = Array.from(reply.matchAll(/<caption>([\s\S]*?)<\/caption>/gi)).pop()?.[1]
+  return inside?.trim().replace(/^["\u201c]|["\u201d]$/g, '').trim() || null
+}
 
 export function plainCaption(pieces: PhotoPiece[]): string {
   return pieces.map((p) => [p.brand?.toUpperCase(), p.name].filter(Boolean).join(' ')).filter(Boolean).join('\n')
@@ -61,9 +67,12 @@ export async function writeCaption(input: {
     // The model thinks before it writes and the thinking counts against max_tokens: at 700 a
     // caption could stop mid-word (2026-12-20, "…KALLMEY"). Room to spare, little thinking asked
     // for, and a caption that still ran out of room is not used.
-    const response = await client.messages.create({ model: MODEL, max_tokens: 4000, output_config: { effort: 'low' }, system: VOICE, messages: [{ role: 'user', content: brief }] })
-    const text = response.content.filter((b) => b.type === 'text').map((b: any) => b.text).join('\n').trim().replace(/^["“]|["”]$/g, '')
-    return text && response.stop_reason !== 'max_tokens' ? text.slice(0, CAPTION_LIMIT) : fallback
+    for (let go = 0; go < 2; go++) {
+      const response = await client.messages.create({ model: MODEL, max_tokens: 4000, output_config: { effort: 'low' }, system: VOICE, messages: [{ role: 'user', content: brief }] })
+      const text = response.stop_reason === 'max_tokens' ? null : markedCaption(response.content.filter((b) => b.type === 'text').map((b: any) => b.text).join('\n'))
+      if (text) return text.slice(0, CAPTION_LIMIT)
+    }
+    return fallback
   } catch (err) {
     console.error('[instagram-studio] caption', err)
     return fallback

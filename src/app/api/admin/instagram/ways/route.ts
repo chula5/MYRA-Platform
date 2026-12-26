@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
   switch (str(body?.action)) {
     case 'start': error = (await startWays({ title: str(body?.title), ask: str(body?.ask), occasions: list(body?.occasions), mood: typeof body?.mood === 'string' ? body.mood : null, count: Number(body?.count) || 1, itemIds: list(body?.itemIds) })).error; break
     case 'photograph': error = (await photographWays(list(body?.lookIds))).error; break
-    case 'post': { const r = await makeWaysPost(str(body?.projectId), Number(body?.index), list(body?.lookIds), str(body?.layout)); error = r.error; postId = r.postId; break }
+    case 'post': { const r = await makeWaysPost(str(body?.projectId), Number(body?.index), list(body?.lookIds), str(body?.layout), str(body?.instead) || undefined); error = r.error; postId = r.postId; break }
     case 'change': { const { error: e, ...r } = await changeWaysLook(str(body?.lookId), { out: str(body?.out) || undefined, in: body?.in && typeof body.in === 'object' ? body.in : undefined }); error = e; done = r; break }
     case 'regenerate': { const { error: e, ...r } = await regenerate(str(body?.projectId), Number(body?.index), str(body?.way) || null); error = e; done = r; break }
     case 'undo': error = (await undoWays({ lookId: str(body?.undo?.lookId), items: Array.isArray(body?.undo?.items) ? body.undo.items : [], drop: list(body?.undo?.drop), bring: list(body?.undo?.bring) })).error; break

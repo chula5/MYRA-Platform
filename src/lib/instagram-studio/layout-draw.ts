@@ -425,7 +425,7 @@ async function figure(sharp: Sharp, bytes: Buffer): Promise<Figure> {
 const graded = (img: ReturnType<Sharp>) => img.modulate({ saturation: 0.9 }).linear(0.95, 9)
 
 /** The part of her between two heights (0 head, 1 feet), cut to w × h and centred on her. */
-async function partOf(sharp: Sharp, bytes: Buffer, w: number, h: number, from: number, to: number): Promise<Buffer> {
+async function partOf(sharp: Sharp, bytes: Buffer, w: number, h: number, from: number, to: number, asIs = false): Promise<Buffer> {
   const f = await figure(sharp, bytes)
   const tall = f.y1 - f.y0
   let ch = tall * (to - from), cw = (ch * w) / h
@@ -434,7 +434,8 @@ async function partOf(sharp: Sharp, bytes: Buffer, w: number, h: number, from: n
   const cx = f.middle(Math.max(0, from), Math.min(1, to)), cy = f.y0 + (tall * (from + to)) / 2
   const left = Math.min(Math.max(0, cx - cw / 2), f.w - cw), top = Math.min(Math.max(0, cy - ch / 2), f.h - ch)
   const turned = await sharp(bytes).rotate().toBuffer()
-  return graded(sharp(turned).extract({ left: Math.floor(left), top: Math.floor(top), width: Math.floor(cw), height: Math.floor(ch) }).resize(w, h, { fit: 'fill' })).removeAlpha().png().toBuffer()
+  const part = sharp(turned).extract({ left: Math.floor(left), top: Math.floor(top), width: Math.floor(cw), height: Math.floor(ch) }).resize(w, h, { fit: 'fill' })
+  return (asIs ? part : graded(part)).removeAlpha().png().toBuffer()
 }
 
 /**
@@ -997,25 +998,26 @@ async function onSomeone(sharp: Sharp, cut: { png: Buffer; width: number; height
 }
 
 /** The piece on its own: cut out where its shop shows it alone, else come in on it in her own photograph. */
-async function pieceAlone(c: Ctx, w: number, h: number): Promise<{ cut: { png: Buffer; width: number; height: number; lifted: boolean } } | { close: Buffer }> {
+async function pieceAlone(c: Ctx, w: number, h: number, worn?: Promise<Buffer>): Promise<{ cut: { png: Buffer; width: number; height: number; lifted: boolean } } | { close: Buffer }> {
   const piece = c.l.pieces[0]
   // A shop that will not hand its picture over (some refuse a server) is no reason to have no post.
   const cut = piece ? await cutOut(c.sharp, piece, w, h).catch(() => null) : null
-  if (cut?.lifted && !(await onSomeone(c.sharp, cut))) return { cut }
+  if (cut?.lifted && (cut.wall ?? 0) < 0.3 && !(await onSomeone(c.sharp, cut))) return { cut }
   const what = `${c.l.title} ${piece?.name ?? ''}`
   const [from, to] = /skirt|trouser|jean|pant|short/i.test(what) ? [0.36, 0.86] : /shoe|boot|heel|loafer|pump/i.test(what) ? [0.8, 1.03] : /dress|coat/i.test(what) ? [0.1, 0.8] : [0.08, 0.5]
-  return { close: await partOf(c.sharp, await c.photo(0), w, h, from, to) }
+  return { close: await partOf(c.sharp, await (worn ?? c.photo(0)), w, h, from, to, !!worn) }
 }
 
 /** A look sheet: the piece first, then the three ways, each with its occasion when they have different ones. */
 async function drawWaysSheet(c: Ctx): Promise<Buffer> {
   const { sharp } = c
   const HW = W / 2, HH = H / 2
+  const tiles = [0, 1, 2].map((n) => bigLogo({ ...c, l: { ...c.l, kicker: null, title: '' } }, n, { logo: false }))
   const looks = await Promise.all([1, 2, 3].map(async (n) => ({
-    input: await sharp(await bigLogo({ ...c, l: { ...c.l, kicker: null, title: '' } }, n - 1, { logo: false })).resize(HW, HH).png().toBuffer(),
+    input: await sharp(await tiles[n - 1]).resize(HW, HH).png().toBuffer(),
     left: (n % 2) * HW, top: n > 1 ? HH : 0,
   })))
-  const [alone, mark] = await Promise.all([pieceAlone(c, 300, 430), logo(sharp, 'black', 130)])
+  const [alone, mark] = await Promise.all([pieceAlone(c, 300, 430, tiles[0]), logo(sharp, 'black', 130)])
   const base = await canvas(sharp, '#F6F6F6').composite([...looks, ...('cut' in alone
     ? await laid(sharp, alone.cut, HW / 2, 370)
     : [{ input: await sharp(alone.close).resize(300, 430).png().toBuffer(), left: Math.round(HW / 2 - 150), top: 155 }])]).png().toBuffer()
@@ -1197,7 +1199,7 @@ async function paper(sharp: Sharp): Promise<Buffer> {
  * ground seen through a handle goes, and the soft shadow it stood on, and the pale hairline
  * round its edge. A picture that will not lift comes back as `pieceIn` gives it.
  */
-async function cutOut(sharp: Sharp, piece: LayoutPiece, w: number, h: number): Promise<{ png: Buffer; width: number; height: number; lifted: boolean }> {
+async function cutOut(sharp: Sharp, piece: LayoutPiece, w: number, h: number): Promise<{ png: Buffer; width: number; height: number; lifted: boolean; wall?: number }> {
   const bytes = await fetchPicture(piece.image)
   const plain = () => pieceIn(sharp, piece, w, h)
   const src = await sharp(bytes).rotate().resize({ width: 1100, height: 1100, fit: 'inside' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
@@ -1212,8 +1214,11 @@ async function cutOut(sharp: Sharp, piece: LayoutPiece, w: number, h: number): P
   const next = (p: number) => { const x = p % sw; return [x ? p - 1 : -1, x < sw - 1 ? p + 1 : -1, p - sw, p + sw < n ? p + sw : -1].filter((q) => q >= 0) }
   const gone = new Uint8Array(n)
   const stack: number[] = []
-  for (const p of border) if (off(p) <= 16 && !gone[p]) { gone[p] = 1; stack.push(p) }
-  while (stack.length) for (const q of next(stack.pop()!)) if (!gone[q] && off(q) <= 16) { gone[q] = 1; stack.push(q) }
+  // As pale as the ground is not enough: a cream skirt on grey is a different colour, and stays whole.
+  const tint = (p: number) => { const d = [0, 1, 2].map((c) => med[c] - px[p * 4 + c]), m = (d[0] + d[1] + d[2]) / 3; return Math.max(...d.map((v) => Math.abs(v - m))) }
+  const isGround = (p: number) => off(p) <= 16 && (off(p) <= 5 || tint(p) <= 4)
+  for (const p of border) if (isGround(p) && !gone[p]) { gone[p] = 1; stack.push(p) }
+  while (stack.length) for (const q of next(stack.pop()!)) if (!gone[q] && isGround(q)) { gone[q] = 1; stack.push(q) }
   // Ground seen through the piece: enclosed, big enough to notice, and as flat as the ground itself.
   const seen = new Uint8Array(n)
   for (let p = 0; p < n; p++) {
@@ -1247,8 +1252,11 @@ async function cutOut(sharp: Sharp, piece: LayoutPiece, w: number, h: number): P
   const big = Math.max(...sizes)
   let x0 = sw, x1 = -1, y0 = sh, y1 = -1
   const out = Buffer.alloc(n * 4)
+  // How much of what is left is still the wall, a shade darker: a real photograph's wall is never one colour.
+  let wall = 0, whole = 0
   for (let p = 0; p < n; p++) {
     if (gone[p] || sizes[part[p]] < big * 0.03) continue
+    whole++; if (off(p) < 45 && tint(p) <= 6) wall++
     const x = p % sw, y = (p / sw) | 0
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
     out[p * 4] = px[p * 4]; out[p * 4 + 1] = px[p * 4 + 1]; out[p * 4 + 2] = px[p * 4 + 2]; out[p * 4 + 3] = 255
@@ -1260,17 +1268,20 @@ async function cutOut(sharp: Sharp, piece: LayoutPiece, w: number, h: number): P
   for (let i = 0; i < soft.length; i++) soft[i] = Math.max(0, Math.min(255, Math.round((soft[i] - 150) * 2.9)))
   const clean = await withShape(sharp, await sharp(cut).removeAlpha().raw().toBuffer(), soft, cw, ch)
   const scale = Math.min(w / cw, h / ch), width = Math.max(1, Math.round(cw * scale)), height = Math.max(1, Math.round(ch * scale))
-  return { png: await sharp(clean).resize(width, height, { fit: 'fill' }).png().toBuffer(), width, height, lifted: true }
+  return { png: await sharp(clean).resize(width, height, { fit: 'fill' }).png().toBuffer(), width, height, lifted: true, wall: wall / Math.max(1, whole) }
 }
 
 /** A cut-out with the slight shadow of something laid on a page, centred on a point. */
 async function laid(sharp: Sharp, cut: { png: Buffer; width: number; height: number; lifted: boolean }, cx: number, cy: number): Promise<Layer[]> {
   let left = Math.round(cx - cut.width / 2), top = Math.round(cy - cut.height / 2)
   left = Math.max(0, Math.min(W - cut.width, left)); top = Math.max(0, Math.min(H - cut.height, top))
-  const dark = Buffer.alloc(cut.width * cut.height * 3, 24)
-  const shadow = await withShape(sharp, dark, await shapeOf(sharp, cut.png, 7, cut.lifted ? 0.26 : 0.34), cut.width, cut.height)
+  // Room round it, or the soft shadow stops dead at the piece's own edges.
   const dx = Math.min(6, W - cut.width - left), dy = Math.min(9, H - cut.height - top)
-  return [{ input: shadow, left: left + dx, top: top + dy }, { input: cut.png, left, top }]
+  const room = Math.max(0, Math.min(24, left + dx, top + dy, W - cut.width - left - dx, H - cut.height - top - dy))
+  const sw = cut.width + room * 2, sh = cut.height + room * 2
+  const wide = await sharp(cut.png).ensureAlpha().extend({ top: room, bottom: room, left: room, right: room, background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer()
+  const shadow = await withShape(sharp, Buffer.alloc(sw * sh * 3, 24), await shapeOf(sharp, wide, 7, cut.lifted ? 0.26 : 0.34), sw, sh)
+  return [{ input: shadow, left: left + dx - room, top: top + dy - room }, { input: cut.png, left, top }]
 }
 
 /** Two of their pictures pasted on paper, their pieces cut out and laid over the join. */

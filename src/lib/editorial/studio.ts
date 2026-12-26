@@ -12,7 +12,7 @@
 import 'server-only'
 import path from 'node:path'
 import { existsSync } from 'node:fs'
-import { pickCast, type EditorialCast, type PastCast } from './library'
+import { SHEET_SCENES, pickCast, type EditorialCast, type PastCast } from './library'
 
 const g = globalThis as unknown as { __myraStudioCasts?: PastCast[] }
 const recent: PastCast[] = (g.__myraStudioCasts ??= [])
@@ -24,16 +24,18 @@ export function studioEditorialOn(): boolean {
 }
 
 /** The next scene and model, never one of the last few she has just shot. */
-export function nextStudioCast(items: { item_type?: string | null; slot?: string | null; product_name?: string | null }[]): EditorialCast {
+let sheets = 0
+export function nextStudioCast(items: { item_type?: string | null; slot?: string | null; product_name?: string | null }[], sheet = false): EditorialCast {
   const cast = pickCast(recent, items, { seed: `${Date.now()}-${Math.random()}` })
+  if (sheet) cast.scene = SHEET_SCENES[sheets++ % SHEET_SCENES.length]
   recent.unshift({ scene: cast.scene.key, model: cast.model.key })
   recent.length = Math.min(recent.length, 12)
   return cast
 }
 
 /** The cast's two pictures as files the Higgsfield CLI can upload. */
-export function studioCastFiles(cast: EditorialCast): { face: string; scene: string } {
-  return { face: asset(`faces/${cast.model.key}.jpg`), scene: asset(`scenes/${cast.scene.key}.jpg`) }
+export function studioCastFiles(cast: EditorialCast): { face: string; scene: string | null } {
+  return { face: asset(`faces/${cast.model.key}.jpg`), scene: cast.scene.words ? null : asset(`scenes/${cast.scene.key}.jpg`) }
 }
 
 /** GPT Image 2.6 on Higgsfield: the model that made her purple OPERA picture. 2 credits a picture at this setting. */

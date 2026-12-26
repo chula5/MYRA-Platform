@@ -35,6 +35,17 @@ export const WAYS_THEMES: WaysTheme[] = [
   { id: 'long-coat', title: 'THE LONG COAT', ask: 'long coat', occasions: ['The office', 'Country weekend', 'The theatre'] },
 ]
 
+/** The labels her posts lead with, in her order (2026-12-24: "do Liberowe, jacques wei, dries, marni, items first and then do ME&Em"). */
+export const WAYS_LABELS = ['Liberowe', 'Jacques Wei', 'Dries Van Noten', 'Marni', 'ME+EM']
+
+/** Pieces from her labels first, then labels that have not had a post, then the rest; in each, the order they came. */
+export function byLabel<T extends { brand?: { name?: string | null } | null }>(items: T[], featured: Set<string>): T[] {
+  const key = (s?: string | null) => String(s ?? '').toLowerCase()
+  const lead = WAYS_LABELS.map(key)
+  const rank = (i: T) => { const k = key(i.brand?.name), at = lead.indexOf(k); return at >= 0 ? at : featured.has(k) ? lead.length + 1 : lead.length }
+  return items.map((i, n) => ({ i, n, r: rank(i) })).sort((a, b) => a.r - b.r || a.n - b.n).map((x) => x.i)
+}
+
 /** The most posts one press starts. */
 export const WAYS_MOST = 6
 
@@ -56,7 +67,7 @@ export interface WaysPost {
   /** The occasions in order, each with the outfits MYRA built for it, best first. */
   ways: { occasion: string; looks: WaysLook[] }[]
   /** The Instagram posts made from it: the photographs in each, and its template. */
-  made: { postId: string; layout: string; photos: string[] }[]
+  made: { postId: string; layout: string; photos: string[]; /** It is on Instagram: never changed. */ posted?: boolean }[]
 }
 export interface WaysRun {
   projectId: string
@@ -74,13 +85,24 @@ export interface WaysFound extends PhotoPiece { styled: boolean }
 /** What puts a change back: the pieces an outfit had, or which outfits go and which return. */
 export interface WaysUndo { lookId?: string; items?: ReviewItem[]; drop?: string[]; bring?: string[] }
 
-/** The templates a post can be made in. */
-export const WAYS_LAYOUTS = ['ways-sheet', 'ways-row', 'ways-wall', 'ways-paper', 'ways-one'] as const
+/** The templates a post can be made in. The look sheet is hers ("I only want this one mainly"). */
+export const WAYS_LAYOUTS = ['ways-sheet', 'ways-row'] as const
 export type WaysLayout = (typeof WAYS_LAYOUTS)[number]
 
 /** The post these photographs are already in; in this template, when one is named. */
 export const madeWith = (post: Pick<WaysPost, 'made'>, photos: (string | null | undefined)[], layout?: string): string | null =>
   post.made.find((m) => (!layout || m.layout === layout) && photos.length === 3 && photos.every((u) => !!u && m.photos.includes(u)))?.postId ?? null
+
+/** The post in this template these outfits can take the place of: the piece's own, not yet on Instagram. */
+export const madeInstead = (post: Pick<WaysPost, 'made'>, photos: (string | null | undefined)[], layout: string): string | null =>
+  madeWith(post, photos, layout) ? null : post.made.find((m) => m.layout === layout && !m.posted)?.postId ?? null
+
+/** The outfit an arrow goes to: the next one no other way of the post is showing. */
+export function flick(looks: WaysLook[], at: string | undefined, by: 1 | -1, taken: string[] = []): string | null {
+  const free = looks.filter((l) => l.lookId === at || !taken.includes(l.lookId))
+  const i = free.findIndex((l) => l.lookId === at)
+  return free.length ? free[(Math.max(0, i) + by + free.length) % free.length].lookId : null
+}
 
 export interface WaysState { runs: WaysRun[]; shootsHere: boolean; error?: string }
 

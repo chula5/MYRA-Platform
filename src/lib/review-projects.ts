@@ -64,6 +64,9 @@ export interface ProjectAnchor {
   stock_sizes?: string[] | null
 }
 
+/** Two outfits for each of the three ways: six a piece, for her to flick between (Chloe, 2026-12-24). */
+const WAYS_EACH = 2
+
 /** One planned anchor: the ask it came from (null = the piece itself) and the piece. */
 interface PlanStep { anchorId: string; ask: string | null; occasion?: string | null; way?: string | null; /** THREE WAYS by occasion (instagram-studio/three-ways): an outfit for each, in order. With `mood` they are only WAY 1, 2, 3, all dressed for that one thing ('' = anything). */ occasions?: string[]; mood?: string; /** Chloe chose this piece herself (styleProjectPieces): its looks are not turned down for missing the style. */ hers?: boolean }
 
@@ -869,6 +872,22 @@ async function ownLabelTest(project: ReviewProject): Promise<((item: any) => boo
   return (item: any) => [item?.brand?.name, ...(item?.brand?.aliases ?? [])].filter(Boolean).some((n) => keys.has(familyKey(String(n))))
 }
 
+/** How far THREE WAYS leans from a label for each time it has been worn there lately, and the most it does. */
+const LABEL_WORN_STEP = 0.01, LABEL_WORN_MOST = 0.15
+/**
+ * How often each label is already in the 3 WAYS outfits. The recipe rewards labels that sit well
+ * together, so left alone the same few lead every post ("you seem to keep pushing Cinq à Sept").
+ */
+async function labelsWorn(): Promise<Map<string, number>> {
+  const admin = createAdminClient() as any
+  const { data: runs } = await admin.from('review_project').select('project_id').eq('kind', 'three_ways').order('created_at', { ascending: false }).limit(12)
+  const worn = new Map<string, number>()
+  if (!runs?.length) return worn
+  const { data } = await admin.from('review_project_look').select('items').in('project_id', runs.map((r: any) => r.project_id)).neq('decision', 'skipped').limit(1000)
+  for (const l of (data ?? []) as any[]) for (const i of Array.isArray(l.items) ? l.items : []) { const k = String(i?.brand_name ?? '').toLowerCase(); if (k) worn.set(k, (worn.get(k) ?? 0) + 1) }
+  return worn
+}
+
 /** The looks for one planned anchor, the way the Review card would show them. */
 async function composeStep(project: ReviewProject, step: PlanStep, index: number, avoid: string[], own: ((item: any) => boolean) | null = null, redo: Redo | null = null): Promise<LookInsert[]> {
   const stamp = (l: LookInsert): LookInsert => (redo ? { ...l, attempt: redo.attempt } : l)
@@ -900,14 +919,22 @@ async function composeStep(project: ReviewProject, step: PlanStep, index: number
       const styles = new Set<string>()
       const styleKey = (brand?: string | null, name?: string | null) => `${brand ?? ''}|${String(name ?? '').toLowerCase().replace(String(brand ?? '').toLowerCase(), '').trim().split(/\s+/).slice(0, 2).join(' ')}`
       for (const i of redo?.beside ?? []) { worn.add(i.item_id); styles.add(styleKey(i.brand_name, i.product_name)) }
+      // A label dresses one of the three ways, never all of them, while there is another to choose.
+      const label_ = (s?: string | null) => String(s ?? '').toLowerCase()
+      const used = new Set((redo?.beside ?? []).map((i) => label_(i.brand_name)))
+      const lately = await labelsWorn()
+      const lean = (it: any) => -Math.min(LABEL_WORN_MOST, LABEL_WORN_STEP * (lately.get(label_(it.brand?.name)) ?? 0))
+      const doubled = (c: ReviewCandidate) => { const b = c.items.map((i) => label_(i.brand_name)).filter(Boolean); return b.length - new Set(b).size }
       for (const label of step.occasions) {
         const o = stylingFor(step.mood ?? label)
         const free = step.mood === ''
         if ((!o && !free) || (redo?.way && label !== redo.way)) continue
-        for (const hold of ['strict', 'types', 'nevers'] as const) {
-          const res = await composeForReview(step.anchorId, { libraryFilter: (it) => !isSecondHand(it) && !styles.has(styleKey(it.brand?.name, it.product_name)) && (o ? suitsOccasion(it, o, hold) : !misfiled(it)), count: 3, occasion: (step.mood ?? label).toLowerCase() || null, prefer: (it) => (o ? occasionPull(it, o) : 0), exclude: worn, strictGate: redo?.strictGate })
-          const found = (res.candidates ?? []).slice(0, 3)
+        for (const [hold, others] of [['strict', true], ['types', true], ['strict', false], ['types', false], ['nevers', false]] as const) {
+          const res = await composeForReview(step.anchorId, { libraryFilter: (it) => !isSecondHand(it) && !styles.has(styleKey(it.brand?.name, it.product_name)) && !(others && used.has(label_(it.brand?.name))) && (o ? suitsOccasion(it, o, hold) : !misfiled(it)), count: 3, occasion: (step.mood ?? label).toLowerCase() || null, prefer: (it) => (o ? occasionPull(it, o) : 0) + lean(it), exclude: worn, strictGate: redo?.strictGate })
+          // The outfit shown first is the best one that does not wear a label twice.
+          const found = (res.candidates ?? []).slice(0, 3).sort((a, b) => Math.min(1, doubled(a)) - Math.min(1, doubled(b))).slice(0, WAYS_EACH)
           if (!res.anchor || !found.length) continue
+          for (const i of found[0].items) used.add(label_(i.brand_name))
           for (const c of found) {
             out.push(stamp(toInsert(project, index, asAnchor(res.anchor), c, label)))
             for (const i of c.items) { worn.add(i.item_id); styles.add(styleKey(i.brand_name, i.product_name)) }
@@ -1127,7 +1154,9 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
 /** One shoot: the picked look's outfit through the Refined · Light Higgsfield set-up, the result kept on the look. */
 async function runShoot(admin: any, look: { look_id: string; outfit_id: string }): Promise<void> {
   try {
-    const shot = await generateHiggsfieldShootForOutfit(look.outfit_id, 'F6')
+    // A 3 WAYS post shows its three photographs on one slide.
+    const { data: of } = await admin.from('review_project_look').select('review_project(kind)').eq('look_id', look.look_id).maybeSingle()
+    const shot = await generateHiggsfieldShootForOutfit(look.outfit_id, 'F6', { sheet: of?.review_project?.kind === 'three_ways' })
     if (shot.imageUrl) {
       await admin.from('review_project_look').update({ shoot_status: 'done', shoot_url: shot.imageUrl, shoot_error: null }).eq('look_id', look.look_id)
       return

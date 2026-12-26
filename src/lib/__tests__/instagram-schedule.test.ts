@@ -60,6 +60,12 @@ describe('pieces filed as something they are not', () => {
     expect(misfiled({ item_type: 'boot', product_name: 'Suede ankle boot' })).toBe(false)
     expect(misfiled({ item_type: 'trousers', product_name: 'Bootcut pants' })).toBe(false)
   })
+  it('never puts a skirt or a dress on as a top', () => {
+    expect(misfiled({ item_type: 'knitwear', product_name: 'Oriana knitted skirt' })).toBe(true)
+    expect(misfiled({ item_type: 'blouse', product_name: 'Aurelie Abito Canotta' })).toBe(true)
+    expect(misfiled({ item_type: 'shirt', product_name: 'Cotton dress shirt' })).toBe(false)
+    expect(misfiled({ item_type: 'blouse', product_name: 'Silk camisole top' })).toBe(false)
+  })
 })
 
 describe('looks that are all for the same thing', () => {
