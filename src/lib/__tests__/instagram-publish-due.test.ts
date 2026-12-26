@@ -32,6 +32,20 @@ import { publishDue, schedulePosts } from '../instagram-studio/schedule'
 const mins = (n: number) => new Date(Date.now() + n * 60_000).toISOString()
 const row = (post_id: string, scheduled_for: string | null, status = 'ready'): Row => ({ post_id, scheduled_for, status })
 
+describe('giving a month of posts their times', () => {
+  beforeEach(() => Object.assign(at, { rows: [], blocked: null, sent: [], fail: false, stolen: '' }))
+  it('sets every one of 150', async () => {
+    at.rows = Array.from({ length: 150 }, (_, i) => row(`p${i}`, null))
+    expect(await schedulePosts(at.rows.map((r, i) => ({ postId: r.post_id, at: mins(60 + i) })))).toEqual({ set: 150 })
+    expect(at.rows.every((r) => r.scheduled_for)).toBe(true)
+  })
+  it('says so, and sets none, when there are too many', async () => {
+    const r = await schedulePosts(Array.from({ length: 301 }, (_, i) => ({ postId: `p${i}`, at: mins(60 + i) })))
+    expect(r.set).toBe(0)
+    expect(r.error).toContain('300')
+  })
+})
+
 describe('posting what is due', () => {
   beforeEach(() => Object.assign(at, { rows: [], blocked: null, sent: [], fail: false, stolen: '' }))
   it('sends only what is ready and due, once', async () => {
