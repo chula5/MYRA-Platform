@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isAdminRequest } from '@/lib/admin-request'
 import {
-  addAppSlide, addSlide, createBrandPost, createLayoutPost, createPost, deletePost, deleteTemplate, loadState, moveSlide, publishPost, redesignSlide, removeSlide, retakeSlide, rewriteCaption, saveCaption, setAppSlide, setBrandCover, setLayoutPhoto, setLayoutSlide, setTag, updateTemplate,
+  addAppSlide, addSlide, createBrandPost, createLayoutPost, createPost, deletePost, deleteTemplate, joinPosts, loadState, moveSlide, publishPost, redesignSlide, removeSlide, retakeSlide, rewriteCaption, saveCaption, setAppSlide, setBrandCover, setLayoutPhoto, setLayoutSlide, setTag, updateTemplate,
 } from '@/lib/instagram-studio/store'
 import { disconnectHouseAccount } from '@/lib/instagram-studio/publish'
 import { cleanAppSlide } from '@/lib/instagram-studio/app-views'
@@ -39,7 +39,8 @@ export async function POST(req: NextRequest) {
       result = await createLayoutPost({ layout: body?.layout, photos, pieceIds: (Array.isArray(body?.pieceIds) ? body.pieceIds : []).map(str).filter(Boolean), endWithApp: body?.endWithApp === true, eachWay: body?.eachWay === true })
       break
     }
-    case 'createBrands': result = await createBrandPost({ title: str(body?.title), slides: Array.isArray(body?.slides) ? body.slides : [], endWithApp: body?.endWithApp === true }); break
+    case 'createBrands': result = await createBrandPost({ title: str(body?.title), slides: Array.isArray(body?.slides) ? body.slides : [], endWithApp: body?.endWithApp === true, addTo: str(body?.addTo) || undefined }); break
+    case 'joinPosts': result = await joinPosts(postId, str(body?.toId), (Array.isArray(body?.indexes) ? body.indexes : []).filter(Number.isInteger)); break
     case 'setLayout': result = await setLayoutSlide(postId, index, body?.layout); break
     case 'setBrandCover': result = await setBrandCover(postId, index, str(body?.url) || null); break
     case 'setLayoutPhoto': result = await setLayoutPhoto(postId, index, Number.isInteger(body?.at) ? Number(body.at) : -1, { lookId: str(body?.lookId), url: str(body?.url) }); break
