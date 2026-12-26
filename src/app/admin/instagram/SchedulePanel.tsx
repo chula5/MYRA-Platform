@@ -8,7 +8,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { thumbUrl } from '@/lib/image-utils'
 import type { AccountMedia, StudioPost } from '@/lib/instagram-studio/types'
 import { gridOf } from '@/lib/instagram-studio/grid'
-import { dayValue, spreadTimes, whenWords as when } from '@/lib/instagram-studio/schedule-plan'
+import { dayValue, nextTime, spreadTimes, whenWords as when } from '@/lib/instagram-studio/schedule-plan'
 import GridPanel from './GridPanel'
 
 const API = '/api/admin/instagram/schedule'
@@ -190,7 +190,7 @@ export default function SchedulePanel({ posts, all, refresh, canEdit, title = 'S
                   {at.length > 1 && <button type="button" className={LINK} aria-label={`Remove time ${i + 1}`} onClick={() => setAt((a) => a.filter((_, k) => k !== i))}>×</button>}
                 </span>
               ))}
-              {at.length < 4 && <button type="button" className={LINK} onClick={() => setAt((a) => [...a, ['09:00', '12:30', '18:00', '20:00'].find((t) => !a.includes(t)) ?? '21:00'])}>+ ANOTHER TIME</button>}
+              {nextTime(at) && <button type="button" className={LINK} onClick={() => setAt((a) => { const t = nextTime(a); return t ? [...a, t] : a })}>+ ANOTHER TIME</button>}
             </div>
           </div>
           <div>
