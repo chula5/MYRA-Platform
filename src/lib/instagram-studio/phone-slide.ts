@@ -51,7 +51,8 @@ export interface PhoneSlide {
   centre: boolean
   /** A picture with words and never a phone. */
   art: boolean
-  /** The MYRA logo: big across the picture (its middle at logoY), or small in a corner. */
+  /** The MYRA logo: big across the picture (its middle at logoY), or small in a corner. With a
+   *  phone on the page it takes the corner it reads best in, clear of the phone and the words. */
   logo: PhoneLogo
   logoY: number
 }
@@ -75,9 +76,9 @@ export const WORD_PLACES = {
 export const PHONE_START: PhoneSlide = {
   picture: null, ground: 'grey', slot: null, framed: false, crop: 50, screen: null, x: PHONE_PLACES.middle, y: 9, size: 32,
   title: 'YOUR STYLE, SORTED', small: 'THE MYRA APP', big: false, ...WORD_PLACES['bottom left'], ink: 'auto', best: true,
-  centre: false, art: false, logo: 'none', logoY: 50,
+  centre: false, art: false, logo: 'small', logoY: 50,
 }
-export const ART_START: PhoneSlide = { ...PHONE_START, art: true, title: '', small: '' }
+export const ART_START: PhoneSlide = { ...PHONE_START, art: true, title: '', small: '', logo: 'none' }
 export const ART_SLIDE_NAME = 'Picture + words'
 
 /** The small line may run to three short lines; " / " in either line starts a new one. */

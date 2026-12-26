@@ -224,9 +224,9 @@ function Setting({ page, set, ...words }: { page: PhoneSlide; set: (over: Partia
       {page.screen && !page.slot && <div className="flex flex-wrap items-center gap-2"><span className="w-[60px] text-[12px] tracking-[0.08em] text-[#0A0A0A]">PHONE</span>
         {(Object.keys(PHONE_PLACES) as (keyof typeof PHONE_PLACES)[]).map((k) => <button key={k} type="button" aria-pressed={Math.abs(page.x - PHONE_PLACES[k]) < 6} className={CHIP(Math.abs(page.x - PHONE_PLACES[k]) < 6)} onClick={() => set({ x: PHONE_PLACES[k] })}>{k.toUpperCase()}</button>)}
       </div>}
-      {page.art && <div className="flex flex-wrap items-center gap-2"><span className="w-[60px] text-[12px] tracking-[0.08em] text-[#0A0A0A]">LOGO</span>
-        {(['none', 'small', 'big'] as PhoneLogo[]).map((k) => <button key={k} type="button" aria-pressed={page.logo === k} className={CHIP(page.logo === k)} onClick={() => set({ logo: k })}>{k === 'none' ? 'NO LOGO' : k.toUpperCase()}</button>)}
-      </div>}
+      <div className="flex flex-wrap items-center gap-2"><span className="w-[60px] text-[12px] tracking-[0.08em] text-[#0A0A0A]">LOGO</span>
+        {((page.art ? ['none', 'small', 'big'] : ['none', 'small']) as PhoneLogo[]).map((k) => <button key={k} type="button" aria-pressed={page.logo === k} className={CHIP(page.logo === k)} onClick={() => set({ logo: k })}>{k === 'none' ? 'NO LOGO' : page.art ? k.toUpperCase() : 'MYRA LOGO'}</button>)}
+      </div>
       <div className="flex flex-wrap items-center gap-2"><span className="w-[60px] text-[12px] tracking-[0.08em] text-[#0A0A0A]">WORDS</span>
         <button type="button" aria-pressed={page.best} className={CHIP(page.best)} onClick={() => set({ best: true, centre: false })}>BEST SPOT</button>
         {page.art && <button type="button" aria-pressed={page.centre} className={CHIP(page.centre)} onClick={() => set({ centre: true, best: false, wordsY: 50 })}>MIDDLE</button>}
