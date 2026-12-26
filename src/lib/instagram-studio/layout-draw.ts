@@ -1394,10 +1394,10 @@ async function drawWardrobeCover(c: Ctx): Promise<Buffer> {
   return jpeg(sharp, picture, [await logoOn(sharp, picture, 150, SIDE, 73), ...(pale ? await words(sharp, set(INK)) : white).layers])
 }
 
-/** Where an app's first screen puts things, on a 1080 × 1350 slide. */
-const STEP = { ground: '#D2D2D6', x: 90, y: 46, w: 900, h: 1258, r: 104 }
-const PANEL: Rect = { x: 118, y: 158, w: 844, h: 610 }
-const PANEL_R = 72, PANEL_GROUND = '#ECECED'
+/** Where an app's first screen puts things: a whole phone, in a phone's own proportions, on a 1080 × 1350 slide. */
+const STEP = { ground: '#D2D2D6', x: 238, y: 30, w: 604, h: 1290, r: 88 }
+const PANEL: Rect = { x: 256, y: 128, w: 568, h: 640 }
+const PANEL_R = 54, PANEL_GROUND = '#ECECED'
 
 /** A title broken over as few lines as it needs, at the largest size that lets it. */
 async function stepTitle(sharp: Sharp, text: string, max: number, from: number, most: number): Promise<{ size: number; lines: string[] }> {
@@ -1417,39 +1417,47 @@ async function onStep(c: Ctx, at: number, panel: Buffer): Promise<Buffer> {
   const { x, y, w, h, r } = STEP
   const last = at === WARDROBE_POST.length - 1
   const middle = W / 2
-  const dots = WARDROBE_POST.map((_, i) => ({ w: i === at ? 34 : 12, on: i === at }))
-  const wide = dots.reduce((n, d) => n + d.w, 0) + (dots.length - 1) * 10
+  const dots = WARDROBE_POST.map((_, i) => ({ w: i === at ? 26 : 10, on: i === at }))
+  const wide = dots.reduce((n, d) => n + d.w, 0) + (dots.length - 1) * 8
   let dx = middle - wide / 2
-  const dotY = PANEL.y + PANEL.h - 34
-  const dotMarks = dots.map((d) => { const s = `<rect x="${dx}" y="${dotY - 6}" width="${d.w}" height="12" rx="6" fill="${d.on ? INK : '#C9C9CC'}"/>`; dx += d.w + 10; return s }).join('')
-  const bars = [0, 1, 2, 3].map((i) => `<rect x="${x + w - 212 + i * 11}" y="${y + 66 - i * 6}" width="7" height="${10 + i * 6}" rx="2" fill="${INK}"/>`).join('')
-  const wx = x + w - 129, wy = y + 75
-  const wifi = [26, 17, 8].map((q) => `<path d="M ${wx - q * 0.72} ${wy - q * 0.72} A ${q} ${q} 0 0 1 ${wx + q * 0.72} ${wy - q * 0.72}" fill="none" stroke="${INK}" stroke-width="5.5"/>`).join('')
-  const button: Rect = { x: x + 48, y: 1114, w: w - 96, h: 102 }
-  const card = svg(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#fff"/><rect x="${middle - 130}" y="${y + 24}" width="260" height="70" rx="35" fill="#000"/>${bars}${wifi}`
-    + `<rect x="${x + w - 91}" y="${y + 51}" width="44" height="24" rx="8" fill="${INK}"/><rect x="${x + w - 44}" y="${y + 59}" width="4" height="8" rx="2" fill="${INK}"/>`
-    + (last ? '' : `<rect x="${button.x}" y="${button.y}" width="${button.w}" height="${button.h}" rx="34" fill="${INK}"/>`)
-    + `<rect x="${middle - 150}" y="${y + h - 30}" width="300" height="9" rx="4.5" fill="#000"/>`)
-  const title = await stepTitle(sharp, c.l.title, 800, 84, 2)
-  const small = await wrapped(sharp, c.l.kicker ?? '', MEDIUM, 0.08, 36, 790, 2)
+  const dotY = PANEL.y + PANEL.h - 32
+  const dotMarks = dots.map((d) => { const s = `<rect x="${dx}" y="${dotY - 5}" width="${d.w}" height="10" rx="5" fill="${d.on ? INK : '#C9C9CC'}"/>`; dx += d.w + 8; return s }).join('')
+  const right = x + w - 44, line = y + 53
+  const bars = [0, 1, 2, 3].map((i) => `<rect x="${right - 112 + i * 8}" y="${line + 3 - i * 4}" width="5.5" height="${7 + i * 4}" rx="1.5" fill="${INK}"/>`).join('')
+  const wx = right - 56, wy = line + 10
+  const wifi = [19, 12.5, 6].map((q) => `<path d="M ${wx - q * 0.72} ${wy - q * 0.72} A ${q} ${q} 0 0 1 ${wx + q * 0.72} ${wy - q * 0.72}" fill="none" stroke="${INK}" stroke-width="4"/>`).join('')
+  const button: Rect = { x: x + 32, y: 1094, w: w - 64, h: 98 }
+  const card = svg(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#fff"/><rect x="${middle - 95}" y="${y + 24}" width="190" height="56" rx="28" fill="#000"/>${bars}${wifi}`
+    + `<rect x="${right - 32}" y="${line - 8}" width="32" height="18" rx="6" fill="${INK}"/><rect x="${right + 2}" y="${line - 2}" width="3" height="6" rx="1.5" fill="${INK}"/>`
+    + (last ? '' : `<rect x="${button.x}" y="${button.y}" width="${button.w}" height="${button.h}" rx="32" fill="${INK}"/>`)
+    + `<rect x="${middle - 102}" y="${y + h - 26}" width="204" height="8" rx="4" fill="#000"/>`)
+  const title = await stepTitle(sharp, c.l.title, 528, 60, 2)
+  const SMALL = 31, APART = 42
+  let small = await wrapped(sharp, c.l.kicker ?? '', MEDIUM, 0.06, SMALL, 500, 2)
+  // Two lines of much the same length: one word is never left on its own under the rest.
+  for (let max = 470; small.length === 2 && small[1].length < small[0].length * 0.7 && max > 240; max -= 30) {
+    const tried = await wrapped(sharp, c.l.kicker ?? '', MEDIUM, 0.06, SMALL, max, 9)
+    if (tried.length > 2) break
+    small = tried
+  }
   const cap = (await letterLine(sharp, 'H', BOLD, 0, title.size)).cap.height * title.size
-  const lead = title.size * 0.98, tall = cap + lead * (title.lines.length - 1) + (small.length ? 44 + 26 + (small.length - 1) * 48 : 0)
+  const lead = title.size * 0.98, tall = cap + lead * (title.lines.length - 1) + (small.length ? 36 + 22 + (small.length - 1) * APART : 0)
   // The words sit in the middle of the room between the panel and the button.
   let top = Math.round((PANEL.y + PANEL.h + button.y - tall) / 2)
-  const list: Word[] = title.lines.map((text, i) => ({ text, weight: BOLD, track: -0.01, size: title.size, x: middle, capTop: top + i * lead, align: 'centre', ink: INK }))
-  top += cap + lead * (title.lines.length - 1) + 44
-  small.forEach((text, i) => list.push({ text, weight: MEDIUM, track: 0.08, size: 36, x: middle, capTop: top + i * 48, align: 'centre', ink: INK, max: 800 }))
-  list.push({ text: '9:41', weight: BOLD, track: 0, size: 36, x: x + 84, capTop: y + 50, align: 'left', ink: INK })
-  if (!last) list.push({ text: 'NEXT', weight: BOLD, track: 0.04, size: 38, x: middle, capTop: button.y + 38, align: 'centre', ink: WHITE })
+  const list: Word[] = title.lines.map((text, i) => ({ text, weight: BOLD, track: -0.01, size: title.size, x: middle, capTop: top + i * lead, align: 'centre', ink: INK, max: 528 }))
+  top += cap + lead * (title.lines.length - 1) + 36
+  small.forEach((text, i) => list.push({ text, weight: MEDIUM, track: 0.06, size: SMALL, x: middle, capTop: top + i * APART, align: 'centre', ink: INK, max: 528 }))
+  list.push({ text: '9:41', weight: BOLD, track: 0, size: 28, x: x + 66, capTop: y + 43, align: 'left', ink: INK })
+  if (!last) list.push({ text: 'NEXT', weight: BOLD, track: 0.04, size: 34, x: middle, capTop: button.y + 37, align: 'centre', ink: WHITE })
   const layers: Layer[] = [
     { input: card, left: 0, top: 0 },
     { input: await rounded(sharp, panel, PANEL.w, PANEL.h, PANEL_R), left: PANEL.x, top: PANEL.y },
-    { input: svg(`<rect x="${middle - wide / 2 - 18}" y="${dotY - 18}" width="${wide + 36}" height="36" rx="18" fill="#fff"/>${dotMarks}`), left: 0, top: 0 },
+    { input: svg(`<rect x="${middle - wide / 2 - 14}" y="${dotY - 14}" width="${wide + 28}" height="28" rx="14" fill="#fff"/>${dotMarks}`), left: 0, top: 0 },
     ...(await words(sharp, list)).layers,
   ]
   if (last) {
-    const badge = await sharp(await own('instagram/app-store-badge.png', 'The App Store badge')).resize({ height: 112 }).png().toBuffer({ resolveWithObject: true })
-    layers.push({ input: badge.data, left: Math.round(middle - badge.info.width / 2), top: button.y - 4 })
+    const badge = await sharp(await own('instagram/app-store-badge.png', 'The App Store badge')).resize({ height: 104 }).png().toBuffer({ resolveWithObject: true })
+    layers.push({ input: badge.data, left: Math.round(middle - badge.info.width / 2), top: button.y - 3 })
   }
   return jpeg(sharp, await canvas(sharp, STEP.ground).png().toBuffer(), layers)
 }
@@ -1460,13 +1468,13 @@ const panelOf = (sharp: Sharp, layers: Layer[]) => sharp({ create: { width: PANE
 async function ringPanel(c: Ctx): Promise<Buffer> {
   const { sharp } = c
   const n = c.l.pieces.length
-  const d = n >= 7 ? 148 : n >= 5 ? 176 : n === 1 ? 420 : n === 4 ? 210 : 236
-  const cx = PANEL.w / 2, cy = PANEL.h / 2 - 25
-  const reach = n === 1 ? 0 : (PANEL.h - 90 - d) / 2
+  const d = n >= 7 ? 140 : n >= 5 ? 168 : n === 1 ? 400 : n === 4 ? 190 : n === 3 ? 164 : 230
+  const cx = PANEL.w / 2, cy = PANEL.h / 2 - 14
+  const reach = n === 1 ? 0 : (PANEL.w - 36 - d) / 2
   const layers = await Promise.all(c.l.pieces.map(async (p, i): Promise<Layer> => {
     const turn = -Math.PI / 2 + (i * 2 * Math.PI) / n
     // Two or three pieces stand in a row: a ring of them reads as scattered.
-    const x = n <= 3 && n > 1 ? cx + (i - (n - 1) / 2) * (d + 24) : cx + Math.cos(turn) * reach * 1.14, y = n <= 3 ? cy : cy + Math.sin(turn) * reach
+    const x = n <= 3 && n > 1 ? cx + (i - (n - 1) / 2) * (d + 16) : cx + Math.cos(turn) * reach, y = n <= 3 ? cy : cy + Math.sin(turn) * reach
     const room = Math.round(d * 0.68)
     const cut = await pieceIn(sharp, p, room, room)
     const circle = await sharp(svg(`<circle cx="${d / 2}" cy="${d / 2}" r="${d / 2 - 1}" fill="#fff" stroke="#E2E2E4" stroke-width="1.5"/>`, d, d))
@@ -1488,14 +1496,31 @@ async function phoneIn(sharp: Sharp, id: PhoneScreen, w: number, left: number, t
 
 /** One screen, close. "Found in your photos" opens on the piece it found, down to the yes. */
 const foundPanel = async (c: Ctx) => c.l.screen === 'found'
-  ? panelOf(c.sharp, await phoneIn(c.sharp, 'found', 548, (PANEL.w - 572) / 2, 0, 0.365))
-  : panelOf(c.sharp, await phoneIn(c.sharp, c.l.screen, 440, (PANEL.w - 460) / 2, 44))
+  ? panelOf(c.sharp, await phoneIn(c.sharp, 'found', 526, (PANEL.w - 550) / 2, 0, 0.345))
+  : panelOf(c.sharp, await phoneIn(c.sharp, c.l.screen, 400, (PANEL.w - 418) / 2, 36))
 
-/** Her wardrobe, and beside it the screen she chose: her piece in an outfit. */
-const stylePanel = async (c: Ctx) => panelOf(c.sharp, [
-  ...await phoneIn(c.sharp, 'wardrobe', 352, 42, 44),
-  ...await phoneIn(c.sharp, c.l.screen, 352, PANEL.w - 42 - 368, 44),
-])
+/**
+ * Her wardrobe and, in front of it, the screen she chose. On her own two screens the piece is
+ * ringed in the wardrobe and an arrow carries it to the outfit it was styled in (Chloe, 2026-12-26:
+ * "circle the black blazer and then do an arrow to the styled outfit").
+ */
+async function stylePanel(c: Ctx): Promise<Buffer> {
+  const back = { w: 372, left: 16, top: 26 }, front = { w: 292, left: PANEL.w - 16 - 304, top: 96 }
+  const layers = [...await phoneIn(c.sharp, 'wardrobe', back.w, back.left, back.top), ...await phoneIn(c.sharp, c.l.screen, front.w, front.left, front.top)]
+  if (c.l.screen === 'styled') {
+    // Where the blazer is on each screen, in the screens' own pixels (921 across).
+    const on = (p: { w: number; left: number; top: number }, x: number, y: number) => ({ x: p.left + p.w * 0.022 + (x * p.w) / 921, y: p.top + p.w * 0.022 + (y * p.w) / 921 })
+    const from = on(back, 188, 1050), to = on(front, 92, 560)
+    const rx = 66, ry = 76
+    const start = { x: from.x + rx * 0.8, y: from.y - ry * 0.68 }
+    const bend = { x: start.x + 34, y: to.y - 14 }
+    const angle = Math.atan2(to.y - bend.y, to.x - bend.x)
+    const barb = (t: number) => `${to.x - 30 * Math.cos(angle + t)} ${to.y - 30 * Math.sin(angle + t)}`
+    const marks = `<ellipse cx="${from.x}" cy="${from.y}" rx="${rx}" ry="${ry}"/><path d="M ${start.x} ${start.y} Q ${bend.x} ${bend.y} ${to.x} ${to.y}"/><path d="M ${barb(0.55)} L ${to.x} ${to.y} L ${barb(-0.55)}"/>`
+    layers.push({ input: svg(`<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#fff" stroke-width="13">${marks}</g><g stroke="${ROSE}" stroke-width="7">${marks}</g></g>`, PANEL.w, PANEL.h), left: 0, top: 0 })
+  }
+  return panelOf(c.sharp, layers)
+}
 
 /** The template as a JPEG Instagram takes. Throws with a message she can read. */
 /**
