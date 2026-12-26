@@ -15,6 +15,8 @@ import { recreateTemplate } from './image'
 import { composeAppSlide } from './app-slide'
 import { composeCover } from './cover-draw'
 import { composeLayout } from './layout-draw'
+import { composePhone } from './phone-draw'
+import { PHONE_SLIDE_NAME, cleanPhone, phoneWants, phoneWords, type PhoneSlide } from './phone-slide'
 import { WARDROBE_POST, isWardrobeLayout, cleanLayout, sharedPiece, waysTitle, wornWith, isBrandLayout, isPictureAddress, layoutDef, layoutFewest, layoutPicked, layoutTakes, layoutWants, layoutWords, pieceLine, type LayoutPiece, type PostLayout } from './layouts'
 import { themeCaption } from './cover-store'
 import { piecesInPhotos } from './look-change'
@@ -23,6 +25,7 @@ import { brandsInCaption, creditLook } from './caption-looks'
 import { writeCaption } from './caption'
 import { piecesForBrandPost, type PostPieces } from './brand-pieces'
 import { sameName, sameShopPicture } from './brand-piece-match'
+import { canJoin, captionWith, joinSlides, roomIn } from './post-join'
 import type { PhotoPiece } from '@/lib/review-photos'
 import { iconAbout, reelAbout } from './reel-words'
 import { PublishError, getConnection, publishToInstagram, recentAccountCaptions } from './publish'
@@ -168,6 +171,8 @@ async function fillSlide(post: StudioPost, index: number): Promise<Result> {
       jpeg = await composeCover(slide.cover)
     } else if (slide?.layout) {
       jpeg = await composeLayout(slide.layout)
+    } else if (slide?.phone) {
+      jpeg = await composePhone(slide.phone)
     } else {
       const template = slide?.template_id ? await getTemplate(slide.template_id) : null
       if (!slide || !template) throw new Error('That template has been deleted. Remove this picture and add it again with another')
@@ -302,6 +307,75 @@ export async function createAppPost(slides: AppSlide[], caption = ''): Promise<R
   return { postId: data.post_id }
 }
 
+// ─── phone pages ─────────────────────────────────────────────────────────────
+
+const phoneImage = (phone: PhoneSlide, url = ''): PostImage => ({ url, template_id: null, template_name: PHONE_SLIDE_NAME, text: phoneWords(phone) || null, phone })
+
+/** A post of phone pages, in order. A caption she leaves empty is written from the words on them. */
+export async function createPhonePost(input: { slides: unknown[]; caption?: string; endWithApp?: boolean }): Promise<Result & { postId?: string }> {
+  const slides = input.slides.map(cleanPhone)
+  if (!slides.length) return { error: 'Add a page first' }
+  if (slides.length > CAROUSEL_LIMIT - (input.endWithApp ? 1 : 0)) return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
+  const wants = slides.map(phoneWants).find(Boolean)
+  if (wants) return { error: wants }
+  const images: PostImage[] = []
+  try {
+    for (const phone of slides) {
+      const url = await uploadImageBytesToCloudinary(await composePhone(phone), 'image/jpeg', { folder: 'instagram-posts', publicId: `phone-${images.length + 1}-${Date.now()}` })
+      if (!url) throw new Error('The picture was drawn but could not be saved')
+      images.push(phoneImage(phone, url))
+    }
+    if (input.endWithApp) images.push(await drawnAppSlide(DEFAULT_APP_SLIDE))
+  } catch (err) {
+    console.error('[instagram-studio] phone', err)
+    return { error: said(err, 'The picture could not be drawn') }
+  }
+  const on = slides.map(phoneWords).filter(Boolean)
+  const caption = input.caption?.trim() || await writeCaption({
+    about: `The post: ${slides.length > 1 ? `a carousel of ${slides.length} pages` : 'one picture'} about the MYRA app, a styling app that builds outfits from what she owns and what is in the shops. Each page is an app screen on a phone.${on.length ? ` The words on it: ${on.map((w, i) => `${i + 1}) ${w}`).join('; ')}.` : ''} Write one to three short lines. You cannot see the screens, so name no piece, brand or price.`,
+    pieces: [], projectTitle: null, templateName: null, templateNotes: null, wordsOnPicture: on.join('; ') || null, examples: await captionExamples(), endsOnApp: input.endWithApp,
+  })
+  const { data, error } = await db().from('instagram_post').insert({
+    project_title: slides[0].title || 'The MYRA app', photo_url: images[0].url, pieces: [], images, caption: caption.slice(0, CAPTION_LIMIT), status: 'ready',
+  }).select('post_id').single()
+  return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : { postId: String(data.post_id) }
+}
+
+/** A phone page on a post she already has; the download slide stays last. */
+export async function addPhoneSlide(postId: string, raw: unknown): Promise<Result> {
+  const phone = cleanPhone(raw)
+  const wants = phoneWants(phone)
+  if (wants) return { error: wants }
+  const film = await getPost(postId)
+  if (film && filmOf(film)) return { error: A_VIDEO }
+  const post = await claim(postId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  if (post.images.length >= CAROUSEL_LIMIT) {
+    await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
+    return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
+  }
+  const at = endsOnApp(post.images) ? post.images.length - 1 : post.images.length
+  post.images = [...post.images.slice(0, at), phoneImage(phone), ...post.images.slice(at)]
+  await updatePost(postId, { images: post.images })
+  return fillSlide(post, at)
+}
+
+/** Another screen, picture, place or words; the old page stays until the new one lands. */
+export async function setPhoneSlide(postId: string, index: number, raw: unknown, caption?: string): Promise<Result> {
+  const phone = cleanPhone(raw)
+  const wants = phoneWants(phone)
+  if (wants) return { error: wants }
+  const post = await claim(postId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  if (!post.images[index]?.phone) {
+    await updatePost(postId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
+    return { error: 'That slide is no longer there' }
+  }
+  post.images = post.images.map((s, i) => (i === index ? { ...phoneImage(phone, s.url), ...keptTags(s) } : s))
+  if (typeof caption === 'string') await updatePost(postId, { caption: caption.slice(0, CAPTION_LIMIT) })
+  return fillSlide(post, index)
+}
+
 // ─── ready templates ─────────────────────────────────────────────────────────
 
 /** A page drawn again keeps what she said about its tags: they go by brand. */
@@ -390,7 +464,8 @@ function brandsOn(images: PostImage[]): string[] | null {
   return Array.from(new Set(slides.flatMap((l) => (l.captions.some(Boolean) ? l.captions.filter(Boolean) : [l.title])).filter(Boolean)))
 }
 
-const brandAbout = (title: string, brands: string[]) => `The post: a carousel called "${title}" that introduces these brands, one a slide: ${brands.join(', ')}. The pictures are the brands' own. There is no outfit to describe and there may be no pieces. Write one or two short lines, then every brand's name on its own line in capitals, in this order, spelt exactly so. You are given nothing about the brands but their names: say nothing about where they are from, who designs them, what they cost or how well known they are, and make no claim that depends on it.`
+const oneBrandAbout = (brand: string) => `The post: a carousel about one brand, ${brand}, shown in its own pictures. There is no outfit to describe and there may be no pieces. Write one or two short lines that introduce ${brand}, its name spelt exactly so. You are given nothing about the brand but its name: say nothing about where it is from, who designs it, what it costs or how well known it is, and make no claim that depends on it.`
+const brandAbout = (title: string, brands: string[]) => brands.length === 1 ? oneBrandAbout(brands[0]) : `The post: a carousel called "${title}" that introduces these brands, one a slide: ${brands.join(', ')}. The pictures are the brands' own. There is no outfit to describe and there may be no pieces. Write one or two short lines, then every brand's name on its own line in capitals, in this order, spelt exactly so. You are given nothing about the brands but their names: say nothing about where they are from, who designs them, what they cost or how well known they are, and make no claim that depends on it.`
 
 const brandPieceRows = (stock: PostPieces, layouts: PostLayout[]): PhotoPiece[] => stock.items.map((i) => ({
   item_id: i.item_id, image_url: i.image_url ?? '', name: i.product_name, price: i.price_gbp ? `£${Math.round(i.price_gbp).toLocaleString('en-GB')}` : '', slot: i.item_type,
@@ -401,8 +476,17 @@ const brandPieceRows = (stock: PostPieces, layouts: PostLayout[]): PhotoPiece[] 
  * A post about brands: a cover and a slide for each, drawn from the brands' own pictures. The
  * slides arrive as they stand on the BRANDS tab; nothing is taken from an outfit of ours.
  */
-export async function createBrandPost(input: { title: string; slides: unknown[]; endWithApp?: boolean }): Promise<Result> {
+export async function createBrandPost(input: { title: string; slides: unknown[]; endWithApp?: boolean; /** Into this draft, instead of a post of its own. */ addTo?: string }): Promise<Result> {
   const layouts = input.slides.filter((s) => isBrandLayout((s as { layout?: unknown } | null)?.layout)).map(cleanLayout)
+    // The other post has a cover already.
+    .filter((l) => !input.addTo || l.layout !== 'brand-cover')
+  if (input.addTo) {
+    // Known before anything is drawn or added to MYRA.
+    const into = await getPost(input.addTo)
+    const no = !into || into.status === 'posted' ? 'That post is no longer a draft' : filmOf(into) ? A_VIDEO : tooMany(into.images, layouts.length)
+    if (no) return { error: no }
+    input = { ...input, endWithApp: false }
+  }
   if (!layouts.length) return { error: 'Choose a brand first' }
   if (layouts.length > CAROUSEL_LIMIT - (input.endWithApp ? 1 : 0)) return { error: `Instagram takes ${CAROUSEL_LIMIT} pictures at most` }
   for (const l of layouts) {
@@ -427,10 +511,45 @@ export async function createBrandPost(input: { title: string; slides: unknown[];
     console.error('[instagram-studio] brands', err)
     return { error: said(err, 'The picture could not be drawn') }
   }
+  if (input.addTo) return addImages(input.addTo, images, pieces)
   const brands = brandsOn(images) ?? []
   const caption = await writeCaption({ about: brandAbout(title, brands), pieces: [], projectTitle: null, templateName: null, templateNotes: null, wordsOnPicture: title, examples: await captionExamples(), endsOnApp: input.endWithApp })
   const { error } = await db().from('instagram_post').insert({ project_title: title, photo_url: images[0].url, pieces, images, caption: caption || brands.map((b) => b.toUpperCase()).join('\n'), status: 'ready' })
   return error ? { error: missing(error.message) ? SETUP_HINT : error.message } : {}
+}
+
+// ─── one post into another ───────────────────────────────────────────────────
+
+const tooMany = (into: PostImage[], adding: number): string | null => {
+  const room = roomIn(into)
+  return adding <= room ? null : room ? `That post has room for ${room} more ${room === 1 ? 'slide' : 'slides'}` : `That post already has ${CAROUSEL_LIMIT} slides, the most Instagram takes`
+}
+
+/** Finished slides and their pieces onto the end of a draft; the brands they show join its caption. */
+async function addImages(toId: string, images: PostImage[], pieces: PhotoPiece[]): Promise<Result> {
+  const post = await claim(toId, 'generating', ['ready', 'failed'])
+  if (!post) return { error: 'That post is busy or already posted' }
+  const no = filmOf(post) ? A_VIDEO : tooMany(post.images, images.length)
+  if (no) {
+    await updatePost(toId, { status: hasPicture(post.images) ? 'ready' : 'failed' })
+    return { error: no }
+  }
+  const caption = captionWith(post.caption, brandsOn(images) ?? [], brandsOn(post.images) ?? []).slice(0, CAPTION_LIMIT)
+  await updatePost(toId, {
+    images: joinSlides(post.images, images), caption, status: 'ready',
+    pieces: [...post.pieces, ...pieces].filter((p, i, all) => all.findIndex((x) => x.item_id === p.item_id) === i).slice(0, 30),
+  })
+  return {}
+}
+
+/** Slides of one post copied into another draft; the post they came from stays as it is. */
+export async function joinPosts(fromId: string, toId: string, indexes: number[]): Promise<Result> {
+  if (fromId === toId) return { error: 'Choose another post' }
+  const from = await getPost(fromId)
+  if (!from) return { error: 'That post is no longer there' }
+  const slides = from.images.filter((s, i) => indexes.includes(i) && canJoin(s))
+  if (!slides.length) return { error: 'Choose a slide first' }
+  return addImages(toId, slides, from.pieces)
 }
 
 /** Other words on a ready template's slide; the old picture stays until the new one lands. */
@@ -656,7 +775,9 @@ export async function rewriteCaption(postId: string, steer: string | null): Prom
   const first = post.images[0]
   const template = first?.template_id ? await getTemplate(first.template_id) : null
   // A video's caption is about the pieces that lead it, not every piece of every outfit in it.
-  const brands = brandsOn(post.images)
+  // Brand slides added to a post of outfits do not make it a post about brands.
+  const outfits = post.images.some((s) => !s.app && !s.cover && !(s.layout && isBrandLayout(s.layout.layout)))
+  const brands = outfits ? null : brandsOn(post.images)
   const heroes = filmOf(post) ? post.pieces.filter((p) => p.slot === 'anchor') : []
   const caption = await writeCaption({
     // A film with no pieces is an icon's: it is about her, and its title is "The Icon Edit: her name".

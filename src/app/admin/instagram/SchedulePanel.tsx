@@ -20,7 +20,7 @@ const LABEL = 'text-[11px] tracking-[0.16em] text-[#0A0A0A]'
 const CHIP = (on: boolean) => `rounded-full border px-3 py-1.5 text-[11px] tracking-[0.12em] transition-colors ${on ? 'border-[#0A0A0A] bg-[#0A0A0A] text-white' : 'border-[#E2E0DB] text-[#0A0A0A] hover:border-[#0A0A0A]'}`
 const WEEK: [number, string][] = [[1, 'MON'], [2, 'TUE'], [3, 'WED'], [4, 'THU'], [5, 'FRI'], [6, 'SAT'], [0, 'SUN']]
 
-const nameOf = (p: StudioPost) => p.images.map((s) => s.layout?.title || s.cover?.title || '').find(Boolean) || p.project_title || 'Post'
+const nameOf = (p: StudioPost) => p.images.map((s) => s.layout?.title || s.cover?.title || s.phone?.title || '').find(Boolean) || p.project_title || 'Post'
 
 /** What is inside a post: every slide in order, then its caption. */
 function Inside({ post, chosen, toggle, close, edit }: { post: StudioPost; chosen: boolean; toggle: () => void; close: () => void; edit?: () => void }) {

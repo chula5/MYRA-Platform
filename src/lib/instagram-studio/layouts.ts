@@ -100,7 +100,7 @@ export const LAYOUTS: LayoutDef[] = [
   { id: 'wardrobe-style', label: 'Two screens and the badge', about: 'The wardrobe and a second screen, with the App Store badge', photos: 0, min: 0, pieces: 0, kicker: 'DOWNLOAD THE MYRA APP', title: 'BROWSE AND STYLE YOUR WARDROBE', kickerLabel: 'SMALL LINE', titleLabel: 'TITLE', screen: true, wardrobe: true },
   // Brand slides, sent the same day: for "5 niche brands", "on our radar".
   { id: 'brand-cover', label: 'Cover', about: 'The first slide: the title big over a photograph, or on rose when it has none', photos: 1, min: 0, pieces: 0, kicker: 'YOU NEED TO KNOW', title: '5 NICHE BRANDS', kickerLabel: 'SMALL LINE', titleLabel: 'BIG TITLE', brand: true },
-  { id: 'brand-name', label: 'Name in the middle', about: 'One of their pictures, darkened, the name in the middle', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
+  { id: 'brand-name', label: 'Name in the middle', about: 'One of their pictures, the name in the middle', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
   { id: 'brand-side', label: 'Name at the side', about: 'One of their pictures as it is, the name small at the left', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
   { id: 'brand-collage', label: 'Collage on paper', about: 'Two of their pictures on creased paper, their pieces cut out over them', photos: 2, min: 1, pieces: 3, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
   { id: 'brand-over', label: 'Pieces on a picture', about: 'One of their pictures edge to edge, their pieces cut out on top', photos: 1, min: 1, pieces: 3, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
@@ -184,7 +184,7 @@ export function cleanLayout(raw: unknown): PostLayout {
     pieces,
     kicker: r.kicker === undefined ? def.kicker || (def.id === 'across' || def.id.startsWith('logo-') && def.kickerLabel ? seasonNow() : null) : words(r.kicker, LAYOUT_KICKER_MAX) || null,
     title: r.title === undefined ? def.title : words(r.title, LAYOUT_TITLE_MAX),
-    captions: (Array.isArray(r.captions) ? r.captions : def.captions ?? []).map((c) => words(c, LAYOUT_CAPTION_MAX)).slice(0, def.id === 'brand-four' ? 4 : def.id === 'ways-sheet' ? 3 : 2),
+    captions: (Array.isArray(r.captions) ? r.captions : def.captions ?? []).map((c) => words(c, LAYOUT_CAPTION_MAX)).slice(0, def.id === 'brand-four' ? 4 : def.id === 'ways-sheet' || def.id === 'ways-row' ? 3 : 2),
     screen,
   }
 }

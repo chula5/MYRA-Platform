@@ -47,13 +47,13 @@ const unique = (names: (string | null | undefined)[]) => {
 }
 
 /** The photographs on a slide: its template's, or the slide itself when it is a plain photo. */
-export const photosOnSlide = (s: PostImage): string[] => (s.app || s.cover || s.video_url ? [] : s.layout ? (isBrandLayout(s.layout.layout) ? [] : s.layout.photos) : s.template_id || !s.url ? [] : [s.photo || s.url])
+export const photosOnSlide = (s: PostImage): string[] => (s.app || s.cover || s.phone || s.video_url ? [] : s.layout ? (isBrandLayout(s.layout.layout) ? [] : s.layout.photos) : s.template_id || !s.url ? [] : [s.photo || s.url])
 
 /** The brands a slide shows. `shown`: the item ids worn in each photograph, where that is known. */
 export function brandsOnSlide(post: Post, slide: PostImage, shown: Map<string, string[]> = new Map()): string[] {
   const all = post.pieces ?? []
   if (slide.video_url) return unique(all.map((p) => p.brand))
-  if (slide.app || slide.cover) return []
+  if (slide.app || slide.cover || slide.phone) return []
   const l = slide.layout
   if (l?.layout === 'brand-cover') return []
   if (l && isBrandLayout(l.layout)) return unique(l.captions.some(Boolean) ? l.captions : [l.title])

@@ -137,14 +137,17 @@ export function familyKey(name: string): string {
 
 const FAMILY_BY_BRAND = new Map<string, string>()
 const BRACKET_BY_BRAND = new Map<string, Bracket>()
+/** The group's own spelling of each label: "THE POSSE" and "Posse" are Posse. */
+const NAME_BY_BRAND = new Map<string, string>()
 for (const g of BRAND_GROUPS) {
-  for (const b of [...g.brands, ...(g.more ?? [])]) FAMILY_BY_BRAND.set(familyKey(b), g.key)
+  for (const b of [...g.brands, ...(g.more ?? [])]) { FAMILY_BY_BRAND.set(familyKey(b), g.key); NAME_BY_BRAND.set(familyKey(b), b) }
 }
 for (const [, brands] of Object.entries(FAMILY_BRACKETS)) {
   for (const [b, bracket] of Object.entries(brands)) BRACKET_BY_BRAND.set(familyKey(b), bracket)
 }
 for (const [alias, canonical] of Object.entries(NAME_ALIASES)) {
   const k = familyKey(canonical)
+  if (NAME_BY_BRAND.has(k)) NAME_BY_BRAND.set(familyKey(alias), NAME_BY_BRAND.get(k)!)
   if (FAMILY_BY_BRAND.has(k)) FAMILY_BY_BRAND.set(familyKey(alias), FAMILY_BY_BRAND.get(k)!)
   if (BRACKET_BY_BRAND.has(k)) BRACKET_BY_BRAND.set(familyKey(alias), BRACKET_BY_BRAND.get(k)!)
 }
@@ -165,6 +168,11 @@ function lookup<T>(ref: BrandRef, map: Map<string, T>): T | null {
 /** The onboarding group a brand belongs to, or null when it is in none. */
 export function brandFamily(ref: BrandRef): string | null {
   return lookup(ref, FAMILY_BY_BRAND)
+}
+
+/** The label's name as the brand groups spell it, or null when it is in none. */
+export function familyName(ref: BrandRef): string | null {
+  return lookup(ref, NAME_BY_BRAND)
 }
 
 export function brandBracket(ref: BrandRef): Bracket | null {

@@ -1,6 +1,6 @@
 'use client'
 
-// INSTAGRAM STUDIO. Five tabs (BRANDS, posts that introduce brands, is ./BrandsTab): THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
+// INSTAGRAM STUDIO. The tabs (BRANDS, posts that introduce brands, is ./BrandsTab; PHONE SCREENS, an app screen on a phone over a wardrobe picture, is ./PhonesTab): THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
 // template, pick an outfit photo, GENERATE), VIDEOS (a theme or an icon → a film of it;
 // ./reels/VideosTab) and POSTS (each draft with its pictures or its video, pieces and caption,
 // and the POST button). Any picture post can end on the APP SLIDE (a phone showing the app, a
@@ -20,9 +20,12 @@ import WaysTab from './WaysTab'
 import SchedulePanel from './SchedulePanel'
 import { PostTags, ScheduleButton } from './PostTiming'
 import CoverPicker from './CoverPicker'
+import PhonesTab, { PhoneEditor } from './PhonesTab'
 import BrandsTab, { Pictures as BrandPictures } from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
 import RedesignPage from './RedesignPage'
+import JoinPost, { joinable } from './JoinPost'
+import { canJoin } from '@/lib/instagram-studio/post-join'
 import AskBar from './AskBar'
 import PostChat from './PostChat'
 import { APP_GROUNDS, APP_VIEWS, DEFAULT_APP_SLIDE, appSlideQuery, appView, appViewUrl, type AppGround, type AppSlide } from '@/lib/instagram-studio/app-views'
@@ -430,7 +433,7 @@ function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave:
         {def.id === 'brand-four' && l.captions.some(Boolean) && [0, 1, 2, 3].map((i) => (
           <label key={i} className="block"><span className={LABEL}>NAME ON PICTURE {i + 1}</span><input className={`${INPUT} mt-1`} value={l.captions[i] ?? ''} maxLength={40} onChange={(e) => setL((x) => ({ ...x, captions: [0, 1, 2, 3].map((n) => (n === i ? e.target.value : x.captions[n] ?? '')) }))} /></label>
         ))}
-        {def.id === 'ways-sheet' && [0, 1, 2].map((i) => (
+        {(def.id === 'ways-sheet' || def.id === 'ways-row') && [0, 1, 2].map((i) => (
           <label key={i} className="block"><span className={LABEL}>OCCASION, WAY {i + 1}</span><input className={`${INPUT} mt-1`} value={l.captions[i] ?? ''} maxLength={24} placeholder="None" onChange={(e) => setL((x) => ({ ...x, captions: [0, 1, 2].map((n) => (n === i ? e.target.value : x.captions[n] ?? '')) }))} /></label>
         ))}
         {def.names && <>
@@ -448,7 +451,7 @@ function LayoutEditor({ initial, onSave, close }: { initial: PostLayout; onSave:
 
 // ─── a post ──────────────────────────────────────────────────────────────────
 
-function PostCard({ post, templates, connection, act, projectPhotos, groups, onState, time, onSchedule }: { time: string | null; onSchedule: (json: any) => void; onState: (json: any) => void; post: StudioPost; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[]; groups: ProjectPhotoGroup[] }) {
+function PostCard({ post, posts, templates, connection, act, projectPhotos, groups, onState, time, onSchedule }: { time: string | null; onSchedule: (json: any) => void; onState: (json: any) => void; post: StudioPost; posts: StudioPost[]; templates: StudioTemplate[]; connection: StudioConnection; act: Act; projectPhotos: string[]; groups: ProjectPhotoGroup[] }) {
   const posted = post.status === 'posted'
   const busy = post.status === 'generating' || post.status === 'posting'
   const locked = posted || busy
@@ -471,17 +474,19 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
   // The app slide being added ('new') or changed (its place in the carousel); null when closed.
   const [appEditor, setAppEditor] = useState<number | 'new' | null>(null)
   const [layoutAt, setLayoutAt] = useState<number | null>(null)
+  const [phoneAt, setPhoneAt] = useState<number | null>(null)
   // The slide whose photographs are being changed (SlidePhotos); null when closed.
   const [photosAt, setPhotosAt] = useState<number | null>(null)
   const [brandCoverAt, setBrandCoverAt] = useState<number | null>(null)
   // The page being designed again (RedesignPage), and the one whose cross was pressed.
   const [redesignAt, setRedesignAt] = useState<number | null>(null)
   const [crossAt, setCrossAt] = useState<number | null>(null)
-  const shut = () => { setAppEditor(null); setLayoutAt(null); setPhotosAt(null); setBrandCoverAt(null); setCoverOpen(false); setRedesignAt(null); setCrossAt(null) }
+  const shut = () => { setAppEditor(null); setLayoutAt(null); setPhoneAt(null); setPhotosAt(null); setBrandCoverAt(null); setCoverOpen(false); setRedesignAt(null); setCrossAt(null); setJoining(false) }
   /** One panel at a time; the same button closes it. */
   const open = (on: boolean, show: () => void) => { shut(); if (!on) show() }
   const endsOnApp = !!post.images[post.images.length - 1]?.app?.button
   const [coverOpen, setCoverOpen] = useState(false)
+  const [joining, setJoining] = useState(false)
   const hasCover = !!post.images[0]?.cover
   const ownOutfit = !!post.look_id
 
@@ -539,12 +544,13 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
                 <p className="mt-2 truncate text-[11px] tracking-[0.08em] text-[#6B6B6B]">{i + 1} · {(s.template_name ?? 'TEMPLATE').toUpperCase()}{s.text ? ` · “${s.text}”` : ''}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {!locked && !film && <button type="button" className={PAGE_DARK} aria-expanded={redesignAt === i} onClick={() => open(redesignAt === i, () => setRedesignAt(i))}>REDESIGN</button>}
-                  {!locked && s.app && <button type="button" className={PAGE_BTN} onClick={() => open(appEditor === i, () => setAppEditor(i))}>EDIT</button>}
+                  {!locked && s.app && <button type="button" className={PAGE_BTN} onClick={() => open(appEditor === i, () => setAppEditor(i))}>{s.app.view ? 'CHANGE SCREEN OR WORDS' : 'EDIT WORDS'}</button>}
+                  {!locked && s.phone && <button type="button" className={PAGE_BTN} aria-expanded={phoneAt === i} onClick={() => open(phoneAt === i, () => setPhoneAt(i))}>CHANGE SCREEN OR WORDS</button>}
                   {!locked && s.cover && <button type="button" className={PAGE_BTN} onClick={() => open(coverOpen, () => setCoverOpen(true))}>EDIT COVER</button>}
                   {!locked && s.layout && s.layout.layout !== 'shop-look' && <button type="button" className={PAGE_BTN} onClick={() => open(layoutAt === i, () => setLayoutAt(i))}>{s.layout.layout === 'phone' ? 'EDIT' : 'EDIT WORDS'}</button>}
                   {!locked && s.layout && s.layout.photos.length > 0 && !isBrandLayout(s.layout.layout) && <button type="button" className={PAGE_BTN} onClick={() => open(photosAt === i, () => setPhotosAt(i))}>{s.layout.photos.length > 1 ? 'CHANGE AN OUTFIT' : 'CHANGE THE OUTFIT'}</button>}
                   {!locked && s.layout?.layout === 'brand-cover' && <button type="button" className={PAGE_BTN} aria-expanded={brandCoverAt === i} onClick={() => open(brandCoverAt === i, () => setBrandCoverAt(i))}>{s.layout.photos.length ? 'CHANGE PHOTO' : 'ADD A PHOTO'}</button>}
-                  {!locked && !s.video_url && (s.template_id || ((s.app || s.cover || s.layout) && !s.url)) && <button type="button" className={PAGE_BTN} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
+                  {!locked && !s.video_url && (s.template_id || ((s.app || s.cover || s.layout || s.phone) && !s.url)) && <button type="button" className={PAGE_BTN} onClick={() => void act({ action: 'retake', postId: post.post_id, index: i }, { slow: true })}>{s.url ? 'NEW TAKE' : 'TRY AGAIN'}</button>}
                   {!locked && post.images.length > 1 && <>
                     <button type="button" className={PAGE_BTN} disabled={i === 0} aria-label={`Move page ${i + 1} earlier`} onClick={() => { shut(); void act({ action: 'moveSlide', postId: post.post_id, index: i, by: -1 }) }}>←</button>
                     <button type="button" className={PAGE_BTN} disabled={i === post.images.length - 1} aria-label={`Move page ${i + 1} later`} onClick={() => { shut(); void act({ action: 'moveSlide', postId: post.post_id, index: i, by: 1 }) }}>→</button>
@@ -573,6 +579,13 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
           {!locked && !film && (hasCover || post.images.length < CAROUSEL_LIMIT) && !coverOpen && (
             <div className="mt-3"><button type="button" className={hasCover ? BTN_LINE : BTN_DARK} onClick={() => setCoverOpen(true)}>{hasCover ? 'CHANGE THE COVER' : 'ADD A COVER · 5 OPTIONS'}</button></div>
           )}
+          {!busy && !film && post.images.some(canJoin) && joinable(posts, post.post_id).length > 0 && !joining && (
+            <div className="mt-3"><button type="button" className={BTN_LINE} onClick={() => open(false, () => setJoining(true))}>ADD TO ANOTHER POST</button></div>
+          )}
+          {!busy && joining && (
+            <JoinPost post={post} posts={posts} close={() => setJoining(false)}
+              join={async (toId, indexes) => { if (await act({ action: 'joinPosts', postId: post.post_id, toId, indexes })) { setJoining(false); document.getElementById(`post-${toId}`)?.scrollIntoView({ behavior: 'smooth' }) } }} />
+          )}
           {!locked && coverOpen && <CoverPicker post={post} projectPhotos={projectPhotos} act={act} close={() => setCoverOpen(false)} />}
           {!locked && brandCoverAt !== null && post.images[brandCoverAt]?.layout?.layout === 'brand-cover' && (
             <div className="mt-4 grid">
@@ -587,6 +600,10 @@ function PostCard({ post, templates, connection, act, projectPhotos, groups, onS
           )}
           {!locked && photosAt !== null && post.images[photosAt]?.layout && (
             <SlidePhotos key={`${photosAt}-${post.images[photosAt].url}`} post={post} index={photosAt} groups={groups} act={act} close={() => setPhotosAt(null)} />
+          )}
+          {!locked && phoneAt !== null && post.images[phoneAt]?.phone && (
+            <PhoneEditor key={phoneAt} initial={post.images[phoneAt].phone!} caption={draft} close={() => setPhoneAt(null)}
+              onSave={(slide, caption) => { dirty.current = false; setDraft(caption); void act({ action: 'set', postId: post.post_id, index: phoneAt, slide, caption }, { slow: true, path: `${API}/phones` }); setPhoneAt(null) }} />
           )}
           {!locked && layoutAt !== null && post.images[layoutAt]?.layout && (
             <LayoutEditor key={layoutAt} initial={cleanLayout(post.images[layoutAt].layout)} close={() => setLayoutAt(null)}
@@ -676,7 +693,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   initial: StudioState; groups: ProjectPhotoGroup[]; photosError: string | null; notice: { error: string | null; connected: boolean }
 }) {
   const [state, setState] = useState(initial)
-  const [tab, setTab] = useState<'themes' | 'ways' | 'make' | 'brands' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
+  const [tab, setTab] = useState<'themes' | 'ways' | 'make' | 'brands' | 'phones' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
   /** The brand slide chosen on MAKE A POST, for the BRANDS tab to open with. */
   const [brandFirst, setBrandFirst] = useState<LayoutId | null>(null)
@@ -812,6 +829,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <button type="button" className={TAB(tab === 'ways')} onClick={() => setTab('ways')}>3 WAYS</button>
         <button type="button" className={TAB(tab === 'make')} onClick={() => setTab('make')}>MAKE A POST</button>
         <button type="button" className={TAB(tab === 'brands')} onClick={() => { setBrandFirst(null); setTab('brands') }}>BRANDS</button>
+        <button type="button" className={TAB(tab === 'phones')} onClick={() => setTab('phones')}>PHONE SCREENS</button>
         <button type="button" className={TAB(tab === 'videos')} onClick={() => setTab('videos')}>VIDEOS</button>
         <button type="button" className={TAB(tab === 'posts')} onClick={() => setTab('posts')}>POSTS <span className="opacity-60">{state.posts.length}</span>{drafts > 0 && <span className="opacity-60"> · {drafts} DRAFT{drafts === 1 ? '' : 'S'}</span>}</button>
       </div>
@@ -899,13 +917,15 @@ export default function InstagramClient({ initial, groups, photosError, notice }
           )}
         </>
       ) : tab === 'brands' ? (
-        <BrandsTab first={brandFirst} make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+        <BrandsTab first={brandFirst} posts={state.posts} make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+      ) : tab === 'phones' ? (
+        <PhonesTab posts={state.posts} onState={take} openPosts={() => setTab('posts')} />
       ) : tab === 'videos' ? (
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (
         <div className="space-y-6">
           <SchedulePanel posts={state.posts} refresh={reread} canEdit incoming={schedule} onTimes={setTimes} />
-          {state.posts.map((p) => <PostCard key={p.post_id} post={p} templates={state.templates} connection={state.connection} act={act} onState={take} time={times[p.post_id] ?? null} onSchedule={setSchedule} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
+          {state.posts.map((p) => <PostCard key={p.post_id} post={p} posts={state.posts} templates={state.templates} connection={state.connection} act={act} onState={take} time={times[p.post_id] ?? null} onSchedule={setSchedule} projectPhotos={(p.project_id && photosOf.get(p.project_id)) || []} groups={groups} />)}
         </div>
       ) : (
         <p className="py-20 text-center text-[12px] tracking-[0.1em] text-[#A8A8A4]">{working ? 'MAKING YOUR FIRST POST…' : 'NO POSTS YET. MAKE ONE FROM A THEME, OR FROM A TEMPLATE AND AN OUTFIT PHOTO.'}</p>

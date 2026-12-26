@@ -5,6 +5,7 @@ import type { PhotoPiece } from '@/lib/review-photos'
 import type { AppSlide } from './app-views'
 import type { PostCover } from './covers'
 import type { PostLayout } from './layouts'
+import type { PhoneSlide } from './phone-slide'
 import type { SlideTag, TagEdits } from './tags'
 
 export interface StudioTemplate {
@@ -29,6 +30,8 @@ export interface PostImage {
   cover?: PostCover | null
   /** A ready template (layouts.ts): her photographs laid out by MYRA, nothing generated. */
   layout?: PostLayout | null
+  /** A phone page (phone-slide.ts): an app screen on a phone over a picture, laid out by MYRA. */
+  phone?: PhoneSlide | null
   /** A plain photo slide: the photograph it was fitted from, which says whose outfit it is. */
   photo?: string | null
   /** What she changed about the brands tagged on it (tags.ts). */
