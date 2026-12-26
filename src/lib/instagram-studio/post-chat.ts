@@ -39,8 +39,8 @@ The changes you can make ("slide" and "place" count from 1; a place is one photo
 - {"do":"swap","slide":1,"place":2,"photo":"P14"}  another outfit's photograph in that place. TEMPLATE and COVER slides only (a COVER has one place). Choose one that answers what she asked and is not on the post already.
 - {"do":"piece","slide":1,"place":2,"slot":"shoe","want":"black ankle boots"}  the same outfit with one piece changed, photographed again. slot is one of outerwear, top, bottom, dress, shoe, bag. Never the piece marked "around".
 - {"do":"retake","slide":1,"place":2}  the same outfit photographed again: a bad pose, hands, face or fabric.
-- {"do":"phone","slide":2,"screen":"S4","picture":"B2","ground":"rose","place":"left","size":"bigger"}  a PHONE PAGE only: another app screen on its phone, another picture behind it, its plain colour (grey, rose, black or white), where the phone stands (left, middle, right), or the phone bigger or smaller. Leave out what stays. "picture":"none" is the plain colour. Give a screen that is not on another page of the post already.
-- {"do":"app","slide":7,"view":"05","ground":"rose"}  an APP SLIDE only: which of its views the phone shows, or its colour (grey, rose or black).
+- {"do":"phone","slide":2,"screen":"S4","picture":"B2","ground":"rose","place":"left","size":"bigger"}  a PHONE PAGE only: another app screen on its phone, another picture behind it, its plain colour (grey, which is the MYRA silver, rose, black or white), where the phone stands (left, middle, right), or the phone bigger or smaller. Leave out what stays. "picture":"none" is the plain colour. Give a screen that is not on another page of the post already.
+- {"do":"app","slide":7,"view":"05","ground":"rose"}  an APP SLIDE only: which of its views the phone shows, or its colour (grey, which is the MYRA silver, rose or black).
 - {"do":"remove","slide":3}
 - {"do":"move","slide":3,"to":1}
 - {"do":"caption","steer":"shorter, lead with the coat"}  the caption written again.

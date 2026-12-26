@@ -4,6 +4,8 @@
 // the words are a small label bottom left (or, with no phone, a plain colour slide). The phones are the ones from the App Store screenshots, lifted off their ground
 // (public/instagram/app-views). No server code here, so the page can import it.
 
+import { SILVER } from './silver'
+
 export interface AppView {
   id: string
   /** What the screen is, for the picker. */
@@ -27,9 +29,9 @@ export const APP_VIEWS: AppView[] = [
   { id: '08', label: 'Events', line: "DRESSED FOR WHAT'S COMING" },
 ]
 
-/** The grid's rooms as flat colour (myra-grid-identity): grey takes black type, the others white. */
+/** The grid's rooms (myra-grid-identity): grey is the MYRA silver and takes black type, the others white. */
 export const APP_GROUNDS = {
-  grey: { label: 'Grey', colour: '#D2D2D6', ink: '#111111' },
+  grey: { label: 'Silver', colour: SILVER, ink: '#111111' },
   rose: { label: 'Rose', colour: '#B46E69', ink: '#FFFFFF' },
   black: { label: 'Black', colour: '#111111', ink: '#FFFFFF' },
 } as const

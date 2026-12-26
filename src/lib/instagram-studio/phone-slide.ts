@@ -15,6 +15,8 @@
 // maybe just the MYRA logo on the silver glitter shoes". One picture from its own shelf, with a
 // line, the logo, or both.
 
+import { SILVER } from './silver'
+
 export type PhoneGround = 'grey' | 'rose' | 'black' | 'white'
 export type PhoneInk = 'auto' | 'black' | 'white'
 export type PhoneLogo = 'none' | 'small' | 'big'
@@ -60,7 +62,7 @@ export interface PhoneAsset { id: string; url: string; label: string; group: str
 export interface PhoneLibrary { pictures: PhoneAsset[]; screens: PhoneAsset[]; art: PhoneAsset[] }
 
 export const PHONE_SLIDE_NAME = 'Phone'
-export const PHONE_GROUNDS: Record<PhoneGround, string> = { grey: '#D2D2D6', rose: '#B46E69', black: '#111111', white: '#FBFBFA' }
+export const PHONE_GROUNDS: Record<PhoneGround, string> = { grey: SILVER, rose: '#B46E69', black: '#111111', white: '#FBFBFA' }
 export const SCREEN_GROUPS = ['Looks', 'For you', 'Browse', 'A piece', 'Outfits', 'Wardrobe', 'Other'] as const
 
 /** Where a press on LEFT, MIDDLE or RIGHT puts the phone. */

@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { StudioTheme, ThemesState } from '@/lib/instagram-studio/theme-types'
 import SeriesIdeas from './SeriesArc'
+import { SILVER_CSS } from '@/lib/instagram-studio/silver'
 
 const THEMES_API = '/api/admin/instagram/themes'
 const BTN = 'px-4 py-2 text-[11px] tracking-[0.14em] rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -30,7 +31,7 @@ const CHIP = (on: boolean) => `rounded-full border px-3 py-1.5 text-[10px] track
 const FONT_FACES = '@font-face{font-family:Archivo;font-weight:800;src:url(/fonts/Archivo-ExtraBold.woff) format("woff");font-display:swap}@font-face{font-family:Archivo;font-weight:500;src:url(/fonts/Archivo-Medium.woff) format("woff");font-display:swap}'
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase()
 /** The grid's two rooms and black, in turn, so the wall of ideas reads like the feed. */
-const GROUNDS = [{ bg: '#111111', ink: '#FFFFFF' }, { bg: '#D2D2D6', ink: '#111111' }, { bg: '#B46E69', ink: '#FFFFFF' }, { bg: '#3B2A22', ink: '#FFFFFF' }]
+const GROUNDS = [{ bg: '#111111', ink: '#FFFFFF' }, { bg: SILVER_CSS, ink: '#111111' }, { bg: '#B46E69', ink: '#FFFFFF' }, { bg: '#3B2A22', ink: '#FFFFFF' }]
 const groundOf = (id: string) => GROUNDS[Array.from(id).reduce((n, c) => n + c.charCodeAt(0), 0) % GROUNDS.length]
 
 const sourceLine = (t: StudioTheme) => (t.source === 'own' ? 'YOUR IDEA' : t.source === 'calendar' ? 'THE CALENDAR' : (t.source_name ?? 'A MAGAZINE').toUpperCase())

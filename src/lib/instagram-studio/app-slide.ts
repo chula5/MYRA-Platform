@@ -18,6 +18,7 @@ import { readFile } from 'node:fs/promises'
 import { createElement as h } from 'react'
 import { ImageResponse } from 'next/og'
 import { siteUrl } from '@/lib/studio/email'
+import { silverSvg } from './silver'
 import { APP_GROUNDS, COVER_FAN, TITLE_TRACK, appSlideTitle, appView, fitTitle, type AppSlide, type AppView } from './app-views'
 
 const W = 1080, H = 1350
@@ -109,7 +110,8 @@ export async function composeAppSlide(slide: AppSlide): Promise<Buffer> {
   const view = appView(slide.view)
   const kicker = slide.kicker?.trim().toUpperCase() || null
   const title = appSlideTitle(slide)
-  const base = () => sharp({ create: { width: W, height: H, channels: 3, background: ground.colour } })
+  const silver = slide.ground === 'grey'
+  const base = () => silver ? sharp(Buffer.from(silverSvg(W, H))).removeAlpha() : sharp({ create: { width: W, height: H, channels: 3, background: ground.colour } })
   const finish = (layers: Layer[]) => base().composite(layers).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer()
   const letter = async (el: ReturnType<typeof h>): Promise<Layer> => ({ input: Buffer.from(await new ImageResponse(el, { width: W, height: H, fonts: await fonts() }).arrayBuffer()), left: 0, top: 0 })
   const page = (style: Record<string, unknown>, ...children: (ReturnType<typeof h> | null)[]) =>
@@ -121,7 +123,7 @@ export async function composeAppSlide(slide: AppSlide): Promise<Buffer> {
     const label = (text: string, weight: number) => h('div', { style: { display: 'flex', flexWrap: 'wrap', maxWidth: W - SIDE * 2, fontWeight: weight, fontSize: LABEL, lineHeight: LABEL_LEAD, letterSpacing: LABEL * LABEL_TRACK } },
       ...text.split(' ').map((word, i) => h('span', { key: i, style: { marginRight: LABEL * 0.3 } }, word)))
     return finish([
-      { input: ROOM_LIGHT, left: 0, top: 0 },
+      ...(silver ? [] : [{ input: ROOM_LIGHT, left: 0, top: 0 }]), // the silver has its own light
       await coverPicture(sharp, view),
       await letter(page({ color: ground.ink, justifyContent: 'flex-end', padding: `0 ${SIDE}px ${FOOT}px` }, title ? label(title, 800) : null, kicker ? label(kicker, 500) : null)),
     ])
