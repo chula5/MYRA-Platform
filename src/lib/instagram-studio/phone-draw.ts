@@ -237,13 +237,25 @@ async function lettered(sharp: SharpLib, page: Buffer, p: PhoneSlide): Promise<B
 /** The words on a plain colour, and the photograph edge to edge under them, just as it is. */
 async function framed(sharp: SharpLib, p: PhoneSlide): Promise<Buffer> {
   const set = await setWords(sharp, { ...p, best: false, ...WORD_PLACES['top left'] })
-  const top = set.length ? Math.round(Math.max(...set.map(({ box: b }) => b.top + b.height)) + 52) : 0
+  let foot = set.length ? Math.max(...set.map(({ box: b }) => b.top + b.height)) : 0
+  // The logo sits in the colour too, at the right on the last line, or on a line of its own when the words reach it.
+  let logo: DrawLayer | null = null
+  if (p.logo !== 'none') {
+    const { png, box } = await logoAt(sharp, { ...p, logo: 'small' }, set)
+    const edge = set.length ? Math.round(Math.min(...set.map(({ box: b }) => b.left))) : MARGIN
+    const at = { ...box, left: W - edge - box.width, top: Math.max(73, Math.round(foot - box.height)) }
+    if (set.some(({ box: b }) => over(b, at))) Object.assign(at, { left: edge, top: Math.round(foot + 36) })
+    foot = Math.max(foot, at.top + at.height)
+    const white = p.ink === 'auto' ? p.ground === 'rose' || p.ground === 'black' : p.ink === 'white'
+    logo = { input: white ? png : await sharp(png).ensureAlpha().linear([0, 0, 0, 1], [0, 0, 0, 0]).png().toBuffer(), left: at.left, top: at.top }
+  }
+  const top = foot ? Math.round(foot + 52) : 0
   const whole = p.slot && p.screen ? await inHand(sharp, await read(p.picture!, true), await read(p.screen), p.slot) : await sharp(await read(p.picture!)).rotate().removeAlpha().png().toBuffer()
   const wide = await sharp(whole).resize({ width: W, kernel: 'lanczos3' }).png().toBuffer({ resolveWithObject: true })
   const h = Math.min(H - top, wide.info.height)
   const part = await sharp(wide.data).extract({ left: 0, top: Math.round(((wide.info.height - h) * p.crop) / 100), width: W, height: h }).png().toBuffer()
-  const page = await sharp({ create: { width: W, height: H, channels: 3, background: PHONE_GROUNDS[p.ground] } }).composite([{ input: part, left: 0, top: H - h }]).png().toBuffer()
-  return sharp(await lettered(sharp, page, { ...p, picture: null, slot: null, screen: null, best: false, ...WORD_PLACES['top left'] })).removeAlpha().jpeg({ quality: 93, chromaSubsampling: '4:4:4' }).toBuffer()
+  const page = await sharp({ create: { width: W, height: H, channels: 3, background: PHONE_GROUNDS[p.ground] } }).composite([{ input: part, left: 0, top: H - h }, ...(logo ? [logo] : [])]).png().toBuffer()
+  return sharp(await lettered(sharp, page, { ...p, picture: null, slot: null, screen: null, logo: 'none', best: false, ...WORD_PLACES['top left'] })).removeAlpha().jpeg({ quality: 93, chromaSubsampling: '4:4:4' }).toBuffer()
 }
 
 /** The page as a JPEG Instagram takes. Throws with a message she can read. */

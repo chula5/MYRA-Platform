@@ -62,3 +62,19 @@ it('stands the words on plain colour above a busy picture, the picture as it is'
   expect(near(await at(5), [0xb4, 0x6e, 0x69])).toBe(true)
   expect(near(await at(1340), [0x20, 0xa0, 0x40])).toBe(true)
 })
+
+it('gives the logo a line of its own in the colour when the words reach across, and stays off the picture', async () => {
+  const sharp = await loadSharp()
+  const busy = await sharp({ create: { width: 800, height: 1000, channels: 3, background: '#20A040' } }).jpeg().toBuffer()
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(busy), { headers: { 'content-type': 'image/jpeg' } })))
+  const page = { picture: 'https://res.cloudinary.com/x/image/upload/v1/busy2.jpg', framed: true, ground: 'black', big: true, title: 'THE SKIRT WAS NEVER THE PROBLEM', small: '' }
+  const [without, withLogo] = await Promise.all([composePhone(cleanPhone(page)), composePhone(cleanPhone({ ...page, logo: 'small' }))])
+  vi.unstubAllGlobals()
+  // Where the picture starts, down the right edge.
+  const starts = async (jpg: Buffer) => { const d = await sharp(jpg).extract({ left: 1070, top: 0, width: 1, height: 1350 }).removeAlpha().raw().toBuffer(); for (let y = 0; y < 1350; y++) if (d[y * 3 + 1] > 120) return y; return -1 }
+  const [a, b] = [await starts(without), await starts(withLogo)]
+  expect(b).toBeGreaterThan(a + 50)
+  const brightest = async (left: number, width: number) => (await sharp(await sharp(withLogo).extract({ left, top: a - 40, width, height: b - a }).png().toBuffer()).greyscale().stats()).channels[0].max
+  expect(await brightest(85, 170)).toBeGreaterThan(200)
+  expect(await brightest(400, 600)).toBeLessThan(60)
+})
