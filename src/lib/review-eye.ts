@@ -87,7 +87,7 @@ export interface EyeResult {
  * Look at one look. Returns the photo check (a piece whose picture will not
  * load cannot be shot) and, when every picture loads, the eye's six answers.
  */
-export async function eyeChecks(pieces: LookPiece[], brief: string | null): Promise<EyeResult> {
+export async function eyeChecks(pieces: LookPiece[], brief: string | null, opts: Parameters<typeof askEye>[3] = {}): Promise<EyeResult> {
   const sheetPieces = pieces.map((p) => ({ image_url: p.item?.image_url ?? null, item_type: p.item?.item_type ?? null, product_name: [p.item?.brand?.name, p.item?.product_name].filter(Boolean).join(' '), slot: p.slot, item_id: String(p.item?.item_id) }))
   const built = await lookSheet(sheetPieces)
   const shown = (built?.shown ?? []) as typeof sheetPieces
@@ -99,7 +99,7 @@ export async function eyeChecks(pieces: LookPiece[], brief: string | null): Prom
     }
   }
   const photo: LookCheckResult = { key: 'ready.photo', group: 'ready', label: LABEL_PHOTO, status: 'pass' }
-  const a = await askEye<EyeAnswer>(built.sheet, prompt(shown, brief), SCHEMA)
+  const a = await askEye<EyeAnswer>(built.sheet, prompt(shown, brief), SCHEMA, opts)
   if (!a) return { ran: false, checks: [photo] }
   const change = Number.isInteger(a.change) && a.change >= 2 && a.change <= shown.length ? shown[a.change - 1] : null
   const checks: LookCheckResult[] = [photo]

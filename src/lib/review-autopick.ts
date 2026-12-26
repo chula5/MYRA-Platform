@@ -47,6 +47,8 @@ export interface PickLogEntry {
   /** Why nothing was picked, or what the pick passed. */
   note?: string
   at: string
+  /** What looking cost (3 WAYS, held to a daily limit: lib/ways-spend). */
+  pence?: number
 }
 
 export interface PickGroup { anchorIndex: number; way: string | null }

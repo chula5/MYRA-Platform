@@ -67,6 +67,8 @@ const slotOf = (type: unknown) => slotForItemType(String(type ?? '') as never) a
 export function misfiled(it: RecipePiece): boolean {
   const name = String(it.product_name ?? '')
   if (slotOf(it.item_type) === 'shoe') return /\b(pants?|trousers?|jeans|skirt|dress|shirt|socks?|tights)\b/i.test(name)
+  // A BODE beret was worn as a top on three Dries skirts (2026-12-25).
+  if (slotOf(it.item_type) !== 'accessory' && /\b(beret|beanie|bonnet|headband|balaclava|mittens?|gloves|bucket hat)\b/i.test(name)) return true
   if (slotOf(it.item_type) === 'top') return /\b(skirt|gonna|jupe|abito|robe|vestido|(?<!shirt[- ])dress(?! shirt)|gown|jumpsuit|trousers?)\b/i.test(name) && !/\b(with|over) (a )?(skirt|dress|trousers?)\b/i.test(name)
   return slotOf(it.item_type) === 'bag' && /\b(phone|card ?holder|wallet|purse strap|key ?ring|charm)\b/i.test(name)
 }

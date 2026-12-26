@@ -22,7 +22,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { createAdminClient } from '@/lib/supabase-server'
 import { getItem, getReadyAndLiveItems } from '@/lib/admin-queries'
 import { composeFromAsk } from '@/app/admin/composer/ask-actions'
-import { composeForReview, type ReviewCandidate, type ReviewItem } from '@/app/admin/outfit-review/actions'
+import { anchorPayload, composeForReview, type ReviewCandidate, type ReviewItem } from '@/app/admin/outfit-review/actions'
 import { approveCandidate, recordSkipDecision, rescoreCandidate } from '@/app/admin/composer/actions'
 import { generateHiggsfieldShootForOutfit } from '@/app/admin/projects/higgsfield-actions'
 import { parseOutfitAsk } from '@/lib/outfit-ask'
@@ -43,8 +43,9 @@ import { recordStyleDecision } from '@/lib/style-brain-store'
 import { recordMaterialPairings } from '@/lib/house-style-store'
 import { reviewFeature } from '@/lib/review-compose'
 import { toHouseItem } from '@/lib/house-item'
-import { isSecondHand } from '@/lib/second-hand'
-import { misfiled, occasionPull, stylingFor, suitsOccasion } from '@/lib/occasion-styling'
+import { WAYS_PLAIN, plainInstead } from '@/lib/instagram-studio/ways-themes'
+import { GO_MS, styleWays } from '@/lib/ways-engine'
+import { DAY_LIMIT_PENCE, WAIT_EYE, WAIT_LIMIT, penceToday } from '@/lib/ways-spend'
 
 export type ProjectKind = 'looks' | 'three_ways' | 'inspiration'
 export type ProjectStatus = 'queued' | 'running' | 'done' | 'failed' | 'paused'
@@ -64,11 +65,8 @@ export interface ProjectAnchor {
   stock_sizes?: string[] | null
 }
 
-/** Two outfits for each of the three ways: six a piece, for her to flick between (Chloe, 2026-12-24). */
-const WAYS_EACH = 2
-
 /** One planned anchor: the ask it came from (null = the piece itself) and the piece. */
-interface PlanStep { anchorId: string; ask: string | null; occasion?: string | null; way?: string | null; /** THREE WAYS by occasion (instagram-studio/three-ways): an outfit for each, in order. With `mood` they are only WAY 1, 2, 3, all dressed for that one thing ('' = anything). */ occasions?: string[]; mood?: string; /** Chloe chose this piece herself (styleProjectPieces): its looks are not turned down for missing the style. */ hers?: boolean }
+interface PlanStep { anchorId: string; ask: string | null; occasion?: string | null; way?: string | null; /** THREE WAYS by occasion (instagram-studio/three-ways): an outfit for each, in order. With `mood` they are only WAY 1, 2, 3, all dressed for that one thing ('' = anything). */ occasions?: string[]; mood?: string; /** MYRA chose the occasions itself, so it may drop them. */ auto?: boolean; /** Chloe chose this piece herself (styleProjectPieces): its looks are not turned down for missing the style. */ hers?: boolean }
 
 export interface ReviewProject {
   project_id: string
@@ -474,7 +472,8 @@ export async function editReviewLook(lookId: string, items: ReviewItem[]): Promi
     }))
   if (clean.length === 0) return { error: 'A look needs at least one piece beside the anchor' }
   const re = await rescoreCandidate(l.anchor_item_id, clean.map((i) => ({ itemId: i.item_id, slot: i.slot as Slot })))
-  const patch: Record<string, unknown> = { items: clean }
+  // Other pieces: what was checked no longer stands.
+  const patch: Record<string, unknown> = { items: clean, ...(l.checks ? { checks: null } : {}) }
   if (typeof re.score === 'number') patch.score = re.score
   if (re.itemCompat) for (const it of clean) if (typeof re.itemCompat[it.item_id] === 'number') it.compat = Number(re.itemCompat[it.item_id].toFixed(3))
   const { data, error } = await admin.from('review_project_look').update(patch).eq('look_id', lookId).select('*').single()
@@ -849,7 +848,7 @@ async function planInspiration(project: ReviewProject): Promise<{ plan: PlanStep
 }
 
 /** What a redo asks of the composer: leave these pieces out, hold every look to the styling checks. */
-interface Redo { exclude: Set<string>; strictGate?: (all: any[]) => boolean; way: string | null; attempt: number; /** THREE WAYS: what the other ways wear, so this one repeats none of it. */ beside?: ReviewItem[] }
+interface Redo { exclude: Set<string>; strictGate?: (all: any[]) => boolean; way: string | null; attempt: number }
 /** A soft "avoid" strong enough to keep a piece out of the sentence composer's looks, which has no hard exclude. */
 const AVOID_HARD = 20
 /** How far a labels project leans to its own labels for shoes and bags (pairCompat units). */
@@ -888,6 +887,40 @@ async function labelsWorn(): Promise<Map<string, number>> {
   return worn
 }
 
+/** Pence spent today on checking 3 WAYS outfits, over every run touched since yesterday. */
+export async function waysSpentToday(): Promise<number> {
+  const { data } = await (createAdminClient() as any).from('review_project').select('pick_log').eq('kind', 'three_ways').gte('heartbeat_at', new Date(Date.now() - 25 * 3_600_000).toISOString()).limit(500)
+  return penceToday(((data ?? []) as any[]).map((p) => p.pick_log))
+}
+
+/** Write one entry on a run's log over what is there now, so a regenerate and the run itself never lose each other's. */
+async function logWays(admin: any, projectId: string, key: string, entry: PickLogEntry): Promise<void> {
+  const { data } = await admin.from('review_project').select('pick_log').eq('project_id', projectId).maybeSingle()
+  await admin.from('review_project').update({ heartbeat_at: nowIso(), pick_log: { ...(data?.pick_log ?? {}), [key]: entry } }).eq('project_id', projectId)
+}
+
+/** 3 WAYS by occasion: one piece through the engine (lib/ways-engine). Only outfits that passed come back. */
+async function composeWays(project: ReviewProject, step: PlanStep, index: number, opts: { way?: string | null; exclude?: Set<string>; beside?: ReviewItem[]; attempt?: number; deadline?: number; spent: number; logKey: string }): Promise<{ looks: LookInsert[]; blind: boolean }> {
+  const admin = createAdminClient() as any
+  const anchor: any = await getItem(step.anchorId)
+  const name = [anchor?.brand?.name, String(anchor?.product_name ?? 'That piece').replace(/<[^>]*>/g, '')].filter(Boolean).join(' ')
+  const lately = await labelsWorn()
+  const r = anchor ? await styleWays({
+    anchorId: step.anchorId, occasions: step.occasions ?? [], mood: step.mood, way: opts.way, exclude: opts.exclude, beside: opts.beside, deadline: opts.deadline, penceLeft: DAY_LIMIT_PENCE - opts.spent,
+    lean: (it) => -Math.min(LABEL_WORN_MOST, LABEL_WORN_STEP * (lately.get(String(it.brand?.name ?? '').toLowerCase()) ?? 0)),
+  }) : null
+  const asked = (step.occasions ?? []).filter((w) => !opts.way || w === opts.way)
+  // Three that are all for the same thing can be any three; occasions each need their own.
+  const enough = !!r && (step.mood !== undefined || step.auto || opts.way ? r.looks.length >= asked.length : asked.every((w) => r.looks.some((l) => l.way === w)))
+  const good = r?.looks.length ?? 0
+  const note = enough ? `${good} good outfits from ${r!.tried}` : `${name}: MYRA built ${r?.tried ?? 0} outfits and ${good === 0 ? 'none were' : good === 1 ? 'only 1 was' : `only ${good} were`} good enough${r?.why ? `. Most often it missed on: ${r.why.toLowerCase()}` : ''}`
+  if (!r?.blind || r.pence) await logWays(admin, project.project_id, opts.logKey, { status: enough ? 'picked' : 'none', attempts: 1, note, at: nowIso(), pence: Number((r?.pence ?? 0).toFixed(2)) })
+  return {
+    blind: !!r?.blind,
+    looks: anchor ? (r?.looks ?? []).map((l) => ({ ...toInsert(project, index, asAnchor({ ...anchorPayload(anchor), colour_family: anchor.colour_family }), l.candidate, l.way), checks: l.checks, attempt: opts.attempt ?? 1 })) : [],
+  }
+}
+
 /** The looks for one planned anchor, the way the Review card would show them. */
 async function composeStep(project: ReviewProject, step: PlanStep, index: number, avoid: string[], own: ((item: any) => boolean) | null = null, redo: Redo | null = null): Promise<LookInsert[]> {
   const stamp = (l: LookInsert): LookInsert => (redo ? { ...l, attempt: redo.attempt } : l)
@@ -911,39 +944,6 @@ async function composeStep(project: ReviewProject, step: PlanStep, index: number
     const anchorRow: any = await getItem(step.anchorId)
     if (!anchorRow) return []
     const out: LookInsert[] = []
-    if (step.occasions?.length) {
-      // One outfit an occasion. What an earlier one wears is left out of the next, so the three
-      // share the hero and nothing else; what the occasion asks is loosened only for a set left empty.
-      const worn = new Set<string>(redo?.exclude ?? [])
-      // The same shoe in another colour is the same shoe (Anonymous Copenhagen's Jasmina, 2026-12-24).
-      const styles = new Set<string>()
-      const styleKey = (brand?: string | null, name?: string | null) => `${brand ?? ''}|${String(name ?? '').toLowerCase().replace(String(brand ?? '').toLowerCase(), '').trim().split(/\s+/).slice(0, 2).join(' ')}`
-      for (const i of redo?.beside ?? []) { worn.add(i.item_id); styles.add(styleKey(i.brand_name, i.product_name)) }
-      // A label dresses one of the three ways, never all of them, while there is another to choose.
-      const label_ = (s?: string | null) => String(s ?? '').toLowerCase()
-      const used = new Set((redo?.beside ?? []).map((i) => label_(i.brand_name)))
-      const lately = await labelsWorn()
-      const lean = (it: any) => -Math.min(LABEL_WORN_MOST, LABEL_WORN_STEP * (lately.get(label_(it.brand?.name)) ?? 0))
-      const doubled = (c: ReviewCandidate) => { const b = c.items.map((i) => label_(i.brand_name)).filter(Boolean); return b.length - new Set(b).size }
-      for (const label of step.occasions) {
-        const o = stylingFor(step.mood ?? label)
-        const free = step.mood === ''
-        if ((!o && !free) || (redo?.way && label !== redo.way)) continue
-        for (const [hold, others] of [['strict', true], ['types', true], ['strict', false], ['types', false], ['nevers', false]] as const) {
-          const res = await composeForReview(step.anchorId, { libraryFilter: (it) => !isSecondHand(it) && !styles.has(styleKey(it.brand?.name, it.product_name)) && !(others && used.has(label_(it.brand?.name))) && (o ? suitsOccasion(it, o, hold) : !misfiled(it)), count: 3, occasion: (step.mood ?? label).toLowerCase() || null, prefer: (it) => (o ? occasionPull(it, o) : 0) + lean(it), exclude: worn, strictGate: redo?.strictGate })
-          // The outfit shown first is the best one that does not wear a label twice.
-          const found = (res.candidates ?? []).slice(0, 3).sort((a, b) => Math.min(1, doubled(a)) - Math.min(1, doubled(b))).slice(0, WAYS_EACH)
-          if (!res.anchor || !found.length) continue
-          for (const i of found[0].items) used.add(label_(i.brand_name))
-          for (const c of found) {
-            out.push(stamp(toInsert(project, index, asAnchor(res.anchor), c, label)))
-            for (const i of c.items) { worn.add(i.item_id); styles.add(styleKey(i.brand_name, i.product_name)) }
-          }
-          break
-        }
-      }
-      return out
-    }
     for (const way of waysFor(String(anchorRow.item_type))) {
       if (redo?.way && way.label !== redo.way) continue
       const res = await composeForReview(step.anchorId, { libraryFilter: way.keep, count: 2, occasion: step.occasion ?? null, prefer, exclude: redo?.exclude, strictGate: redo?.strictGate })
@@ -986,10 +986,11 @@ export async function regenerateWays(projectId: string, index: number, way: stri
   const beside = shown.filter((l) => !redoing(l)).flatMap((l) => l.items)
   const ids = (from: ReviewProjectLook[]) => new Set(from.filter(redoing).flatMap((l) => l.items.map((i) => i.item_id)))
   const attempt = Math.max(1, ...looks.map((l) => l.attempt)) + 1
-  let made = await composeStep(project, step, index, [], null, { exclude: ids(looks), way, attempt, beside })
-  // Everything has been offered once: then only what is on the page is left out.
-  if (!made.length) made = await composeStep(project, step, index, [], null, { exclude: ids(shown), way, attempt, beside })
-  if (!made.length) return none(`MYRA found no other outfit ${way && !/^WAY \d$/.test(way) ? `for ${way.toLowerCase()}` : 'for it'}. Swap a piece instead`)
+  const spent = await waysSpentToday()
+  if (spent >= DAY_LIMIT_PENCE) return none('Today’s £2 for checking outfits is used. Try again tomorrow, or swap a piece')
+  const { looks: made, blind } = await composeWays(project, step, index, { exclude: ids(looks), way, attempt, beside, spent, logKey: `${index}|again|${Date.now()}` })
+  if (blind) return none('MYRA could not look at the photos just now. Try again in a moment')
+  if (!made.length) return none(`MYRA found no other outfit good enough ${way && !/^WAY \d$/.test(way) ? `for ${way.toLowerCase()}` : 'for it'}. Swap a piece instead`)
   const { data: put, error } = await admin.from('review_project_look').insert(made).select('look_id, way_label, score')
   if (error) return none('The new outfits could not be saved. Try again')
   const fresh = ((put ?? []) as any[]).sort((a, b) => Number(b.score ?? 0) - Number(a.score ?? 0)).map((l) => ({ lookId: String(l.look_id), way: String(l.way_label) }))
@@ -1115,7 +1116,19 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
       return 'later'
     }
     let looks: LookInsert[] = []
-    try { looks = await composeStep(project, steps[i], i, avoid, own) } catch (err) { console.error('[review-projects] compose', project.project_id, i, err) }
+    if (steps[i].occasions?.length) {
+      // Paused, not queued: a run waiting for tomorrow must not hold up the projects behind it.
+      const spent = await waysSpentToday()
+      if (spent >= DAY_LIMIT_PENCE) { await beat({ status: 'paused', error: WAIT_LIMIT }); return 'stopped' }
+      if (Date.now() > deadline - GO_MS * 2) { await beat({ status: 'queued' }); return 'later' }
+      try {
+        const r = await composeWays(project, steps[i], i, { deadline, spent, logKey: String(i) })
+        if (r.blind) { await beat({ status: 'paused', error: WAIT_EYE }); return 'stopped' }
+        looks = r.looks
+        const plain = steps[i].auto ? plainInstead(looks, steps[i].occasions ?? []) : null
+        if (plain) { looks = plain; steps[i] = { ...steps[i], occasions: WAYS_PLAIN, mood: '' }; await beat({ plan: steps }) }
+      } catch (err) { console.error('[review-projects] ways', project.project_id, i, err) }
+    } else try { looks = await composeStep(project, steps[i], i, avoid, own) } catch (err) { console.error('[review-projects] compose', project.project_id, i, err) }
     if (style && steps[i].hers) { if (looks.length) kept.add(i) }
     else if (style && looks.length) {
       const right = await judgeByStyle(style, looks)
@@ -1147,7 +1160,7 @@ async function runProject(admin: any, project: ReviewProject, deadline: number):
     }
   }
   if (missed) notes = [...notes, `${missed} outfit${missed === 1 ? '' : 's'} left out for missing the style`]
-  await beat({ status: 'done', finished_at: nowIso(), anchors_tried: tried, looks_count: count, notes, error: count === 0 ? (style ? 'None of the outfits were right for this style' : 'No brand-coherent looks for these anchors') : null })
+  await beat({ status: 'done', finished_at: nowIso(), anchors_tried: tried, looks_count: count, notes, error: count === 0 ? (steps[0]?.occasions ? 'No outfit for these pieces was good enough' : style ? 'None of the outfits were right for this style' : 'No brand-coherent looks for these anchors') : null })
   return 'done'
 }
 
@@ -1179,6 +1192,14 @@ async function latestRenderFor(admin: any, outfitId: string): Promise<string | n
     const renders = imgs.filter((u) => /res\.cloudinary\.com/.test(u) && !/outfit-saves\/anchor-/.test(u))
     return renders.length ? renders[renders.length - 1] : null
   } catch { return null }
+}
+
+/** 3 WAYS runs that stopped by themselves go on: a new day has its own £2, and the eye may be back. */
+async function wakeWaiting(admin: any): Promise<number> {
+  const { data } = await admin.from('review_project').select('project_id').eq('status', 'paused').in('error', [WAIT_LIMIT, WAIT_EYE])
+  if (!data?.length || await waysSpentToday() >= DAY_LIMIT_PENCE) return 0
+  await admin.from('review_project').update({ status: 'queued', error: null }).in('project_id', (data as any[]).map((p) => p.project_id)).eq('status', 'paused')
+  return data.length
 }
 
 async function recoverStale(admin: any): Promise<number> {
@@ -1240,7 +1261,7 @@ export async function nudgeShootQueue(): Promise<void> {
 export async function drainReviewProjects(budgetMs: number): Promise<{ projects: number; shoots: number; requeued: number; moreQueued: boolean }> {
   const admin = createAdminClient() as any
   const deadline = Date.now() + budgetMs
-  const requeued = await recoverStale(admin)
+  const requeued = await recoverStale(admin) + await wakeWaiting(admin)
   let projects = 0
   let shoots = 0
 

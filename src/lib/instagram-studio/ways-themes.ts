@@ -17,6 +17,14 @@ export interface WaysTheme {
 /** What the three are called when they carry no occasions. */
 export const WAYS_PLAIN = ['WAY 1', 'WAY 2', 'WAY 3']
 
+/** Three good outfits, but none for one of the occasions MYRA chose itself: they become three ways with no occasions, a different occasion first in each. Null when they stand as they are. */
+export function plainInstead<T extends { way_label: string | null }>(looks: T[], occasions: string[]): T[] | null {
+  if (looks.length < 3 || occasions.every((o) => looks.some((l) => l.way_label === o))) return null
+  const rows = occasions.map((o) => looks.filter((l) => l.way_label === o)), order: T[] = []
+  for (let n = 0; order.length < looks.length; n++) for (const r of rows) if (r[n]) order.push(r[n])
+  return order.map((l, i) => ({ ...l, way_label: WAYS_PLAIN[i % 3] }))
+}
+
 /** The occasions MYRA has a recipe for (lib/occasion-styling reads each of them). */
 export const OCCASIONS = ['The office', 'The weekend', 'Dinner', 'Lunch', 'Party', 'Office party', 'With the girls', 'The theatre', 'Wedding', 'Country weekend', 'Christmas Day', 'New Year\u2019s Eve'] as const
 
@@ -46,8 +54,44 @@ export function byLabel<T extends { brand?: { name?: string | null } | null }>(i
   return items.map((i, n) => ({ i, n, r: rank(i) })).sort((a, b) => a.r - b.r || a.n - b.n).map((x) => x.i)
 }
 
-/** The most posts one press starts. */
+/** The most posts one press starts, and the most pieces she can choose from the wall at once. */
 export const WAYS_MOST = 6
+export const WALL_MOST = 12
+
+/** What the wall is sorted into. */
+export const WALL_KINDS = [
+  { id: '', title: 'EVERYTHING' }, { id: 'skirt', title: 'SKIRTS' }, { id: 'dress', title: 'DRESSES' }, { id: 'jacket', title: 'JACKETS' }, { id: 'coat', title: 'COATS' },
+  { id: 'top', title: 'TOPS' }, { id: 'knitwear', title: 'KNITS' }, { id: 'trousers', title: 'TROUSERS' }, { id: 'jeans', title: 'JEANS' },
+] as const
+const KIND_TYPES: Record<string, string[]> = { jacket: ['jacket', 'blazer', 'gilet'], coat: ['coat', 'trench', 'cape'], top: ['top', 'shirt', 'blouse', 't-shirt', 'corset', 'bodysuit'], trousers: ['trousers', 'shorts'] }
+export const ofKind = (itemType: string, kind: string) => !kind || (KIND_TYPES[kind] ?? [kind]).includes(itemType)
+
+/** One from each label in turn, in the order the labels first come. */
+export function inTurnByLabel<T extends { brand?: { name?: string | null } | null }>(items: T[]): T[] {
+  const by = new Map<string, T[]>()
+  for (const i of items) { const k = String(i.brand?.name ?? ''); by.set(k, [...(by.get(k) ?? []), i]) }
+  const rows = Array.from(by.values()), out: T[] = []
+  for (let n = 0; out.length < items.length; n++) for (const r of rows) if (r[n]) out.push(r[n])
+  return out
+}
+
+/** The wall: every other piece is from her labels while they last, each label in turn. `items` come newest first. */
+export function wallOrder<T extends { brand?: { name?: string | null } | null }>(items: T[], featured: Set<string>): T[] {
+  const lead = new Set(WAYS_LABELS.map((l) => l.toLowerCase()))
+  const own = (i: T) => lead.has(String(i.brand?.name ?? '').toLowerCase())
+  const hers = inTurnByLabel(byLabel(items.filter(own), featured)), rest = inTurnByLabel(byLabel(items.filter((i) => !own(i)), featured))
+  const out: T[] = []
+  for (let n = 0; n < Math.max(hers.length, rest.length); n++) { if (hers[n]) out.push(hers[n]); if (rest[n]) out.push(rest[n]) }
+  return out
+}
+
+/** Three occasions a piece can honestly do, when she leaves it to MYRA: how dressy it is decides. */
+export function occasionsFor(it: { item_type?: string | null; product_name?: string | null; material_formality?: unknown }): [string, string, string] {
+  const name = String(it.product_name ?? '').toLowerCase(), f = Number(it.material_formality ?? 3)
+  if (f >= 4 || /\b(sequin|sequins|sequined|velvet|satin|lace|embellished|gown|taffeta|organza|crystal|feather)\b/.test(name)) return ['Dinner', 'Party', 'The theatre']
+  if (f <= 2 || it.item_type === 'jeans' || it.item_type === 't-shirt') return ['The weekend', 'Lunch', 'With the girls']
+  return ['The office', 'The weekend', 'Dinner']
+}
 
 export interface WaysLook {
   lookId: string
@@ -57,6 +101,8 @@ export interface WaysLook {
   photo: string | null
   shooting: boolean
   shootError: string | null
+  /** MYRA has looked at the photos and it passed every check. */
+  checked?: boolean
 }
 export interface WaysPost {
   key: string
@@ -77,13 +123,15 @@ export interface WaysRun {
   createdAt: string
   planned: number
   tried: number
+  /** Pieces MYRA could not make three good outfits for, and why. */
+  notes: string[]
   posts: WaysPost[]
 }
 /** A piece the search found; `styled` when it has been styled three ways before. */
 export interface WaysFound extends PhotoPiece { styled: boolean }
 
 /** What puts a change back: the pieces an outfit had, or which outfits go and which return. */
-export interface WaysUndo { lookId?: string; items?: ReviewItem[]; drop?: string[]; bring?: string[] }
+export interface WaysUndo { /** An outfit she turned down. */ restore?: string; lookId?: string; items?: ReviewItem[]; drop?: string[]; bring?: string[] }
 
 /** The templates a post can be made in. The look sheet is hers ("I only want this one mainly"). */
 export const WAYS_LAYOUTS = ['ways-sheet', 'ways-row'] as const
@@ -104,7 +152,7 @@ export function flick(looks: WaysLook[], at: string | undefined, by: 1 | -1, tak
   return free.length ? free[(Math.max(0, i) + by + free.length) % free.length].lookId : null
 }
 
-export interface WaysState { runs: WaysRun[]; shootsHere: boolean; error?: string }
+export interface WaysState { /** Pence spent today on checking outfits, and the most a day may cost. */ spent?: { pence: number; limit: number }; runs: WaysRun[]; shootsHere: boolean; error?: string }
 
 /** The look a way uses: the one she is looking at, else the one chosen last, else MYRA's first. */
 export const chosenLook = (looks: WaysLook[], shown?: string): WaysLook | null => looks.find((l) => l.lookId === shown) ?? looks.find((l) => l.chosen) ?? looks[0] ?? null
