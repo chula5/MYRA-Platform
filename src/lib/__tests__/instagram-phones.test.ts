@@ -76,3 +76,22 @@ describe('drawing', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('a picture with words', () => {
+  it('never takes a phone, and centred words are not also "best spot"', () => {
+    const p = cleanPhone({ art: true, picture: PIC, screen: SCREEN, slot, best: true, centre: true, logo: 'huge', logoY: 500 })
+    expect(p).toMatchObject({ art: true, screen: null, slot: null, best: false, centre: true, logo: 'none', logoY: 95 })
+    expect(cleanPhone(p)).toEqual(p)
+    expect(phoneWants(cleanPhone({ art: true }))).toMatch(/picture/)
+  })
+  it('draws the logo where it is put and leaves the rest of the picture alone', async () => {
+    const sharp = await loadSharp()
+    const flat = await sharp({ create: { width: 1080, height: 1350, channels: 3, background: '#303030' } }).png().toBuffer()
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array(flat)))
+    const jpg = await composePhone(cleanPhone({ art: true, picture: 'https://res.cloudinary.com/x/image/upload/v1/dark.jpg', logo: 'big', logoY: 25 }))
+    const brightest = async (top: number) => (await sharp(await sharp(jpg).extract({ left: 0, top, width: 1080, height: 300 }).png().toBuffer()).greyscale().stats()).channels[0].max
+    expect(await brightest(190)).toBeGreaterThan(240)
+    expect(await brightest(700)).toBeLessThan(70)
+    vi.unstubAllGlobals()
+  })
+})

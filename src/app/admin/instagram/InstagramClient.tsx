@@ -1,6 +1,6 @@
 'use client'
 
-// INSTAGRAM STUDIO. The tabs (BRANDS, posts that introduce brands, is ./BrandsTab; PHONE SCREENS, an app screen on a phone over a wardrobe picture, is ./PhonesTab): THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
+// INSTAGRAM STUDIO. The tabs (BRANDS, posts that introduce brands, is ./BrandsTab; PHONE SCREENS, an app screen on a phone over a wardrobe picture, is ./PhonesTab; PICTURE + WORDS, an art picture with a line or the logo, is the same file with `art`): THEMES (ideas for posts; ./ThemesTab), MAKE A POST (pick a
 // template, pick an outfit photo, GENERATE), VIDEOS (a theme or an icon → a film of it;
 // ./reels/VideosTab) and POSTS (each draft with its pictures or its video, pieces and caption,
 // and the POST button). Any picture post can end on the APP SLIDE (a phone showing the app, a
@@ -545,7 +545,7 @@ function PostCard({ post, posts, templates, connection, act, projectPhotos, grou
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {!locked && !film && <button type="button" className={PAGE_DARK} aria-expanded={redesignAt === i} onClick={() => open(redesignAt === i, () => setRedesignAt(i))}>REDESIGN</button>}
                   {!locked && s.app && <button type="button" className={PAGE_BTN} onClick={() => open(appEditor === i, () => setAppEditor(i))}>{s.app.view ? 'CHANGE SCREEN OR WORDS' : 'EDIT WORDS'}</button>}
-                  {!locked && s.phone && <button type="button" className={PAGE_BTN} aria-expanded={phoneAt === i} onClick={() => open(phoneAt === i, () => setPhoneAt(i))}>CHANGE SCREEN OR WORDS</button>}
+                  {!locked && s.phone && <button type="button" className={PAGE_BTN} aria-expanded={phoneAt === i} onClick={() => open(phoneAt === i, () => setPhoneAt(i))}>{s.phone.art ? 'CHANGE PICTURE OR WORDS' : 'CHANGE SCREEN OR WORDS'}</button>}
                   {!locked && s.cover && <button type="button" className={PAGE_BTN} onClick={() => open(coverOpen, () => setCoverOpen(true))}>EDIT COVER</button>}
                   {!locked && s.layout && s.layout.layout !== 'shop-look' && <button type="button" className={PAGE_BTN} onClick={() => open(layoutAt === i, () => setLayoutAt(i))}>{s.layout.layout === 'phone' ? 'EDIT' : 'EDIT WORDS'}</button>}
                   {!locked && s.layout && s.layout.photos.length > 0 && !isBrandLayout(s.layout.layout) && <button type="button" className={PAGE_BTN} onClick={() => open(photosAt === i, () => setPhotosAt(i))}>{s.layout.photos.length > 1 ? 'CHANGE AN OUTFIT' : 'CHANGE THE OUTFIT'}</button>}
@@ -693,7 +693,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
   initial: StudioState; groups: ProjectPhotoGroup[]; photosError: string | null; notice: { error: string | null; connected: boolean }
 }) {
   const [state, setState] = useState(initial)
-  const [tab, setTab] = useState<'themes' | 'ways' | 'make' | 'brands' | 'phones' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
+  const [tab, setTab] = useState<'themes' | 'ways' | 'make' | 'brands' | 'phones' | 'art' | 'videos' | 'posts'>(initial.posts.some((p) => p.status !== 'posted') ? 'posts' : 'make')
   const [templateId, setTemplateId] = useState<string | null>(null)
   /** The brand slide chosen on MAKE A POST, for the BRANDS tab to open with. */
   const [brandFirst, setBrandFirst] = useState<LayoutId | null>(null)
@@ -830,6 +830,7 @@ export default function InstagramClient({ initial, groups, photosError, notice }
         <button type="button" className={TAB(tab === 'make')} onClick={() => setTab('make')}>MAKE A POST</button>
         <button type="button" className={TAB(tab === 'brands')} onClick={() => { setBrandFirst(null); setTab('brands') }}>BRANDS</button>
         <button type="button" className={TAB(tab === 'phones')} onClick={() => setTab('phones')}>PHONE SCREENS</button>
+        <button type="button" className={TAB(tab === 'art')} onClick={() => setTab('art')}>PICTURE + WORDS</button>
         <button type="button" className={TAB(tab === 'videos')} onClick={() => setTab('videos')}>VIDEOS</button>
         <button type="button" className={TAB(tab === 'posts')} onClick={() => setTab('posts')}>POSTS <span className="opacity-60">{state.posts.length}</span>{drafts > 0 && <span className="opacity-60"> · {drafts} DRAFT{drafts === 1 ? '' : 'S'}</span>}</button>
       </div>
@@ -919,7 +920,9 @@ export default function InstagramClient({ initial, groups, photosError, notice }
       ) : tab === 'brands' ? (
         <BrandsTab first={brandFirst} posts={state.posts} make={async (body) => { if (await act({ action: 'createBrands', ...body }, { slow: true })) setTab('posts'); else window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
       ) : tab === 'phones' ? (
-        <PhonesTab posts={state.posts} onState={take} openPosts={() => setTab('posts')} />
+        <PhonesTab key="phones" posts={state.posts} onState={take} openPosts={() => setTab('posts')} />
+      ) : tab === 'art' ? (
+        <PhonesTab key="art" art posts={state.posts} onState={take} openPosts={(id) => { setTab('posts'); if (id) setTimeout(() => document.getElementById(`post-${id}`)?.scrollIntoView({ block: 'start' }), 80) }} />
       ) : tab === 'videos' ? (
         <VideosTab onKept={(json) => { take(json); setTab('posts') }} />
       ) : state.posts.length ? (

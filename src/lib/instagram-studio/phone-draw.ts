@@ -5,7 +5,7 @@
 // grid's sizes, in one colour: black or white, whichever the ground under them carries.
 
 import 'server-only'
-import { letterLine, loadSharp, placeLine, type DrawLayer, type SharpLib } from './cover-draw'
+import { letterLine, loadOwnFile, loadSharp, placeLine, type DrawLayer, type SharpLib } from './cover-draw'
 import { fitTitle } from './app-views'
 import { PHONE_GROUNDS, WORD_PLACES, phoneWants, type PhoneSlide } from './phone-slide'
 
@@ -119,7 +119,8 @@ type Set = Awaited<ReturnType<typeof placeLine>>[]
 async function setWords(sharp: SharpLib, p: PhoneSlide): Promise<Set> {
   let T = p.big ? { size: 133, track: -0.01, pitch: 122 } : { size: 47, track: 0.08, pitch: 61 }
   const S = p.big ? { size: 43, track: 0.14 } : { size: 47, track: 0.08 }
-  const x = Math.round((p.wordsX / 100) * W), max = W - MARGIN - x
+  const x = p.centre ? W / 2 : Math.round((p.wordsX / 100) * W), max = p.centre ? W - 180 : W - MARGIN - x
+  const align = p.centre ? 'centre' as const : 'left' as const
   let title = await broken(sharp, p.title, 800, T.track, T.size, max)
   // Three lines at most: a longer headline is brought down as the app slides bring theirs.
   if (p.big && title.length > 3 && !p.title.includes(' / ')) { const fit = fitTitle(p.title, max); title = fit.lines; T = { ...T, size: fit.size, pitch: Math.round(fit.size * 0.92) } }
@@ -129,11 +130,11 @@ async function setWords(sharp: SharpLib, p: PhoneSlide): Promise<Set> {
   const gap = p.big ? 35 : T.pitch - capT
   const tall = (title.length ? (title.length - 1) * T.pitch + capT : 0) + (title.length && small.length ? gap : 0) + (small.length ? (small.length - 1) * 61 + capS : 0)
   // Words that would run off the foot come up; the words are never made smaller.
-  let y = Math.max(MARGIN, Math.min((p.wordsY / 100) * H, H - MARGIN - tall))
+  let y = Math.max(MARGIN, Math.min((p.wordsY / 100) * H - (p.centre ? tall / 2 : 0), H - MARGIN - tall))
   const set: Set = []
-  for (const t of title) { set.push(await placeLine(sharp, await letterLine(sharp, t, 800, T.track, T.size), x, y, 'left')); y += T.pitch }
+  for (const t of title) { set.push(await placeLine(sharp, await letterLine(sharp, t, 800, T.track, T.size), x, y, align)); y += T.pitch }
   if (title.length) y += capT + gap - T.pitch
-  for (const s of small) { set.push(await placeLine(sharp, await letterLine(sharp, s, 500, S.track, S.size), x, y, 'left')); y += 61 }
+  for (const s of small) { set.push(await placeLine(sharp, await letterLine(sharp, s, 500, S.track, S.size), x, y, align)); y += 61 }
 
   return set
 }
@@ -169,8 +170,21 @@ async function clearOfWords(sharp: SharpLib, p: PhoneSlide): Promise<PhoneSlide>
   return { ...p, y: Math.max(p.y, ((foot + 56) / H) * 100) }
 }
 
+/** The logo's place on the page. The small one goes to the top corner the words are not in. */
+async function logoAt(sharp: SharpLib, p: PhoneSlide, words: Set) {
+  const file = await loadOwnFile('myra-logo-white.png')
+  if (!file) throw new Error('The logo could not be read, so the page was not drawn. Try again')
+  const made = await sharp(file).trim().resize({ width: p.logo === 'big' ? 760 : 150 }).png().toBuffer({ resolveWithObject: true })
+  const { width, height } = made.info
+  if (p.logo === 'big') return { png: made.data as Buffer, box: { left: Math.round((W - width) / 2), top: Math.round((p.logoY / 100) * H - height / 2), width, height } }
+  const taken = words.some(({ box: b }) => b.top < 73 + height + 20 && b.left < MARGIN + width + 20)
+  return { png: made.data as Buffer, box: { left: taken ? W - MARGIN - width : MARGIN, top: 73, width, height } }
+}
+
+const over = (a: { left: number; top: number; width: number; height: number }, b: typeof a) => a.left < b.left + b.width + 20 && a.left + a.width > b.left - 20 && a.top < b.top + b.height + 20 && a.top + a.height > b.top - 20
+
 async function lettered(sharp: SharpLib, page: Buffer, p: PhoneSlide): Promise<Buffer> {
-  if (!p.title && !p.small) return page
+  if (!p.title && !p.small && p.logo === 'none') return page
   const spots = p.best ? [WORD_PLACES['bottom left'], WORD_PLACES['top left'], WORD_PLACES['bottom right'], WORD_PLACES['top right']] : [{ wordsX: p.wordsX, wordsY: p.wordsY }]
   let set: Set = [], ink: 'black' | 'white' = 'white', most = -Infinity
   for (let i = 0; i < spots.length; i++) {
@@ -179,10 +193,21 @@ async function lettered(sharp: SharpLib, page: Buffer, p: PhoneSlide): Promise<B
     // On a plain colour the grid decides: black on grey and white, white on rose and black.
     const as = p.ink === 'auto' ? (!p.picture ? (p.ground === 'rose' || p.ground === 'black' ? 'white' : 'black') : r.black > r.white ? 'black' : 'white') : p.ink
     // Bottom left is the grid's own place, so another has to be clearly better to win.
-    const score = Math.min(r[as], 150) - i * 6 - (onPhone(p, tried) ? 200 : 0)
+    const mark = p.logo === 'big' ? (await logoAt(sharp, p, tried)).box : null
+    const score = Math.min(r[as], 150) - i * 6 - (onPhone(p, tried) ? 200 : 0) - (mark && tried.some(({ box }) => over(box, mark)) ? 400 : 0)
     if (score > most) { most = score; set = tried; ink = as }
   }
-  const layers = await Promise.all(set.map(async ({ layer }) => {
+  const marks: { layer: DrawLayer }[] = []
+  if (p.logo !== 'none') {
+    const { png, box } = await logoAt(sharp, p, set)
+    marks.push({ layer: { input: png, left: box.left, top: box.top } })
+    // Alone on the picture the logo takes its own ink; with words it takes theirs.
+    if (!set.length && p.ink === 'auto') {
+      const lum = (await sharp(page).extract({ ...box, top: Math.max(0, Math.min(H - box.height, box.top)) }).greyscale().resize(1, 1, { fit: 'fill' }).raw().toBuffer())[0]
+      ink = lum > 150 ? 'black' : 'white'
+    }
+  }
+  const layers = await Promise.all([...set, ...marks].map(async ({ layer }) => {
     const png = ink === 'white' ? layer.input : await sharp(layer.input).ensureAlpha().linear([0, 0, 0, 1], [0, 0, 0, 0]).png().toBuffer()
     return onPage(sharp, png, layer.left, layer.top)
   }))
@@ -203,7 +228,7 @@ export async function composePhone(p: PhoneSlide): Promise<Buffer> {
     const turned = await sharp(await read(p.picture)).rotate().toBuffer({ resolveWithObject: true })
     const { width: mw, height: mh } = turned.info
     const cw = Math.min(mw, Math.floor((mh * W) / H)), ch = Math.min(mh, Math.floor((mw * H) / W))
-    page = await sharp(turned.data).extract({ left: Math.round((mw - cw) / 2), top: Math.round(((mh - ch) * p.crop) / 100), width: cw, height: ch }).resize(W, H, { fit: 'fill', kernel: 'lanczos3' }).removeAlpha().png().toBuffer()
+    page = await sharp(turned.data).extract({ left: Math.round(((mw - cw) * (p.art ? p.crop : 50)) / 100), top: Math.round(((mh - ch) * p.crop) / 100), width: cw, height: ch }).resize(W, H, { fit: 'fill', kernel: 'lanczos3' }).removeAlpha().png().toBuffer()
   } else {
     page = await sharp({ create: { width: W, height: H, channels: 3, background: PHONE_GROUNDS[p.ground] } }).png().toBuffer()
   }
