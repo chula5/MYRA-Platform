@@ -15,8 +15,8 @@
 // over them the way the covers do it. Nothing here is generated.
 
 import 'server-only'
-import { letterLine, lineWidth, loadOwnFile, loadSharp, placeLine, type DrawBox, type DrawLayer, type LetterLine, type SharpLib } from './cover-draw'
-import { layoutDef, printPrice, shortName, type LayoutPiece, type PostLayout } from './layouts'
+import { coverPhotograph, letterLine, lineWidth, loadOwnFile, loadSharp, placeLine, type DrawBox, type DrawLayer, type LetterLine, type SharpLib } from './cover-draw'
+import { WARDROBE_POST, layoutDef, printPrice, shortName, type LayoutPiece, type PhoneScreen, type PostLayout } from './layouts'
 
 const W = 1080, H = 1350
 const BOLD = 800, MEDIUM = 500
@@ -1360,6 +1360,143 @@ async function drawBrandFour(c: Ctx): Promise<Buffer> {
   return jpeg(sharp, picture, layers)
 }
 
+// ─── the wardrobe post ───────────────────────────────────────────────────────
+
+/**
+ * The photograph, never shaded. A mirror photo of hers fills the picture with the title big at
+ * the foot. One of our studio photographs is a whole outfit, so nothing of it is cut or written
+ * over: it is framed head to shoes as a WHOLE OUTFIT cover is, the words small on the floor below.
+ */
+async function drawWardrobeCover(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  if (/\/higgsfield-shoots\//.test(c.l.photos[0])) {
+    const picture = await coverPhotograph(sharp, { layout: 'label', photo: c.l.photos[0], title: c.l.title, kicker: c.l.kicker, logo: true, ink: 'auto', place: 'low', crop: 'full' })
+    const at = await titleFirst(sharp, { top: 1197, size: LABEL }, { top: 1258, size: LABEL }, !!c.l.kicker?.trim())
+    const label = (ink: string): Word[] => [
+      { text: c.l.title, weight: BOLD, track: LABEL_TRACK, size: LABEL, x: SIDE, capTop: at.title, align: 'left', ink, max: W - SIDE * 2 },
+      { text: c.l.kicker ?? '', weight: MEDIUM, track: LABEL_TRACK, size: LABEL, x: SIDE, capTop: at.small, align: 'left', ink, max: W - SIDE * 2 },
+    ]
+    const black = await words(sharp, label(INK))
+    const dark = black.boxes.length > 0 && (await brightness(sharp, picture, black.boxes)) < 115
+    return jpeg(sharp, picture, [await logoOn(sharp, picture, 150, SIDE, 73), ...(dark ? await words(sharp, label(WHITE)) : black).layers])
+  }
+  const picture = await tile(sharp, await c.photo(0), W, H, { plain: true, head: 0.5 })
+  const { size, lines } = await stepTitle(sharp, c.l.title, W - SIDE * 2, 133, 3)
+  const step = size * 0.94, small = c.l.kicker ? 80 : 0
+  const cap = (await letterLine(sharp, 'H', BOLD, 0, size)).cap.height * size
+  const top = H - 84 - small - cap - step * (lines.length - 1)
+  const set = (ink: string): Word[] => [
+    ...lines.map((text, i): Word => ({ text, weight: BOLD, track: -0.01, size, x: SIDE, capTop: top + i * step, align: 'left', ink })),
+    { text: c.l.kicker ?? '', weight: MEDIUM, track: 0.14, size: 43, x: SIDE, capTop: H - 84 - 30, align: 'left', ink, max: W - SIDE * 2 },
+  ]
+  const white = await words(sharp, set(WHITE))
+  const pale = white.boxes.length > 0 && (await brightness(sharp, picture, white.boxes)) > 165
+  return jpeg(sharp, picture, [await logoOn(sharp, picture, 150, SIDE, 73), ...(pale ? await words(sharp, set(INK)) : white).layers])
+}
+
+/** Where an app's first screen puts things, on a 1080 × 1350 slide. */
+const STEP = { ground: '#D2D2D6', x: 90, y: 46, w: 900, h: 1258, r: 104 }
+const PANEL: Rect = { x: 118, y: 158, w: 844, h: 610 }
+const PANEL_R = 72, PANEL_GROUND = '#ECECED'
+
+/** A title broken over as few lines as it needs, at the largest size that lets it. */
+async function stepTitle(sharp: Sharp, text: string, max: number, from: number, most: number): Promise<{ size: number; lines: string[] }> {
+  for (let size = from; ; size -= 4) {
+    const lines = await wrapped(sharp, text, BOLD, -0.01, size, max, 20)
+    const widest = Math.max(0, ...await Promise.all(lines.map(async (l) => lineWidth((await letterLine(sharp, l, BOLD, -0.01, size)).strip, size))))
+    if ((lines.length <= most && widest <= max) || size <= 40) return { size, lines: lines.slice(0, most) }
+  }
+}
+
+/**
+ * One of the three slides: the phone's own white screen, its picture panel, the title in bold
+ * with the line under it, and the button (the App Store badge on the last).
+ */
+async function onStep(c: Ctx, at: number, panel: Buffer): Promise<Buffer> {
+  const { sharp } = c
+  const { x, y, w, h, r } = STEP
+  const last = at === WARDROBE_POST.length - 1
+  const middle = W / 2
+  const dots = WARDROBE_POST.map((_, i) => ({ w: i === at ? 34 : 12, on: i === at }))
+  const wide = dots.reduce((n, d) => n + d.w, 0) + (dots.length - 1) * 10
+  let dx = middle - wide / 2
+  const dotY = PANEL.y + PANEL.h - 34
+  const dotMarks = dots.map((d) => { const s = `<rect x="${dx}" y="${dotY - 6}" width="${d.w}" height="12" rx="6" fill="${d.on ? INK : '#C9C9CC'}"/>`; dx += d.w + 10; return s }).join('')
+  const bars = [0, 1, 2, 3].map((i) => `<rect x="${x + w - 212 + i * 11}" y="${y + 66 - i * 6}" width="7" height="${10 + i * 6}" rx="2" fill="${INK}"/>`).join('')
+  const wx = x + w - 129, wy = y + 75
+  const wifi = [26, 17, 8].map((q) => `<path d="M ${wx - q * 0.72} ${wy - q * 0.72} A ${q} ${q} 0 0 1 ${wx + q * 0.72} ${wy - q * 0.72}" fill="none" stroke="${INK}" stroke-width="5.5"/>`).join('')
+  const button: Rect = { x: x + 48, y: 1114, w: w - 96, h: 102 }
+  const card = svg(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#fff"/><rect x="${middle - 130}" y="${y + 24}" width="260" height="70" rx="35" fill="#000"/>${bars}${wifi}`
+    + `<rect x="${x + w - 91}" y="${y + 51}" width="44" height="24" rx="8" fill="${INK}"/><rect x="${x + w - 44}" y="${y + 59}" width="4" height="8" rx="2" fill="${INK}"/>`
+    + (last ? '' : `<rect x="${button.x}" y="${button.y}" width="${button.w}" height="${button.h}" rx="34" fill="${INK}"/>`)
+    + `<rect x="${middle - 150}" y="${y + h - 30}" width="300" height="9" rx="4.5" fill="#000"/>`)
+  const title = await stepTitle(sharp, c.l.title, 800, 84, 2)
+  const small = await wrapped(sharp, c.l.kicker ?? '', MEDIUM, 0.08, 36, 790, 2)
+  const cap = (await letterLine(sharp, 'H', BOLD, 0, title.size)).cap.height * title.size
+  const lead = title.size * 0.98, tall = cap + lead * (title.lines.length - 1) + (small.length ? 44 + 26 + (small.length - 1) * 48 : 0)
+  // The words sit in the middle of the room between the panel and the button.
+  let top = Math.round((PANEL.y + PANEL.h + button.y - tall) / 2)
+  const list: Word[] = title.lines.map((text, i) => ({ text, weight: BOLD, track: -0.01, size: title.size, x: middle, capTop: top + i * lead, align: 'centre', ink: INK }))
+  top += cap + lead * (title.lines.length - 1) + 44
+  small.forEach((text, i) => list.push({ text, weight: MEDIUM, track: 0.08, size: 36, x: middle, capTop: top + i * 48, align: 'centre', ink: INK, max: 800 }))
+  list.push({ text: '9:41', weight: BOLD, track: 0, size: 36, x: x + 84, capTop: y + 50, align: 'left', ink: INK })
+  if (!last) list.push({ text: 'NEXT', weight: BOLD, track: 0.04, size: 38, x: middle, capTop: button.y + 38, align: 'centre', ink: WHITE })
+  const layers: Layer[] = [
+    { input: card, left: 0, top: 0 },
+    { input: await rounded(sharp, panel, PANEL.w, PANEL.h, PANEL_R), left: PANEL.x, top: PANEL.y },
+    { input: svg(`<rect x="${middle - wide / 2 - 18}" y="${dotY - 18}" width="${wide + 36}" height="36" rx="18" fill="#fff"/>${dotMarks}`), left: 0, top: 0 },
+    ...(await words(sharp, list)).layers,
+  ]
+  if (last) {
+    const badge = await sharp(await own('instagram/app-store-badge.png', 'The App Store badge')).resize({ height: 112 }).png().toBuffer({ resolveWithObject: true })
+    layers.push({ input: badge.data, left: Math.round(middle - badge.info.width / 2), top: button.y - 4 })
+  }
+  return jpeg(sharp, await canvas(sharp, STEP.ground).png().toBuffer(), layers)
+}
+
+const panelOf = (sharp: Sharp, layers: Layer[]) => sharp({ create: { width: PANEL.w, height: PANEL.h, channels: 3, background: PANEL_GROUND } }).composite(layers).png().toBuffer()
+
+/** The pieces in a ring of white circles, side by side as they go round. Few pieces take larger circles. */
+async function ringPanel(c: Ctx): Promise<Buffer> {
+  const { sharp } = c
+  const n = c.l.pieces.length
+  const d = n >= 7 ? 148 : n >= 5 ? 176 : n === 1 ? 420 : n === 4 ? 210 : 236
+  const cx = PANEL.w / 2, cy = PANEL.h / 2 - 25
+  const reach = n === 1 ? 0 : (PANEL.h - 90 - d) / 2
+  const layers = await Promise.all(c.l.pieces.map(async (p, i): Promise<Layer> => {
+    const turn = -Math.PI / 2 + (i * 2 * Math.PI) / n
+    // Two or three pieces stand in a row: a ring of them reads as scattered.
+    const x = n <= 3 && n > 1 ? cx + (i - (n - 1) / 2) * (d + 24) : cx + Math.cos(turn) * reach * 1.14, y = n <= 3 ? cy : cy + Math.sin(turn) * reach
+    const room = Math.round(d * 0.68)
+    const cut = await pieceIn(sharp, p, room, room)
+    const circle = await sharp(svg(`<circle cx="${d / 2}" cy="${d / 2}" r="${d / 2 - 1}" fill="#fff" stroke="#E2E2E4" stroke-width="1.5"/>`, d, d))
+      .composite([{ input: cut.png, left: Math.round((d - cut.width) / 2), top: Math.round((d - cut.height) / 2) }]).png().toBuffer()
+    return { input: circle, left: Math.round(x - d / 2), top: Math.round(y - d / 2) }
+  }))
+  return panelOf(sharp, layers)
+}
+
+/** A screen of the app in a phone `w` across, cut to what shows in the panel. `from` is how far down it starts. */
+async function phoneIn(sharp: Sharp, id: PhoneScreen, w: number, left: number, top: number, from = 0): Promise<Layer[]> {
+  const shot = await sharp(await own(`instagram/layouts/screens/${id}.webp`, 'The app screen')).resize({ width: w }).png().toBuffer({ resolveWithObject: true })
+  const edge = Math.round(w * 0.022), whole = shot.info.height + edge * 2, across = w + edge * 2, r = Math.round(w * 0.13)
+  const body = await sharp(svg(`<rect width="${across}" height="${whole}" rx="${r + edge}" fill="#0A0A0A"/>`, across, whole))
+    .composite([{ input: await rounded(sharp, shot.data, w, shot.info.height, r), left: edge, top: edge }]).png().toBuffer()
+  const skip = Math.round(shot.info.height * from), height = Math.min(whole - skip, PANEL.h - top)
+  return [{ input: await sharp(body).extract({ left: 0, top: skip, width: across, height }).png().toBuffer(), left, top }]
+}
+
+/** One screen, close. "Found in your photos" opens on the piece it found, down to the yes. */
+const foundPanel = async (c: Ctx) => c.l.screen === 'found'
+  ? panelOf(c.sharp, await phoneIn(c.sharp, 'found', 548, (PANEL.w - 572) / 2, 0, 0.365))
+  : panelOf(c.sharp, await phoneIn(c.sharp, c.l.screen, 440, (PANEL.w - 460) / 2, 44))
+
+/** Her wardrobe, and beside it the screen she chose: her piece in an outfit. */
+const stylePanel = async (c: Ctx) => panelOf(c.sharp, [
+  ...await phoneIn(c.sharp, 'wardrobe', 352, 42, 44),
+  ...await phoneIn(c.sharp, c.l.screen, 352, PANEL.w - 42 - 368, 44),
+])
+
 /** The template as a JPEG Instagram takes. Throws with a message she can read. */
 /**
  * The words of a post's COVER (covers.ts). A cover is lettered with the templates' own lockups
@@ -1413,6 +1550,10 @@ export async function composeLayout(l: PostLayout): Promise<Buffer> {
     case 'logo-big': return jpeg(sharp, await bigLogo(c, 0, { name: true }))
     case 'logo-soft': return jpeg(sharp, await softLogo(c))
     case 'logo-four': return drawLogoFour(c)
+    case 'wardrobe': return drawWardrobeCover(c)
+    case 'wardrobe-ring': return onStep(c, 0, await ringPanel(c))
+    case 'wardrobe-found': return onStep(c, 1, await foundPanel(c))
+    case 'wardrobe-style': return onStep(c, 2, await stylePanel(c))
     case 'ways-row': return drawWaysRow(c)
     case 'ways-wall': return drawWaysWall(c)
     case 'ways-sheet': return drawWaysSheet(c)

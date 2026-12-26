@@ -16,6 +16,7 @@ export type LayoutId =
   | 'fold-out' | 'polaroid' | 'glass' | 'phone' | 'shop-look' | 'binder' | 'across' | 'prints'
   | 'logo-big' | 'logo-soft' | 'logo-four'
   | 'ways-row' | 'ways-wall' | 'ways-sheet' | 'ways-paper' | 'ways-one'
+  | 'wardrobe' | 'wardrobe-ring' | 'wardrobe-found' | 'wardrobe-style'
   | 'brand-cover' | 'brand-name' | 'brand-side' | 'brand-collage' | 'brand-over' | 'brand-four'
 
 export interface LayoutDef {
@@ -47,6 +48,8 @@ export interface LayoutDef {
   numbered?: boolean
   /** One piece in three outfits: its photographs must all show the same piece (sharedPiece). */
   ways?: boolean
+  /** The wardrobe post (WARDROBE_POST): a cover photograph, then three slides set like the app's first screens. */
+  wardrobe?: boolean
   /** A slide about a brand, made from the brand's own pictures (BRAND POSTS), not from our photos. */
   brand?: boolean
   /** Offered on the page. The others wait until each has been drawn and looked at. */
@@ -89,6 +92,12 @@ export const LAYOUTS: LayoutDef[] = [
   { id: 'ways-sheet', label: '3 ways, look sheet', about: 'One slide: the piece on its own, then the three outfits, each with its occasion if you like', photos: 3, min: 3, pieces: 1, kicker: 'STYLE IT 3 WAYS', title: '', kickerLabel: 'SMALL LINE', titleLabel: 'THE PIECE', ways: true, live: true },
   { id: 'ways-paper', label: '3 ways, on paper', about: 'The piece cut out on creased paper beside three prints of the outfits', photos: 3, min: 3, pieces: 1, kicker: 'STYLE IT 3 WAYS', title: '', kickerLabel: 'SMALL LINE', titleLabel: 'THE PIECE', ways: true },
   { id: 'ways-one', label: '3 ways, a slide each', about: 'Three slides: a big number, the outfit, and what the piece is worn with', photos: 3, min: 3, pieces: 4, kicker: '', title: '', kickerLabel: '', titleLabel: 'THE PIECE', each: true, ways: true },
+  // Asked for 2026-12-26: "a post around how easy it is to upload your wardrobe", in the shape of an
+  // app's first screens: a picture panel, a bold title, a line and a button. One tile makes all four.
+  { id: 'wardrobe', label: 'Upload your wardrobe', about: 'Four slides: your photograph as the cover, its pieces in a ring, the app finding them, then browse and style with the App Store badge', photos: 1, min: 1, pieces: 0, kicker: 'ONE PHOTO AT A TIME', title: 'UPLOAD YOUR WARDROBE', kickerLabel: 'SMALL LINE', titleLabel: 'COVER TITLE', wardrobe: true, live: true },
+  { id: 'wardrobe-ring', label: 'Pieces in a ring', about: 'The pieces MYRA pulled out, in a ring of circles', photos: 0, min: 0, pieces: 8, kicker: 'FROM EVERY PHOTO YOU ADD', title: 'MYRA PULLS OUT THE PIECES', kickerLabel: 'SMALL LINE', titleLabel: 'TITLE', wardrobe: true },
+  { id: 'wardrobe-found', label: 'One app screen', about: 'A screen of the app, close up', photos: 0, min: 0, pieces: 0, kicker: 'AND IT\u2019S IN YOUR WARDROBE', title: 'JUST SAY YES', kickerLabel: 'SMALL LINE', titleLabel: 'TITLE', screen: true, wardrobe: true },
+  { id: 'wardrobe-style', label: 'Two screens and the badge', about: 'The wardrobe and a second screen, with the App Store badge', photos: 0, min: 0, pieces: 0, kicker: 'DOWNLOAD THE MYRA APP', title: 'BROWSE AND STYLE YOUR WARDROBE', kickerLabel: 'SMALL LINE', titleLabel: 'TITLE', screen: true, wardrobe: true },
   // Brand slides, sent the same day: for "5 niche brands", "on our radar".
   { id: 'brand-cover', label: 'Cover', about: 'The first slide: the title big over a photograph, or on rose when it has none', photos: 1, min: 0, pieces: 0, kicker: 'YOU NEED TO KNOW', title: '5 NICHE BRANDS', kickerLabel: 'SMALL LINE', titleLabel: 'BIG TITLE', brand: true },
   { id: 'brand-name', label: 'Name in the middle', about: 'One of their pictures, darkened, the name in the middle', photos: 1, min: 1, pieces: 0, kicker: '', title: '', kickerLabel: 'SMALL LINE UNDER IT', titleLabel: 'BRAND', brand: true },
@@ -114,9 +123,17 @@ export const PHONE_SCREENS = [
   { id: '06', label: 'Browse' },
   { id: '07', label: 'Stylists' },
   { id: '08', label: 'Events' },
+  { id: 'found', label: 'Found in your photos' },
+  { id: 'wardrobe', label: 'Wardrobe' },
+  { id: 'styled', label: 'Styled with yours' },
   { id: 'photo', label: 'A photograph' },
 ] as const
 export type PhoneScreen = (typeof PHONE_SCREENS)[number]['id']
+/** The slides after the wardrobe post's cover, in order. */
+export const WARDROBE_POST: LayoutId[] = ['wardrobe-ring', 'wardrobe-found', 'wardrobe-style']
+export const isWardrobeLayout = (id: unknown) => !!layoutDef(id)?.wardrobe
+/** What a template's phone may show: the wardrobe slides take only real screens of the app. */
+export const screensFor = (def: LayoutDef) => PHONE_SCREENS.filter((s) => !def.wardrobe || (s.id !== 'logo' && s.id !== 'photo'))
 export const phoneScreenUrl = (id: string) => `/instagram/layouts/screens/${id}.webp`
 
 export interface LayoutPiece {
@@ -160,7 +177,7 @@ export function cleanLayout(raw: unknown): PostLayout {
     })
     .filter((p) => p.image)
     .slice(0, def.pieces)
-  const screen = PHONE_SCREENS.find((s) => s.id === r.screen)?.id ?? 'logo'
+  const screen = screensFor(def).find((s) => s.id === r.screen)?.id ?? (def.id === 'wardrobe-found' ? 'found' : def.id === 'wardrobe-style' ? 'styled' : 'logo')
   return {
     layout: def.id,
     photos,
@@ -203,6 +220,7 @@ export function pieceLine(pieces: { slot: string; brand: string | null; name: st
 /** What a template takes, for under its tile: "6 PHOTOS", "ONE PIECE". */
 export function layoutNeeds(def: LayoutDef): string {
   if (def.ways) return 'ONE PIECE, 3 OUTFITS'
+  if (def.wardrobe) return '1 PHOTO, 4 SLIDES'
   if (def.each) return 'A SLIDE FOR EACH PHOTO'
   if (def.screen) return 'AN APP SCREEN OR A PHOTO'
   if (def.pieces === 1) return 'ONE PIECE OF A LOOK'
@@ -255,7 +273,7 @@ export function shortName(name: string, brand: string | null): string {
 
 /** The templates worth offering for this many photographs, the fullest first. */
 export function layoutsFor(count: number): LayoutDef[] {
-  return LAYOUTS.filter((l) => !l.brand && !l.ways && l.photos > 0 && l.min <= count).sort((a, b) => b.min - a.min)
+  return LAYOUTS.filter((l) => !l.brand && !l.ways && !l.wardrobe && l.photos > 0 && l.min <= count).sort((a, b) => b.min - a.min)
 }
 
 // ─── one piece, three ways ───────────────────────────────────────────────────

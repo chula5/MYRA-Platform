@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { thumbUrl } from '@/lib/image-utils'
 import type { ProjectPhoto, ProjectPhotoGroup } from '@/lib/review-photos'
-import { BRAND_LAYOUTS, LIVE_LAYOUTS, PHONE_SCREENS, isBrandLayout, layoutDef, layoutExample, layoutNeeds, layoutQuery, type LayoutId } from '@/lib/instagram-studio/layouts'
+import { BRAND_LAYOUTS, LIVE_LAYOUTS, screensFor, isBrandLayout, layoutDef, layoutExample, layoutNeeds, layoutQuery, type LayoutId } from '@/lib/instagram-studio/layouts'
 import { openPage, pageLayout, pagePlaces, pageWants, withTemplate, type PageDraft } from '@/lib/instagram-studio/page-redesign'
 import type { StudioPost } from '@/lib/instagram-studio/types'
 
@@ -92,7 +92,7 @@ export default function RedesignPage({ post, index, groups, act, close, api = '/
               <button type="button" aria-pressed={isBrand} className={CHIP(isBrand)} onClick={() => !isBrand && pick(d.lastBrand)}>A BRAND</button>
             </div>
             <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] items-start gap-x-3 gap-y-5">
-              {(isBrand ? BRAND_LAYOUTS : LIVE_LAYOUTS.filter((l) => !l.ways && !l.brand)).map((l) => (
+              {(isBrand ? BRAND_LAYOUTS : LIVE_LAYOUTS.filter((l) => !l.ways && !l.brand && !l.wardrobe)).map((l) => (
                 <button key={l.id} type="button" aria-pressed={l.id === d.layout} title={l.about} onClick={() => pick(l.id)} className="block min-w-0 text-left">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={layoutExample(l.id)} alt="" loading="lazy" className={`aspect-[4/5] w-full rounded-[8px] bg-[#F2F2F0] object-cover ${RING(l.id === d.layout)}`} />
@@ -106,7 +106,7 @@ export default function RedesignPage({ post, index, groups, act, close, api = '/
           <div>
             <p className={HEAD}>2 · {isBrand ? 'BRAND AND PICTURES' : 'OUTFITS'}</p>
             {def.screen && (
-              <div className="mt-3 flex flex-wrap gap-2">{PHONE_SCREENS.map((s) => <button key={s.id} type="button" aria-pressed={d.screen === s.id} className={CHIP(d.screen === s.id)} onClick={() => set({ screen: s.id })}>{s.label.toUpperCase()}</button>)}</div>
+              <div className="mt-3 flex flex-wrap gap-2">{screensFor(def).map((s) => <button key={s.id} type="button" aria-pressed={d.screen === s.id} className={CHIP(d.screen === s.id)} onClick={() => set({ screen: s.id })}>{s.label.toUpperCase()}</button>)}</div>
             )}
             {places.length > 0 && <>
               <p className={HINT}>{places.length > 1 ? 'Press the place you want to change, then choose what goes in it.' : def.pieces === 1 && !isBrand ? 'Choose the outfit the piece is from.' : 'Choose what goes on the page.'}</p>
