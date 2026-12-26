@@ -259,25 +259,27 @@ export default function LookHero({
       className="relative isolate select-none [-webkit-touch-callout:none] w-full overflow-hidden rounded-b-[34px] sm:rounded-[34px] sm:max-w-[620px] sm:mx-auto sm:mt-6 bg-[#DADBDE] h-[calc(100vh-68px-env(safe-area-inset-bottom)-env(safe-area-inset-top))] supports-[height:100dvh]:h-[calc(100dvh-68px-env(safe-area-inset-bottom)-env(safe-area-inset-top))] sm:h-[min(calc(100vh-48px),1100px)] sm:supports-[height:100dvh]:h-[min(calc(100dvh-48px),1100px)] min-h-[560px]"
     >
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 flex flex-col"
         style={{
           transform: shift,
           opacity: leaving === 'left' || leaving === 'right' ? 0 : 1,
           transition: moving ? 'transform 300ms cubic-bezier(0.2,0.8,0.2,1), opacity 300ms ease' : 'none',
         }}
       >
+      {/* HEAD TO SHOES (Chloe, 2026-12-26): the picture has the room above the
+          pieces to itself and always shows its full height, so nothing sits
+          on her feet. */}
+      <div className="relative flex-1 min-h-0 overflow-hidden">
       {youImage ? (
-        <FallbackImage key="you" src={youImage} thumbWidth={1100} alt={`${title}, on you`} loading="eager" draggable={false} className="absolute inset-0 w-full h-full object-cover object-top" />
+        <FullLengthPhoto key="you" src={youImage} alt={`${title}, on you`} />
       ) : imageUrl ? (
-        <FallbackImage src={imageUrl} thumbWidth={1100} alt={title} loading="eager" draggable={false} className="absolute inset-0 w-full h-full object-cover object-top" />
+        <FullLengthPhoto key="model" src={imageUrl} alt={title} />
       ) : (
         // Not shot yet: a calm frame, never a grid of pieces standing in for the outfit.
-        <div className="absolute inset-0 bg-[#DADBDE] flex items-center justify-center pb-[200px]">
+        <div className="absolute inset-0 bg-[#DADBDE] flex items-center justify-center">
           <p className="text-[15px] text-[#5B5F66]">Being photographed</p>
         </div>
       )}
-      {/* The foot of the picture fades to the room's pale ground, so the words read on any shoot. */}
-      <div aria-hidden className="absolute inset-x-0 bottom-0 h-[34%] bg-gradient-to-t from-[rgba(238,239,241,0.97)] via-[rgba(238,239,241,0.6)] to-transparent pointer-events-none" />
       {view === "you" && !youImage && (
         <div className="absolute inset-0 z-10 bg-[rgba(225,226,230,0.78)] flex flex-col items-center justify-center gap-3 px-10 text-center">
           {you?.state === "no_avatar" ? (
@@ -298,6 +300,7 @@ export default function LookHero({
           )}
         </div>
       )}
+      </div>
 
       {sourceOpen && overlay && <div aria-hidden className="absolute inset-0 z-20 bg-[rgba(11,12,14,0.38)] backdrop-blur-[2px]" />}
       {sourceOpen && overlay && <div data-look-sheet className="absolute inset-x-0 top-[72px] bottom-[176px] z-30" onClick={(e) => e.stopPropagation()}>{overlay}</div>}
@@ -323,8 +326,8 @@ export default function LookHero({
         )}
       </div>
 
-      {/* The foot: the occasion, what it takes, the pieces, Style it. */}
-      <div className="absolute inset-x-0 bottom-0 z-30 px-4 pb-5">
+      {/* The foot, beneath the picture and never over it: the pieces, Style it. */}
+      <div className="relative shrink-0 z-30 px-4 pt-3 pb-5 bg-[#EEEFF1]">
         {more && (
           <div className="mb-3 flex items-center gap-3">
             <button type="button" onClick={more.onMore} disabled={more.busy}
@@ -369,6 +372,31 @@ export default function LookHero({
       {note && (
         <div role="status" className="absolute left-1/2 -translate-x-1/2 top-20 z-50 app-pill-dark !py-2.5 !text-[15px] pointer-events-none whitespace-nowrap">{note}</div>
       )}
+    </div>
+  )
+}
+
+/** The whole photo, hair to shoes: it starts beneath the On the model | On you
+ *  switch and its full height is always shown. The studio wall carries on up
+ *  behind the switch and out to the sides: each strip is the photo's own
+ *  outermost edge drawn out, softened and tucked
+ *  just behind the photo, so it meets the photo with no line or band. */
+const WALL: { box: string; origin: string; scale: string }[] = [
+  { box: 'bottom-[calc(100%-10px)] left-0 w-full h-[96px]', origin: 'top', scale: 'scale(1, 120)' },
+  { box: 'top-0 h-full right-[calc(100%-10px)] w-screen', origin: 'left', scale: 'scale(120, 1)' },
+  { box: 'top-0 h-full left-[calc(100%-10px)] w-screen', origin: 'right', scale: 'scale(120, 1)' },
+  { box: 'bottom-[calc(100%-10px)] right-[calc(100%-10px)] h-[96px] w-screen', origin: 'top left', scale: 'scale(120, 120)' },
+  { box: 'bottom-[calc(100%-10px)] left-[calc(100%-10px)] h-[96px] w-screen', origin: 'top right', scale: 'scale(120, 120)' },
+]
+function FullLengthPhoto({ src, alt }: { src: string; alt: string }) {
+  return (
+    <div className="absolute top-[66px] bottom-0 left-1/2 -translate-x-1/2 w-max">
+      {WALL.map((w) => (
+        <span key={w.box} aria-hidden className={`absolute overflow-hidden blur-[2px] ${w.box}`}>
+          <FallbackImage src={src} thumbWidth={1100} alt="" loading="eager" draggable={false} style={{ transform: w.scale, transformOrigin: w.origin }} className="absolute inset-0 w-full h-full max-w-none object-fill" />
+        </span>
+      ))}
+      <FallbackImage src={src} thumbWidth={1100} alt={alt} loading="eager" draggable={false} className="relative block h-full w-auto max-w-none" />
     </div>
   )
 }
