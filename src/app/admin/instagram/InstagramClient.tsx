@@ -23,6 +23,7 @@ import CoverPicker from './CoverPicker'
 import PhonesTab, { PhoneEditor } from './PhonesTab'
 import BrandsTab, { Pictures as BrandPictures } from './BrandsTab'
 import SlidePhotos from './SlidePhotos'
+import { HASHTAG_LIMIT, hashtagsIn } from '@/lib/instagram-studio/hashtags'
 import ScreenPicker from './ScreenPicker'
 import RedesignPage from './RedesignPage'
 import JoinPost, { joinable } from './JoinPost'
@@ -623,6 +624,7 @@ function PostCard({ post, posts, templates, connection, act, projectPhotos, grou
             placeholder={busy ? 'Writing the caption…' : 'Write the caption'}
             onChange={(e) => { dirty.current = true; setDraft(e.target.value) }} onBlur={() => void save()}
           />
+          {!posted && hashtagsIn(draft).length > HASHTAG_LIMIT && <p className="mt-1 text-[13px] normal-case text-[#B83A3A]">Instagram takes {HASHTAG_LIMIT} hashtags on a post. This has {hashtagsIn(draft).length}: take {hashtagsIn(draft).length - HASHTAG_LIMIT} out.</p>}
           {!posted && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <input className={`${INPUT} min-w-0 flex-1`} value={steer} onChange={(e) => setSteer(e.target.value)} placeholder="Any direction? e.g. shorter, lead with the coat" />
