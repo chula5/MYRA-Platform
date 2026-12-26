@@ -1414,6 +1414,18 @@ async function stepTitle(sharp: Sharp, text: string, max: number, from: number, 
  * One of the three slides: the phone's own white screen, its picture panel, the title in bold
  * with the line under it, and the button (the App Store badge on the last).
  */
+/** How much of its size the handset keeps, so its edge has ground all round it. */
+const HELD = 0.955
+/** The handset behind the white screen: a black edge in a fine metal rim, with its side buttons (Chloe, 2026-12-26). */
+function handset(): Buffer {
+  const { x, y, w, h, r } = STEP, black = 15, rim = 5, out = black + rim
+  const key = (left: number, top: number, tall: number) => `<rect x="${left}" y="${top}" width="9" height="${tall}" rx="3" fill="#55565A"/>`
+  return svg(`<defs><linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8E8F94"/><stop offset="0.5" stop-color="#4A4B4F"/><stop offset="1" stop-color="#85868B"/></linearGradient></defs>`
+    + key(x - out - 5, y + 200, 44) + key(x - out - 5, y + 280, 84) + key(x - out - 5, y + 384, 84) + key(x + w + out - 4, y + 310, 132)
+    + `<rect x="${x - out}" y="${y - out}" width="${w + out * 2}" height="${h + out * 2}" rx="${r + out}" fill="url(#rim)"/>`
+    + `<rect x="${x - black}" y="${y - black}" width="${w + black * 2}" height="${h + black * 2}" rx="${r + black}" fill="#0A0A0A"/>`)
+}
+
 async function onStep(c: Ctx, at: number, panel: Buffer): Promise<Buffer> {
   const { sharp } = c
   const { x, y, w, h, r } = STEP
@@ -1434,8 +1446,8 @@ async function onStep(c: Ctx, at: number, panel: Buffer): Promise<Buffer> {
     + (last ? '' : `<rect x="${button.x}" y="${button.y}" width="${button.w}" height="${button.h}" rx="32" fill="${INK}"/>`)
     + `<rect x="${middle - 102}" y="${y + h - 26}" width="204" height="8" rx="4" fill="#000"/>`)
   const title = await stepTitle(sharp, c.l.title, 528, 60, 2)
-  const SMALL = 31, APART = 42
-  let small = await wrapped(sharp, c.l.kicker ?? '', MEDIUM, 0.06, SMALL, 500, 2)
+  const SMALL = 32, APART = 43
+  let small = await wrapped(sharp, c.l.kicker ?? '', MEDIUM, 0.06, SMALL, 520, 2)
   // Two lines of much the same length: one word is never left on its own under the rest.
   for (let max = 470; small.length === 2 && small[1].length < small[0].length * 0.7 && max > 240; max -= 30) {
     const tried = await wrapped(sharp, c.l.kicker ?? '', MEDIUM, 0.06, SMALL, max, 9)
@@ -1461,7 +1473,10 @@ async function onStep(c: Ctx, at: number, panel: Buffer): Promise<Buffer> {
     const badge = await sharp(await own('instagram/app-store-badge.png', 'The App Store badge')).resize({ height: 104 }).png().toBuffer({ resolveWithObject: true })
     layers.push({ input: badge.data, left: Math.round(middle - badge.info.width / 2), top: button.y - 3 })
   }
-  return jpeg(sharp, await canvas(sharp, STEP.ground).png().toBuffer(), layers)
+  // The phone's own edge round the white, then the whole handset brought in from the slide's edges.
+  const held = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: handset(), left: 0, top: 0 }, ...layers]).png().toBuffer()
+  const across = Math.round(W * HELD), down = Math.round(H * HELD)
+  return jpeg(sharp, await canvas(sharp, STEP.ground).png().toBuffer(), [{ input: await sharp(held).resize(across, down).png().toBuffer(), left: Math.round((W - across) / 2), top: Math.round((H - down) / 2) }])
 }
 
 const panelOf = (sharp: Sharp, layers: Layer[]) => sharp({ create: { width: PANEL.w, height: PANEL.h, channels: 3, background: PANEL_GROUND } }).composite(layers).png().toBuffer()
