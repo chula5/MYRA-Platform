@@ -140,9 +140,10 @@ async function setWords(sharp: SharpLib, p: PhoneSlide): Promise<Set> {
   return set
 }
 
+type Box = { left: number; top: number; width: number; height: number }
 /** How plainly the words would stand off what is under them, in black and in white: 0 to 255,
  *  judged where they are nearly lost, because one unreadable letter spoils the line. */
-async function reads(sharp: SharpLib, page: Buffer, set: Set): Promise<{ black: number; white: number }> {
+async function reads(sharp: SharpLib, page: Buffer, set: { box: Box }[]): Promise<{ black: number; white: number }> {
   const lum: number[] = []
   for (const { box: b } of set) {
     const left = Math.max(0, Math.min(W - 2, b.left)), top = Math.max(0, Math.min(H - 2, b.top))
@@ -155,7 +156,7 @@ async function reads(sharp: SharpLib, page: Buffer, set: Set): Promise<{ black: 
 }
 
 /** Whether words would run over the phone laid on the page. */
-function onPhone(p: PhoneSlide, set: Set): boolean {
+function onPhone(p: PhoneSlide, set: { box: Box }[]): boolean {
   let box: number[] | null = null
   if (p.slot) { const xs = [0, 2, 4, 6].map((i) => (p.slot![i] / 100) * W), ys = [1, 3, 5, 7].map((i) => (p.slot![i] / 100) * H); box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }
   else if (p.screen) { const w = (p.size / 100) * W, h = (w * (GLASS.h + GLASS.edge * 2)) / (GLASS.w + GLASS.edge * 2), l = (p.x / 100) * W - w / 2, t = (p.y / 100) * H; box = [l, t, l + w, t + h] }
@@ -171,13 +172,32 @@ async function clearOfWords(sharp: SharpLib, p: PhoneSlide): Promise<PhoneSlide>
   return { ...p, y: Math.max(p.y, ((foot + 56) / H) * 100) }
 }
 
-/** The logo's place on the page. The small one goes to the top corner the words are not in. */
-async function logoAt(sharp: SharpLib, p: PhoneSlide, words: Set) {
+/** The logo's place on the page. The small one goes to the top corner the words are not in; on a
+ *  page with a phone, to the corner it reads best in, in the words' own ink. */
+async function logoAt(sharp: SharpLib, p: PhoneSlide, words: Set, page?: Buffer, ink: 'black' | 'white' = 'white') {
   const file = await loadOwnFile('myra-logo-white.png')
   if (!file) throw new Error('The logo could not be read, so the page was not drawn. Try again')
   const made = await sharp(file).trim().resize({ width: p.logo === 'big' ? 760 : 150 }).png().toBuffer({ resolveWithObject: true })
   const { width, height } = made.info
   if (p.logo === 'big') return { png: made.data as Buffer, box: { left: Math.round((W - width) / 2), top: Math.round((p.logoY / 100) * H - height / 2), width, height } }
+  if (page && p.screen) {
+    const right = W - MARGIN - width, foot = H - 73 - height
+    let best: Box | null = null, most = -Infinity
+    const corners = [[MARGIN, 73], [right, 73], [right, foot], [MARGIN, foot]]
+    // No clear corner: over the words, or under them, where the ground is already known to carry their ink.
+    if (words.length) {
+      const left = Math.min(...words.map(({ box: b }) => b.left)), first = Math.min(...words.map(({ box: b }) => b.top)), last = Math.max(...words.map(({ box: b }) => b.top + b.height))
+      if (first - 44 - height > 73) corners.push([left, first - 44 - height])
+      if (last + 44 + height < H - 73) corners.push([left, last + 44])
+    }
+    for (let i = 0; i < corners.length; i++) {
+      const [left, top] = corners[i]
+      const box = { left, top, width, height }
+      const score = (await reads(sharp, page, [{ box }]))[ink] - i * 4 - (i > 3 ? 20 : 0) - (onPhone(p, [{ box }]) ? 600 : 0) - (words.some(({ box: b }) => over(b, box)) ? 600 : 0)
+      if (score > most) { most = score; best = box }
+    }
+    return { png: made.data as Buffer, box: best! }
+  }
   const taken = words.some(({ box: b }) => b.top < 73 + height + 20 && b.left < MARGIN + width + 20)
   return { png: made.data as Buffer, box: { left: taken ? W - MARGIN - width : MARGIN, top: 73, width, height } }
 }
@@ -200,7 +220,7 @@ async function lettered(sharp: SharpLib, page: Buffer, p: PhoneSlide): Promise<B
   }
   const marks: { layer: DrawLayer }[] = []
   if (p.logo !== 'none') {
-    const { png, box } = await logoAt(sharp, p, set)
+    const { png, box } = await logoAt(sharp, p, set, page, ink)
     marks.push({ layer: { input: png, left: box.left, top: box.top } })
     // Alone on the picture the logo takes its own ink; with words it takes theirs.
     if (!set.length && p.ink === 'auto') {
