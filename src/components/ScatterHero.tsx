@@ -3,12 +3,12 @@
 import { useEffect, useRef } from 'react'
 import ApplyButton, { BIG_APPLY_CLASS } from '@/components/ApplyButton'
 
-// Scroll-driven collage: the images begin as a tight stack in the centre and,
-// as the section scrolls past, spread out to their scattered resting places,
-// uncovering the headline in the middle. Positions are viewport-relative (vw/vh)
-// so the spread scales with the screen; widths clamp so nothing dwarfs a phone.
+// Self-opening collage: the images begin as a tight stack in the centre and, once
+// they have loaded, spread out by themselves to their scattered resting places,
+// uncovering the headline in the middle. Nothing here depends on scrolling.
+// Positions are viewport-relative (vw/vh) so the spread scales with the screen; widths clamp so nothing dwarfs a phone.
 //
-// x/y are the FINAL offsets from centre (at full scroll), r the final rotation,
+// x/y are the FINAL offsets from centre (once spread), r the final rotation,
 // wvw/wpx the width (vw, capped at wpx), z the stacking order in the pile.
 type Piece = {
   src: string; x: number; y: number; r: number; wvw: number; wpx: number; z: number
@@ -29,20 +29,21 @@ const PIECES: Piece[] = [
   { src: '/scatter/8.webp', x: 14, y: 38, r: 5, wvw: 25, wpx: 385, z: 5, mx: 37, my: 34, mw: 26 },
 ]
 
+const HOLD_MS = 500 // the stack is seen before it opens
+const SPREAD_MS = 2200
+const LOAD_WAIT_MS = 2500 // open anyway if a photo is slow
+
 export default function ScatterHero() {
-  const sectionRef = useRef<HTMLDivElement>(null)
   const pieceRefs = useRef<(HTMLDivElement | null)[]>([])
   const textRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const section = sectionRef.current
-    if (!section) return
     let raf = 0
+    let timer = 0
+    let cancelled = false
+    let p = 0 // 0 = stacked, 1 = spread
 
     const apply = () => {
-      const total = section.offsetHeight - window.innerHeight
-      const scrolled = -section.getBoundingClientRect().top
-      const p = Math.min(1, Math.max(0, scrolled / Math.max(1, total)))
       // easeInOutCubic — slow start, so the stack holds a beat before it opens.
       const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
 
@@ -66,24 +67,41 @@ export default function ScatterHero() {
       }
     }
 
-    const onScroll = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(apply)
+    const open = () => {
+      let start: number | null = null
+      const step = (now: number) => {
+        if (start === null) start = now
+        p = Math.min(1, (now - start) / SPREAD_MS)
+        apply()
+        if (p < 1) raf = requestAnimationFrame(step)
+      }
+      raf = requestAnimationFrame(step)
     }
 
-    apply()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      p = 1
+      apply()
+    } else {
+      apply()
+      const loaded = pieceRefs.current.map((el) => el?.querySelector('img')?.decode().catch(() => {}))
+      const patience = new Promise((done) => window.setTimeout(done, LOAD_WAIT_MS))
+      Promise.race([Promise.all(loaded), patience]).then(() => {
+        if (!cancelled) timer = window.setTimeout(open, HOLD_MS)
+      })
+    }
+
+    window.addEventListener('resize', apply)
     return () => {
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
+      cancelled = true
+      window.removeEventListener('resize', apply)
+      window.clearTimeout(timer)
       cancelAnimationFrame(raf)
     }
   }, [])
 
   return (
-    <section ref={sectionRef} className="myra-texture relative" style={{ height: '230vh' }}>
-      <div className="sticky top-0 h-screen overflow-hidden">
+    <section className="myra-texture relative">
+      <div className="relative h-screen overflow-hidden">
         {PIECES.map((pc, i) => (
           <div
             key={pc.src}
@@ -95,7 +113,7 @@ export default function ScatterHero() {
             <img
               src={pc.src}
               alt={`An outfit styled by MYRA, look ${i + 1}`}
-              loading="lazy"
+              loading="eager"
               className="w-full h-auto block shadow-[0_24px_60px_rgba(0,0,0,0.16)]"
             />
           </div>

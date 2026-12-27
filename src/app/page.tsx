@@ -6,6 +6,7 @@ import ManifestoReveal from '@/components/ManifestoReveal'
 import StylesFor from '@/components/StylesFor'
 import StyledPiece from '@/components/StyledPiece'
 import OccasionsSection from '@/components/OccasionsSection'
+import ExtensionSection from '@/components/ExtensionSection'
 import StylingAssistant from '@/components/StylingAssistant'
 import ApplyModal from '@/components/ApplyModal'
 import TryModal from '@/components/TryModal'
@@ -80,6 +81,8 @@ export default async function LandingPage({
           <ManifestoReveal />
           {/* Occasions — copy left, pick-an-occasion look cards right */}
           <OccasionsSection />
+          {/* The extension — picture left, copy right */}
+          <ExtensionSection />
         </main>
 
         {/* ── Your Styling Assistant — the three ideas, stacking on scroll ── */}
