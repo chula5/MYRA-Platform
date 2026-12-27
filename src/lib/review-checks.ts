@@ -83,6 +83,22 @@ export function bootHeight(it: any): 'tall' | 'ankle' | null {
   return null
 }
 
+/**
+ * The kind of shoe she would call it: a knee-high boot and an ankle boot are
+ * two different answers, a heel and a flat two more. What "a variety of
+ * shoes" is counted in. Null for anything that is not a shoe.
+ */
+export type ShoeKind = 'heel' | 'tall_boot' | 'ankle_boot' | 'flat' | 'mule' | 'sandal' | 'sneaker'
+export function shoeKind(it: any): ShoeKind | null {
+  const t = lower(it?.item_type)
+  if (t === 'boot') return bootHeight(it) === 'tall' ? 'tall_boot' : 'ankle_boot'
+  return ['heel', 'flat', 'mule', 'sandal', 'sneaker'].includes(t) ? (t as ShoeKind) : null
+}
+
+const NOT_A_SHOE = /\b(tights|stockings?|leggings?|socks|boot[- ]?cut|pants|trousers|jumpsuit|culottes?|skirt|dungarees|jeans|insoles?|shoe ?laces?|boot trees?|shoe trees?)\b/
+/** Filed as a shoe, named as something else: "Low Rise Bootcut Pants", "Merino Wool Lace Tights". */
+export const isNotAShoe = (it: any) => NOT_A_SHOE.test(lower(it?.product_name))
+
 const CROPPED = /\b(crop|cropped|capri|culotte|culottes|bermuda|knee[- ]length|pedal)\b/
 /** Trousers or jeans that reach the shoe — what a tall boot cannot go under. */
 export const isFullLengthTrouser = (it: any) =>

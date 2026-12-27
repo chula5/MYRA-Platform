@@ -129,6 +129,21 @@ function holdAwake(on) {
   if (!on && keepAwake) { clearInterval(keepAwake); keepAwake = null }
 }
 
+/**
+ * The checked looks have landed on top of ones she is already reading. Nothing
+ * she can see goes away or moves: a look that passed is updated where it
+ * stands, one that did not stays and says so, and new ones go underneath.
+ * `checked` null means the check never ran.
+ */
+function settleLooks(shown, checked) {
+  if (!checked) return { looks: shown, note: 'MYRA could not finish checking these, so they are first thoughts.' }
+  const sig = (l) => (l.items || []).map((p) => p.item_id || p.product_name || '').sort().join('|')
+  const passed = new Map(checked.map((l) => [sig(l), l]))
+  const looks = shown.map((l) => passed.get(sig(l)) || { ...l, unsure: true })
+  const seen = new Set(shown.map(sig))
+  return { looks: [...looks, ...checked.filter((l) => !seen.has(sig(l)))], note: null }
+}
+
 async function saveJob() {
   holdAwake(styleJob?.status === 'loading' || styleJob?.status === 'partial')
   try { await ext.storage.local.set({ styleJob }) } catch {}
@@ -315,7 +330,10 @@ const handlers = {
     const body = JSON.stringify({ ...product, mode: styleJob.mode })
     api('/api/mirror/style', { method: 'POST', body }).then(async ({ status, json }) => {
       if (!styleJob || styleJob.id !== id) return // she asked for something else since
-      if (status !== 200 || !json || json.error) {
+      const shown = styleJob.status === 'partial' ? styleJob.looks || [] : []
+      if (shown.length) {
+        styleJob = { ...styleJob, status: 'done', dismissed: false, ...settleLooks(shown, status === 200 && json ? json.looks || [] : null) }
+      } else if (status !== 200 || !json || json.error) {
         styleJob = { ...styleJob, status: 'error', dismissed: false, error: json?.error || `MYRA could not style this (${status})` }
       } else {
         styleJob = { ...styleJob, status: 'done', dismissed: false, looks: json.looks || [], hero: json.hero || null, hidden: json.hidden || 0 }
@@ -324,7 +342,11 @@ const handlers = {
       await saveJob()
     }).catch(async (e) => {
       if (!styleJob || styleJob.id !== id) return
-      styleJob = { ...styleJob, status: 'error', error: String(e?.message || e) }
+      const shown = styleJob.status === 'partial' ? styleJob.looks || [] : []
+      styleJob = shown.length
+        ? { ...styleJob, status: 'done', ...settleLooks(shown, null) }
+        : { ...styleJob, status: 'error', error: String(e?.message || e) }
+      if (shown.length) await remember(styleJob)
       await saveJob()
     })
     return { job: styleJob }

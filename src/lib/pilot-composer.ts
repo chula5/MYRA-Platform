@@ -35,6 +35,7 @@ import { itemPseudoVector } from '@/lib/brand-affinity'
 import { cosine } from '@/lib/taste-vector'
 import { isOwnedItem, ownedBrandLabel, estimatedValueOf } from '@/lib/wardrobe/owned-items'
 import { traitBlocked, traitPenalty, type TraitModel } from '@/lib/member-traits'
+import { COMPOSER_GATE, COMPOSER_GATE_CORE, isNotAShoe, passesStylingGate, shoeKind } from '@/lib/review-checks'
 import { climateReason, climateScore, type ClimateId } from '@/lib/climate'
 
 // ── Persona lens ────────────────────────────────────────────────────────────
@@ -507,7 +508,7 @@ export const SHOE_PREFERENCE_MIN = 4
  * loves them and there are enough to vary. Falls back to every loved shoe type,
  * then to all shoes, so a thin library still dresses her.
  */
-export function preferLovedShoes(t: MemberTaste, pool: ItemWithBrand[]): ItemWithBrand[] {
+export function preferLovedShoes(t: MemberTaste, pool: ItemWithBrand[], opts: { trainersOnly?: boolean } = {}): ItemWithBrand[] {
   const loved = new Set((t.prefs?.types_loved ?? []).filter((x) => SHOE_TYPES.has(x)))
   if (!loved.size) return pool
   const isShoe = (i: ItemWithBrand) => slotForItemType(i.item_type) === 'shoe'
@@ -517,6 +518,8 @@ export function preferLovedShoes(t: MemberTaste, pool: ItemWithBrand[]): ItemWit
     const sneakers = shoes.filter((i) => i.item_type === 'sneaker')
     if (sneakers.length >= SHOE_PREFERENCE_MIN) return [...rest, ...sneakers]
   }
+  // Shoe variety: her other loves are a lean (lovedScore), not a lock.
+  if (opts.trainersOnly) return pool
   const lovedShoes = shoes.filter((i) => i.item_type && loved.has(i.item_type))
   if (lovedShoes.length >= SHOE_PREFERENCE_MIN) return [...rest, ...lovedShoes]
   return pool
@@ -632,6 +635,16 @@ export interface ComposeOptions {
   ownedTargetShare?: number
   /** Ask again and get different answers: shifts the rotation, nothing else. */
   shuffle?: number
+  /**
+   * SHOES THE WAY OUTFIT REVIEW DOES THEM (the Mirror, 2026-12-27). The shoe
+   * types she ticked as loved lean the ranking instead of locking the slot:
+   * Chloe had ticked heel, flat, mule and sandal, so 1,300 boots in her size
+   * were never considered and over half her looks came back in flats. Each
+   * set mixes kinds of shoe, and Review's styling checks hold (no tall boot
+   * under trousers, no sandals with a coat). A member who loves trainers is
+   * still led by them, and avoided types are still never shown.
+   */
+  shoeVariety?: boolean
 }
 
 export const DEFAULT_OWNED_TARGET_SHARE = 0.6
@@ -775,6 +788,9 @@ interface MemberRecipeConfig {
   strict: boolean
   count: number
   maxUsesPerItem: number
+  shoeVariety?: boolean
+  /** Outfit Review's styling checks every look has to pass. */
+  stylingGate?: Set<string>
 }
 
 /**
@@ -792,6 +808,9 @@ interface MemberRecipeConfig {
  * body of the look is composed around it. Returns the recipe's picks, anchor
  * excluded, best first.
  */
+const stylingOk = (all: ItemWithBrand[], keys: Set<string>) =>
+  passesStylingGate(all.map((item) => ({ item, slot: slotForItemType(item.item_type) })), keys)
+
 function composeForAnchor(t: MemberTaste, hero: ItemWithBrand, pool: ItemWithBrand[], cfg: MemberRecipeConfig): ReviewPick[] {
   const { occ, lens, history, seed, strict } = cfg
   const extraSlots = extraSlotsFor(occ)
@@ -819,9 +838,12 @@ function composeForAnchor(t: MemberTaste, hero: ItemWithBrand, pool: ItemWithBra
     return Math.max(-MEMBER_COMBO_CAP, Math.min(MEMBER_COMBO_CAP, raw))
   }
   const lookGate = (all: ItemWithBrand[]) =>
+    (!cfg.stylingGate || stylingOk(all, cfg.stylingGate)) &&
     memberGate(t, all[0], all.slice(1).map((item) => ({ item, slot: slotForItemType(item.item_type) })), strict, { judgeRules: false }) &&
     occasionFormalityOk(occ, all)
   const common = {
+    mixShoeKinds: cfg.shoeVariety,
+    finishBrandCap: cfg.shoeVariety ? 2 : undefined,
     styleModel,
     baseStyleModel,
     learnedPairs: t.learnedPairs ?? null,
@@ -1090,14 +1112,18 @@ export function composeMemberVariants(
       // Same as a fresh delivery: a piece she last rejected is not styled in.
       (i.item_id === heroId || !rejectedEnoughToBlock(history, i.item_id)),
   )
-  const usable = withoutBanned(t, preferLovedShoes(t, canBuildLooks(preferred) ? preferred : canBuildLooks(weatherOk) ? weatherOk : inStock), heroId)
+  const usable = withoutBanned(t, preferLovedShoes(t, canBuildLooks(preferred) ? preferred : canBuildLooks(weatherOk) ? weatherOk : inStock, { trainersOnly: opts.shoeVariety }), heroId)
 
   const anchor = usable.find((i) => i.item_id === heroId)
     ?? inStock.find((i) => i.item_id === heroId)
     ?? libraryIn.find((i) => i.item_id === heroId)
   if (!anchor) return []
 
-  const cands = composeForAnchor(t, anchor, usable, { occ, lens, history, seed, strict: true, count: 20, maxUsesPerItem: 2 })
+  const compose = (stylingGate?: Set<string>) =>
+    composeForAnchor(t, anchor, usable, { occ, lens, history, seed, strict: true, count: 20, maxUsesPerItem: 2, shoeVariety: opts.shoeVariety, stylingGate })
+  // Review's rungs: every styling check, then only what is wrong whatever else is true.
+  let cands = compose(opts.shoeVariety ? COMPOSER_GATE : undefined)
+  if (opts.shoeVariety && cands.length < count) cands = compose(COMPOSER_GATE_CORE)
 
   const supportIds = (c: ReviewPick) => new Set(c.items.map((x) => x.item.item_id))
   const overlap = (a: Set<string>, b: Set<string>) => {
@@ -1124,7 +1150,15 @@ export function composeMemberVariants(
     slots.some((sl) => { const x = keyOf(a, sl); return !!x && x === keyOf(b, sl) })
   const joins = (c: ReviewPick, slots: readonly string[], maxOverlap: number) =>
     picked.every((p) => overlap(supportIds(c), supportIds(p)) <= maxOverlap && !sharesSlot(c, p, slots) && !sharesFinish(c, p))
-  for (const c of cands) { if (picked.length >= count) break; if (joins(c, VARIANT_DISTINCT_SLOTS, 0.34)) picked.push(c) }
+  if (opts.shoeVariety) {
+    // Three ways to wear it, three kinds of shoe, before anything else.
+    const kindOf = (c: ReviewPick) => shoeKind(c.items.find((x) => x.slot === 'shoe')?.item)
+    const newKind = (c: ReviewPick) => { const k = kindOf(c); return !!k && !picked.some((p) => kindOf(p) === k) }
+    for (const [slots, overlapMax] of [[VARIANT_DISTINCT_SLOTS, 0.34], [['top', 'shoe'], 0.5]] as const) {
+      for (const c of cands) { if (picked.length >= count) break; if (!picked.includes(c) && newKind(c) && joins(c, slots, overlapMax)) picked.push(c) }
+    }
+  }
+  for (const c of cands) { if (picked.length >= count) break; if (!picked.includes(c) && joins(c, VARIANT_DISTINCT_SLOTS, 0.34)) picked.push(c) }
   for (const c of cands) { if (picked.length >= count) break; if (!picked.includes(c) && joins(c, ['top', 'shoe'], 0.5)) picked.push(c) }
   for (const c of cands) { if (picked.length >= count) break; if (!picked.includes(c)) picked.push(c) }
 
@@ -1150,6 +1184,7 @@ export function composeMemberVariants(
       if (!usedIn(slot).has(entry.item.item_id)) { noteUsed(slot, entry.item.item_id); continue }
       const exclude = new Set([...Array.from(usedIn(slot)), ...all.map((x) => x.item.item_id)])
       const swap = rankAlternates(t, usable, slot as any, all.filter((x) => x !== entry).map((x) => x.item), exclude, 6, occ, lens)
+        .filter((o) => !opts.shoeVariety || (!(slot === 'shoe' && isNotAShoe(o.item)) && stylingOk(all.map((x) => (x === entry ? o.item : x.item)), COMPOSER_GATE_CORE)))
         .map((o) => ({ ...o, score: o.score + varietyAdjust(history, o.item.item_id, seed) }))
         .sort((a, b) => b.score - a.score)[0]
       if (swap) entry.item = swap.item

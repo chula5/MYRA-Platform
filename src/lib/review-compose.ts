@@ -33,6 +33,7 @@ import { toHouseItem } from '@/lib/house-item'
 import { blendedScore, emptyModel, type FeatureItem, type StyleModel } from '@/lib/style-brain'
 import { formalityBand, hardSkipPairs, isExcluded, itemNeedsScoring, type EjectionConstraints } from '@/lib/pipeline'
 import { judgeLook, type MemberRules } from '@/lib/style-rules'
+import { isNotAShoe, shoeKind } from '@/lib/review-checks'
 import { familyFits } from '@/lib/brand-families'
 import { pricePointViolation } from '@/lib/price-point'
 import { priceOfItem } from '@/lib/brand-affinity'
@@ -303,6 +304,12 @@ export interface ReviewComposeOpts {
    * pumps from one house cannot be the whole choice. Unset = no cap.
    */
   finishBrandCap?: number
+  /**
+   * Fill the shoe shortlist a kind at a time (the best heel, the best tall
+   * boot, the best flat…) instead of straight down the ranking. Five places
+   * ranked by fit alone are often five of the same kind.
+   */
+  mixShoeKinds?: boolean
 }
 
 export interface ReviewPick {
@@ -427,6 +434,19 @@ function composeReviewLooksOnce(opts: ReviewComposeOpts): ReviewComposeResult {
         ;(n < finishBrandCap ? lead : rest).push(r)
       }
       ranked = [...lead, ...rest]
+    }
+    if (opts.mixShoeKinds && slot === 'shoe') {
+      ranked = ranked.filter((r) => !isNotAShoe(r.it))
+      const turn = new Map<string, number>()
+      ranked = ranked
+        .map((r, at) => {
+          const kind = shoeKind(r.it) ?? 'other'
+          const round = turn.get(kind) ?? 0
+          turn.set(kind, round + 1)
+          return { r, at, round }
+        })
+        .sort((a, b) => a.round - b.round || a.at - b.at)
+        .map((x) => x.r)
     }
     const top = ranked.slice(0, size).map((x) => x.it)
     if (anchorIsStatement || top.some((it) => statementKind(toHouseItem(it, slot)) != null)) return top
