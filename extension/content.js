@@ -554,6 +554,7 @@
     badgeSay(null)
     badgeMark()
     if (panel) return
+    ensureCss()
     panel = document.createElement('div')
     panel.className = 'myra-mirror-panel'
     panel.style.cssText = `position:fixed;z-index:2147483646;top:12px;right:12px;bottom:12px;width:min(420px,calc(100vw - 24px));background:linear-gradient(160deg,#F7F7F9 0%,#E9E9EC 55%,#DEDEE2 100%);border-radius:24px;box-shadow:0 24px 60px rgba(0,0,0,.26);overflow:hidden auto;font:400 14px/1.4 ${FONT};color:#2B2B2B;transform:translateX(24px);opacity:0;transition:transform .28s ease,opacity .28s ease;`
@@ -964,6 +965,8 @@
   let panelJob = null
   function renderPanel(job) {
     if (!job) { if (panelView === 'looks') hidePanel(); panelJob = null; return }
+    // The same outfits settling after the check: she keeps her place in them.
+    const keepAt = panel && panelView === 'looks' && panelJob?.id === job.id ? panel.scrollTop : 0
     panelJob = job
     panelView = 'looks'
     if (!panel) openPanel(job)
@@ -997,6 +1000,7 @@
         : `<div style="padding:6px 18px 20px;font-size:14px;opacity:.7">Nothing MYRA would put with it yet${job.mode === 'wardrobe' ? ' from your own pieces' : ''}.</div>`)
     }
     panel.innerHTML = head + body
+    if (keepAt) panel.scrollTop = keepAt
     panel.querySelector('[data-myra="close"]')?.addEventListener('click', closePanel)
     panel.querySelector('[data-myra="home"]')?.addEventListener('click', openHome)
     panel.querySelector('[data-myra="pick"]')?.addEventListener('click', startPicking)
@@ -1110,6 +1114,7 @@
       <div style="padding:11px 14px 12px">
         <div style="font-size:14px;letter-spacing:0;text-transform:none;opacity:.5">${esc(look.occasion_label || `Look ${i + 1}`)}${own ? ` · ${own} of your own` : ''}</div>
         ${look.why ? `<div style="font-size:13.5px;opacity:.72;margin-top:5px;line-height:1.35">${esc(look.why)}</div>` : ''}
+        ${look.unsure ? '<div style="font-size:12.5px;opacity:.62;margin-top:6px">MYRA is less sure about this one.</div>' : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           <button type="button" data-myra-keep-look="${i}" style="${BTN_LIGHT};background:#F4F4F2;box-shadow:none">Save this look to MYRA</button>
           ${lookTry ? `<button type="button" data-myra-try="${lookTry}" style="${BTN_DARK}">${esc(tryText(tryOns.get(lookTry)))}</button>` : ''}
@@ -1376,7 +1381,17 @@
     if (document.getElementById('myra-mirror-css')) return
     const css = document.createElement('style')
     css.id = 'myra-mirror-css'
-    css.textContent = '@keyframes myraBadgeBreathe{0%,100%{box-shadow:-3px 4px 18px rgba(0,0,0,.18)}50%{box-shadow:-3px 4px 18px rgba(0,0,0,.18),0 0 0 7px rgba(20,20,20,.16)}}'
+    // A shop's own rules (* { font-family: … }) reach inside MYRA's panels and
+    // changed the lettering from site to site. MYRA's face, everywhere.
+    css.textContent = `[class^="myra-mirror-"],[class^="myra-mirror-"] *{font-family:${FONT} !important}`
+      // The same for buttons: a shop that pads every button (18px 30px on
+      // Maria de la Orden) turned the round × into an oval with the cross
+      // hanging off its middle.
+      + '[class^="myra-mirror-"] button{min-width:0 !important;min-height:0 !important;box-sizing:border-box !important;letter-spacing:normal !important;text-transform:none !important;text-indent:0 !important}'
+      + '[class^="myra-mirror-"] button::before,[class^="myra-mirror-"] button::after{content:none !important}'
+      + ['[aria-label="Close"]', '[data-myra-forget]', '[aria-label="Stop"]'].map((x) => `[class^="myra-mirror-"] button${x}`).join(',')
+      + '{display:inline-flex !important;align-items:center !important;justify-content:center !important;padding:0 !important;margin:0 !important;min-width:26px !important;min-height:26px !important;line-height:1 !important;flex:0 0 auto !important}'
+      + '@keyframes myraBadgeBreathe{0%,100%{box-shadow:-3px 4px 18px rgba(0,0,0,.18)}50%{box-shadow:-3px 4px 18px rgba(0,0,0,.18),0 0 0 7px rgba(20,20,20,.16)}}'
       + '@keyframes myraPulse{0%,100%{opacity:1}50%{opacity:.3}}'
       // A wiggle, then a rest: the mirror rocks on its feet for the first
       // half of each cycle and stands still for the second.

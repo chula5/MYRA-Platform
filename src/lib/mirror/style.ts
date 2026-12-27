@@ -24,6 +24,7 @@ import { occasionsForMember, OCCASION_LABEL } from '@/lib/client-occasions'
 import {
   loadComposableLibrary, loadMemberTaste, loadPersonaLens, loadComposeHistory, type StyledLook,
 } from '@/app/admin/private-stylist/actions'
+import { shoeKind } from '@/lib/review-checks'
 import type { MirrorMember } from './auth'
 import { getStyledWays, saveStyledWays, shownPieceCounts } from '@/lib/styled-ways'
 
@@ -56,6 +57,29 @@ export interface StyleResult {
 
 const LOOKS = 3
 const MIN_WARDROBE = 6
+
+/** The kind of shoe a look is finished with: heel, tall boot, ankle boot, flat… */
+const shoeKindOf = (items: any[]) => items.map((it) => shoeKind(it)).find(Boolean) ?? null
+
+/**
+ * The kept looks to show again, a different kind of shoe in each where there
+ * is one. Null means build afresh: too few are kept, or every one wears the
+ * same kind of shoe (what was kept before 2026-12-27, when boots never reached
+ * her). Twice as many as the panel shows, all one kind, is a real answer, a
+ * wardrobe of loafers say, and is not paid for again.
+ */
+export function keptWithVariety<T extends { items: any[] }>(kept: T[], want: number): T[] | null {
+  if (kept.length < want) return null
+  const seen = new Set<string>()
+  const fresh = kept.filter((k) => {
+    const kind = shoeKindOf(k.items)
+    if (!kind || seen.has(kind)) return false
+    seen.add(kind)
+    return true
+  })
+  if (seen.size < 2 && kept.length < want * 2) return null
+  return [...fresh, ...kept.filter((k) => !fresh.includes(k))].slice(0, want)
+}
 
 /** The site's URL without query/hash — how we recognise the same piece next time. */
 function baseUrl(url: string): string {
@@ -167,8 +191,10 @@ export async function styleExternalPiece(
   // What MYRA already keeps around this piece, in this pool, is the answer
   // when it is complete — judged once, shown every time (lib/styled-ways).
   if (opts.check !== false) {
-    const kept = await getStyledWays(admin, member.member_id, hero.item_id, mode).catch(() => [])
-    if (kept.length >= LOOKS) return { hero: heroView, checked: true, looks: kept }
+    const kept = await getStyledWays(admin, member.member_id, hero.item_id, mode, { limit: 24 }).catch(() => [])
+    // A pair of shoes is the same kind of shoe in every look: nothing to vary.
+    const show = shoeKind(hero) ? (kept.length >= LOOKS ? kept.slice(0, LOOKS) : null) : keptWithVariety(kept, LOOKS)
+    if (show) return { hero: heroView, checked: true, looks: show }
   }
 
   const library = await loadComposableLibrary(row)
@@ -219,7 +245,7 @@ export async function styleExternalPiece(
     // Three occasions compose a pair each; a member who dresses for none
     // gets one composition, so it has to carry the full set on its own.
     const perPass = occasionIds.length ? 2 : LOOKS
-    for (const look of composeMemberVariants(taste, pool as any, hero.item_id, perPass, occ, lens, history, { ownedMode, shuffle: oi + heroShuffle })) {
+    for (const look of composeMemberVariants(taste, pool as any, hero.item_id, perPass, occ, lens, history, { ownedMode, shuffle: oi + heroShuffle, shoeVariety: true })) {
       perOccasion.push({ id, label: id ? (OCCASION_LABEL[id] ?? id) : '', look })
     }
   })
@@ -263,6 +289,10 @@ export async function styleExternalPiece(
       const f = finishOf(i)
       return out.some((j) => Array.from(finishOf(j)).some((id) => f.has(id)))
     }
+    const sameShoes = (i: number) => {
+      const kind = shoeKindOf((composed[i].items as any[]).filter((x) => x.item_id !== hero.item_id))
+      return !!kind && out.some((j) => shoeKindOf(composed[j].items) === kind)
+    }
     const tooSimilar = (i: number) => out.some((j) => tooSimilarVariant(idsOf(i), idsOf(j), hero.item_id))
     const take = (i: number, ok: (i: number) => boolean) => {
       if (out.includes(i) || takenLook.has(sigOf(i)) || !ok(i)) return false
@@ -274,11 +304,14 @@ export async function styleExternalPiece(
     // differently — then loosen only as far as her library forces: a repeated
     // bag or earring, and finally rank order, so this never returns fewer
     // looks than it did before.
-    for (const i of order) {
-      if (out.length >= LOOKS) break
-      const occ = perOccasion[i].id ?? ''
-      if (takenOcc.has(occ)) continue
-      if (take(i, (x) => !tooSimilar(x) && !sharesFinish(x))) takenOcc.add(occ)
+    // A new kind of shoe each time first, then any.
+    for (const ok of [(x: number) => !sameShoes(x), () => true]) {
+      for (const i of order) {
+        if (out.length >= LOOKS) break
+        const occ = perOccasion[i].id ?? ''
+        if (takenOcc.has(occ)) continue
+        if (take(i, (x) => ok(x) && !tooSimilar(x) && !sharesFinish(x))) takenOcc.add(occ)
+      }
     }
     // Room left over (she dresses for fewer occasions than we show): fill it
     // with the reserves rather than showing her two looks when three passed.
