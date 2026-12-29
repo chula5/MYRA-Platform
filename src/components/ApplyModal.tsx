@@ -18,12 +18,12 @@ const PRICE_RANGES = [
 // A starting list to click from; they can also type any brand not listed.
 const BRAND_OPTIONS = [
   'Isabel Marant', 'The Row', 'Totême', 'Khaite', 'Ganni', 'Anine Bing',
-  'Reformation', 'Sézane', 'Zimmermann', 'Staud', 'Nanushka', 'Cult Gaia',
+  'Zimmermann', 'Staud', 'Nanushka', 'Cult Gaia',
   'Jacquemus', 'Loewe', 'Bottega Veneta', 'Saint Laurent', 'Chloé', 'Celine',
   'Prada', 'Miu Miu', 'Max Mara', 'Frame', 'AGOLDE', 'Citizens of Humanity',
   'Vince', 'Theory', 'Aritzia', 'Rouje', 'ME+EM', 'Sandro', 'Maje', 'Ba&sh',
   'Rixo', 'Realisation Par', 'Faithfull the Brand', 'Posse', 'Djerf Avenue',
-  'COS', 'Arket', '& Other Stories', 'Massimo Dutti', 'Twinset', 'Diesel',
+  '& Other Stories', 'Twinset', 'Diesel',
   'DeMellier', 'Cami NYC', 'Skims', 'With Nothing Underneath',
 ]
 

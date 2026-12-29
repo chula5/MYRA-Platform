@@ -30,7 +30,7 @@ export const BRAND_GROUPS: BrandGroup[] = [
     key: 'parisian',
     name: 'Parisian',
     blurb: 'Effortless, a little undone',
-    brands: ['Sézane', 'Isabel Marant', 'Sandro', 'Maje', 'Claudie Pierlot', 'ba&sh', 'A.P.C', 'Soeur', 'Rouje', 'Sessùn', 'Ami Paris', 'Jacquemus'],
+    brands: ['Isabel Marant', 'Sandro', 'Maje', 'Claudie Pierlot', 'ba&sh', 'A.P.C', 'Soeur', 'Rouje', 'Sessùn', 'Ami Paris', 'Jacquemus'],
     more: ['Vanessa Bruno', 'Agnès b.', 'Tara Jarmon', 'Gerard Darel', 'Antik Batik', 'Loulou de Saison', 'Alfie Paris', 'La Veste', 'Mes Demoiselles', 'Maison Magdalena', 'Louise Misha', 'J’amemme', 'Posse'],
   },
   {
@@ -46,7 +46,7 @@ export const BRAND_GROUPS: BrandGroup[] = [
     key: 'tailoring',
     name: 'Polished everyday',
     blurb: 'What you actually wear Monday to Friday',
-    brands: ['ME+EM', 'Wyse', 'Whistles', 'Joseph', 'Jigsaw', 'Toast', 'Aligne', 'Baukjen', 'Mint Velvet', 'Massimo Dutti', 'Vince', 'Veronica Beard'],
+    brands: ['ME+EM', 'Wyse', 'Whistles', 'Joseph', 'Jigsaw', 'Toast', 'Aligne', 'Baukjen', 'Mint Velvet', 'Vince', 'Veronica Beard'],
     more: ['Max&Co', 'Twinset', 'Adolfo Domínguez', 'Leem', 'Serena Bute', 'Tory Burch', 'Brora', 'Rae Feather', 'Kindred of Ireland', 'Lisa Yang', 'palmer//harding', 'Giuliva Heritage', 'DA LUNA London', 'Front Row Shop', 'Attega', 'Vivere London', 'Jovonna London'],
   },
   {
@@ -89,14 +89,14 @@ export const BRAND_GROUPS: BrandGroup[] = [
     key: 'denim',
     name: 'Denim',
     blurb: 'Good jeans first',
-    brands: ['Agolde', 'Frame', 'Mother', 'Citizens of Humanity', 'Re/Done', 'Levi’s', 'R13', 'Paige', 'Diesel'],
+    brands: ['Agolde', 'Frame', 'Mother', 'Citizens of Humanity', 'Re/Done', 'Levi’s', 'R13', 'Diesel'],
     more: ['Haikure', 'Tressé', 'Fortela'],
   },
   {
     key: 'california',
     name: 'California cool',
     blurb: 'Sun-faded, easy, a little boho',
-    brands: ['Reformation', 'Dôen', 'Anine Bing', 'Free People', 'Éterne', 'Simon Miller', 'Varley', 'Staud', 'Cult Gaia', 'L’Académie'],
+    brands: ['Dôen', 'Anine Bing', 'Éterne', 'Simon Miller', 'Varley', 'Staud', 'Cult Gaia', 'L’Académie'],
     more: ['Apparis'],
   },
   {
@@ -111,7 +111,7 @@ export const BRAND_GROUPS: BrandGroup[] = [
     name: 'After dark',
     blurb: 'Slinky, sequinned, a bit of attitude',
     brands: ['The Attico', '16Arlington', 'Magda Butrym', 'Rat & Boa', 'De La Vali', 'Simkhai', 'Rotate', 'David Koma', 'Nensi Dojaka', 'Mônot'],
-    more: ['Seam', 'Studio83', 'Scarlet & Sam', 'Redondo Brand', 'Rumored', 'Saint Art', 'Sloan', 'The Veil'],
+    more: ['Seam', 'Scarlet & Sam', 'Redondo Brand', 'Rumored', 'Saint Art', 'Sloan', 'The Veil'],
   },
   {
     key: 'finish',
@@ -125,7 +125,7 @@ export const BRAND_GROUPS: BrandGroup[] = [
     name: 'Shoes',
     blurb: 'Flats to heels',
     brands: ['Manolo Blahnik', 'Aquazzura', 'Roger Vivier', 'Amina Muaddi', 'Aeyde', 'Le Monde Béryl', 'Loeffler Randall', 'Emme Parsons', 'Anonymous Copenhagen', 'A.Emery', 'Jude', 'Florrie London'],
-    more: ['Herbert Levine', 'Giaborghini', 'Edward Meller', 'Nomasei', 'Carel', 'Jonak', 'Bobbies', 'Capulette Paris', 'Roberto Festa'],
+    more: ['Herbert Levine', 'Giaborghini', 'Edward Meller', 'Carel', 'Jonak', 'Bobbies', 'Capulette Paris', 'Roberto Festa'],
   },
   {
     key: 'jewellery',
