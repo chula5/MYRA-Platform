@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 // Under the manifesto: the pitch on the left, a pick-an-occasion card on the
 // right. Tap an occasion and its three looks swap in. The dots mark pieces you
-// could shop — decorative here, a hint at the real hotspots inside MYRA.
+// could shop — decorative here, drawn like the real hotspots inside MYRA (hotspot/Hotspot).
 type Look = { src: string; name: string; dots: [number, number][] }
 type Occasion = { key: string; label: string; looks: Look[] }
 
@@ -95,7 +95,7 @@ export default function OccasionsSection() {
                           <span
                             key={d}
                             aria-hidden
-                            className="absolute -translate-x-1/2 -translate-y-1/2 w-[clamp(10px,1.3vw,28px)] h-[clamp(10px,1.3vw,28px)] rounded-full bg-[#0A0A0A] ring-[clamp(2px,0.35vw,7px)] ring-white/90 pointer-events-none"
+                            className="absolute -translate-x-1/2 -translate-y-1/2 w-[clamp(14px,1.9vw,42px)] h-[clamp(14px,1.9vw,42px)] rounded-full bg-white/40 backdrop-blur-sm border-[1.5px] border-white/80 shadow-[0_1px_6px_rgba(0,0,0,0.28)] pointer-events-none"
                             style={{ left: `${x}%`, top: `${y}%` }}
                           />
                         ))}

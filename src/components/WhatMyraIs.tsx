@@ -20,7 +20,7 @@ export default function WhatMyraIs() {
         </p>
         <p className={BODY}>
           MYRA keeps a wardrobe of what you already own, styles new pieces with it, watches your brands for new
-          arrivals and sales, and sends you looks for what is coming up. Membership is by application.
+          arrivals and sales, and sends you looks for what is coming up.
         </p>
       </div>
     </section>
