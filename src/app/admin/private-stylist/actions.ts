@@ -92,6 +92,7 @@ import { buildTraitModel, type TraitModel, type TraitItem, type TraitDecision } 
 import { readTrust, trustHeadline, TRAILING, type LookOutcome, type TrustRead } from '@/lib/member-trust'
 import { explainTraits } from '@/lib/member-traits'
 import { type ClimateId } from '@/lib/climate'
+import { askBriefForEye, stylingForAsk } from '@/lib/occasion-styling'
 import { DEFAULT_SCOPE, parsePatternKey, type LearnedRuleMatch } from '@/lib/learning-scope'
 import { tooSimilarVariant, REFERENCE_LENS_WEIGHT, HOUSE_LENS_WEIGHT } from '@/lib/pilot-composer'
 import { pieceVerdicts } from '@/lib/piece-verdicts'
@@ -2243,9 +2244,12 @@ export async function loadComposeHistory(admin: any, memberId: string): Promise<
   return { seenCounts, keptCounts, rejected, rejectedCounts, anchoredIds, passedSignatures, passedAnchors }
 }
 
+/** Composed for an ask held to a recipe: more spares, because the eye also judges the place. */
+const HELD_ASK_LOOKS = 16
+
 async function planDeliveryLooks(
   admin: any,
-  delivery: { member_id: string; occasion: string | null; climate?: ClimateId | null },
+  delivery: { member_id: string; occasion: string | null; climate?: ClimateId | null; request_text?: string | null },
   options: ComposeDeliveryOptions = {},
 ): Promise<{ looks?: PlannedLooks; error?: string }> {
   const { data: member, error: merr } = await admin.from('pilot_member').select('*').eq('member_id', delivery.member_id).single()
@@ -2256,12 +2260,13 @@ async function planDeliveryLooks(
   const library = await loadComposableLibrary(member)
   // A pale piece added today is read before the nightly sweep can reach it.
   await correctPaleColour(admin, library as any, 20)
-  const occ: OccasionContext = { id: delivery.occasion ?? null, climate: delivery.climate ?? null, workDressCode: member.work_dress_code ?? null }
+  const styling = stylingForAsk(delivery.request_text)
+  const occ: OccasionContext = { id: delivery.occasion ?? null, climate: delivery.climate ?? (styling ? 'hot' : null), workDressCode: member.work_dress_code ?? null, styling }
   const lens = await loadPersonaLens(admin, delivery.member_id)
 
   const history = await loadComposeHistory(admin, delivery.member_id)
 
-  const lookCount = Math.max(1, Math.min(6, options.count ?? 3))
+  const lookCount = Math.max(1, Math.min(styling ? HELD_ASK_LOOKS : 6, options.count ?? 3))
   const looks = composeMemberLooks(taste, library, lookCount, occ, lens, history, {
     ownedMode: options.ownedMode ?? 'blend',
     ownedTargetShare: options.ownedTargetShare ?? DEFAULT_OWNED_TARGET_SHARE,
@@ -2286,13 +2291,16 @@ export async function composeDeliveryLooks(deliveryId: string, options: ComposeD
   // eye on the photos, and each piece's size against the retailer. A look that
   // clashes, or holds a piece no longer in her size, never reaches the draft.
   const want = Math.max(1, Math.min(6, options.count ?? 3))
-  const planned = await planDeliveryLooks(admin, delivery, { ...options, count: Math.min(6, want + 2) })
+  const styling = stylingForAsk(delivery.request_text)
+  const planned = await planDeliveryLooks(admin, delivery, { ...options, count: styling ? HELD_ASK_LOOKS : Math.min(6, want + 2) })
   if (planned.error || !planned.looks) return { error: planned.error ?? 'Could not compose' }
-  const judged = await judgeLooksForMember(admin, delivery.member_id, planned.looks, 'unknown')
+  const judged = await judgeLooksForMember(admin, delivery.member_id, planned.looks, 'unknown', askBriefForEye(styling))
   const rank = (i: number) => (judged[i].check?.verdict === 'works' ? 0 : judged[i].check ? 1 : 2)
-  const passing = planned.looks.map((_, i) => i)
+  let passing = planned.looks.map((_, i) => i)
     .filter((i) => lookPasses(judged[i]))
     .sort((a, b) => rank(a) - rank(b) || a - b)
+  // At the beach a "borderline" is a piece that is wrong for sand: fewer looks beat a wrong one.
+  if (styling && passing.some((i) => rank(i) === 0)) passing = passing.filter((i) => rank(i) === 0)
   if (!passing.length && checkDidNotRun(judged)) return { error: CHECK_DOWN_ERROR }
   if (!passing.length) {
     const why = judged.flatMap((j) => j.check?.issues ?? []).slice(0, 3).join(' · ')

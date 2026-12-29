@@ -1,3 +1,4 @@
+import { askBriefForEye, stylingForAsk } from '@/lib/occasion-styling'
 import 'server-only'
 
 // WHAT MYRA CAN ANSWER FROM SOMEWHERE ELSE.
@@ -90,12 +91,13 @@ export async function outfitsFor(
     loadPersonaLens(admin, memberId, opts.stylistId),
     loadComposeHistory(admin, memberId),
   ])
-  const occ: OccasionContext = { id: asked.occasion, climate: null, workDressCode: member.work_dress_code ?? null }
+  const styling = stylingForAsk(opts.words)
+  const occ: OccasionContext = { id: asked.occasion, climate: styling ? 'hot' : null, workDressCode: member.work_dress_code ?? null, styling }
   const want = Math.max(1, Math.min(opts.count ?? LOOKS, 5))
   const composed = composeMemberLooks(taste, library as any, want + 2, occ, lens, history, { ownedMode: 'blend' })
   if (!composed.length) return { looks: [], occasionLabel: asked.label, error: 'Nothing in her size goes together for that right now' }
 
-  const judged = await judgeLooksForMember(admin, memberId, composed, 'none')
+  const judged = await judgeLooksForMember(admin, memberId, composed, 'none', askBriefForEye(styling))
   const rank = (i: number) => (judged[i].check?.verdict === 'works' ? 0 : judged[i].check ? 1 : 2)
   const passing = composed.map((_, i) => i)
     .filter((i) => lookPasses(judged[i]))
