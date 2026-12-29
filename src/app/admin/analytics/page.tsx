@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase-server'
 import AnalyticsChart from './AnalyticsChart'
 import ReferralLinkCard from './ReferralLinkCard'
+import MetaDownloads from './MetaDownloads'
 
 export const dynamic = 'force-dynamic'
 
@@ -375,6 +376,8 @@ export default async function AnalyticsPage() {
         <h1 className="text-[22px] tracking-[0.045em] text-[#4A4E57]">ANALYTICS</h1>
         <p className="text-[11px] tracking-[0.068em] text-[#A8A8A4] mt-1">Landing page · myraassistant.co.uk</p>
       </div>
+
+      <MetaDownloads />
 
       {!tableReady && (
         <div className="border border-[#DCDEE1] bg-[#FBF6EA] rounded-[12px] p-5 mb-8 max-w-[600px]">

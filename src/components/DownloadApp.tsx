@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react'
 import { inNativeApp } from '@/components/me/AppFirstOpen'
 import { trackLandingClick } from '@/components/analytics/LandingTracker'
 import { APP_STORE_URL } from '@/lib/site'
+import { appStoreUrl, readAdCookie } from '@/lib/ad-attribution'
 
 const DISMISSED_KEY = 'myra:app-prompt-closed'
 const QUIET_FOR_MS = 7 * 24 * 60 * 60 * 1000
@@ -28,6 +29,17 @@ function rememberClosed() {
   try { localStorage.setItem(DISMISSED_KEY, String(Date.now())) } catch { /* private browsing */ }
 }
 
+/** The App Store link, naming the ad campaign that brought her when Apple's
+ *  campaign links are switched on (lib/ad-attribution). Plain link until then. */
+function useAppStoreHref(): string {
+  const [href, setHref] = useState(APP_STORE_URL)
+  useEffect(() => {
+    const ad = readAdCookie()
+    setHref(appStoreUrl(ad ? `${ad.source}-${ad.campaign ?? 'ad'}` : null))
+  }, [])
+  return href
+}
+
 const PILL =
   'inline-flex items-center justify-center rounded-full bg-[#0A0A0A] text-white leading-none whitespace-nowrap hover:opacity-85 transition-opacity duration-300'
 
@@ -35,6 +47,7 @@ const PILL =
  *  --myra-app-banner so the nav can slide it away and pages can clear it. */
 export function AppBanner() {
   const [show, setShow] = useState(false)
+  const storeHref = useAppStoreHref()
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -71,7 +84,7 @@ export function AppBanner() {
         <p className="mt-1 text-[15px] leading-tight text-[#6B6B6B] whitespace-nowrap">Free app</p>
       </div>
       <a
-        href={APP_STORE_URL}
+        href={storeHref}
         onClick={() => trackLandingClick('app_download_click')}
         className={`${PILL} shrink-0 h-11 px-4 text-[15px] tracking-[0.06em]`}
       >
@@ -84,6 +97,7 @@ export function AppBanner() {
 /** Desktop: the nav pill and the card that drops from it. */
 export function DownloadAppButton() {
   const [open, setOpen] = useState(false)
+  const storeHref = useAppStoreHref()
 
   // Opens once by itself, unless she closed it this week or has already
   // scrolled on into the page.
@@ -155,7 +169,7 @@ export function DownloadAppButton() {
             </p>
           </div>
           <a
-            href={APP_STORE_URL}
+            href={storeHref}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => trackLandingClick('app_download_click')}

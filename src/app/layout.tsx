@@ -3,6 +3,7 @@ import Script from 'next/script'
 import localFont from 'next/font/local'
 import { FeedProvider } from '@/context/FeedContext'
 import SessionTracker from '@/components/analytics/SessionTracker'
+import AdClickTracker from '@/components/analytics/AdClickTracker'
 import SmoothScroll from '@/components/SmoothScroll'
 import KeyboardSettle from '@/components/KeyboardSettle'
 import TouchActive from '@/components/TouchActive'
@@ -128,6 +129,7 @@ export default function RootLayout({
         <KeyboardSettle />
         <TouchActive />
         <SessionTracker />
+        <AdClickTracker />
         {/* Awin Publisher MasterTag (pub 2988015) — powers Awin affiliate
             tracking + Convert-a-Link, which auto-converts outbound merchant
             links (e.g. Da Luna) into trackable affiliate links. Rakuten still
