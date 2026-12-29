@@ -42,7 +42,7 @@ const FINISH_SLOTS = new Set(['shoe', 'bag', 'jewellery'])
  */
 export const FAMILY_BRACKETS: Record<string, Record<string, Bracket>> = {
   parisian: {
-    'Sézane': 2, 'Isabel Marant': 3, 'Sandro': 2, 'Maje': 2, 'Claudie Pierlot': 2, 'ba&sh': 2, 'A.P.C': 2, 'Soeur': 2,
+    'Isabel Marant': 3, 'Sandro': 2, 'Maje': 2, 'Claudie Pierlot': 2, 'ba&sh': 2, 'A.P.C': 2, 'Soeur': 2,
     'Rouje': 2, 'Sessùn': 2, 'Ami Paris': 3, 'Jacquemus': 3, 'Vanessa Bruno': 2, 'Agnès b.': 2, 'Tara Jarmon': 2,
     'Gerard Darel': 2, 'Antik Batik': 2, 'Loulou de Saison': 2, 'Alfie Paris': 2, 'La Veste': 2, 'Mes Demoiselles': 2,
     'Maison Magdalena': 2, 'Louise Misha': 2, 'J’amemme': 2, 'Posse': 2,
@@ -57,7 +57,7 @@ export const FAMILY_BRACKETS: Record<string, Record<string, Bracket>> = {
   },
   tailoring: {
     'ME+EM': 2, 'Wyse': 2, 'Whistles': 1, 'Joseph': 3, 'Jigsaw': 1, 'Toast': 2, 'Aligne': 1, 'Baukjen': 1,
-    'Mint Velvet': 1, 'Massimo Dutti': 1, 'Vince': 2, 'Veronica Beard': 3, 'Max&Co': 2, 'Twinset': 2,
+    'Mint Velvet': 1, 'Vince': 2, 'Veronica Beard': 3, 'Max&Co': 2, 'Twinset': 2,
     'Adolfo Domínguez': 2, 'Leem': 1, 'Serena Bute': 2, 'Tory Burch': 3, 'Brora': 2, 'Rae Feather': 2,
     'Kindred of Ireland': 2, 'Lisa Yang': 3, 'palmer//harding': 3, 'Giuliva Heritage': 3, 'DA LUNA London': 2,
     'Front Row Shop': 1, 'Attega': 2, 'Vivere London': 2, 'Jovonna London': 2,
@@ -95,10 +95,10 @@ export const FAMILY_BRACKETS: Record<string, Record<string, Bracket>> = {
   },
   denim: {
     'Agolde': 2, 'Frame': 2, 'Mother': 2, 'Citizens of Humanity': 2, 'Re/Done': 3, 'Levi’s': 1, 'R13': 3,
-    'Paige': 2, 'Diesel': 2, 'Haikure': 2, 'Tressé': 2, 'Fortela': 3,
+    'Diesel': 2, 'Haikure': 2, 'Tressé': 2, 'Fortela': 3,
   },
   california: {
-    'Reformation': 2, 'Dôen': 2, 'Anine Bing': 2, 'Free People': 1, 'Éterne': 2, 'Simon Miller': 2, 'Varley': 2,
+    'Dôen': 2, 'Anine Bing': 2, 'Éterne': 2, 'Simon Miller': 2, 'Varley': 2,
     'Staud': 2, 'Cult Gaia': 3, 'L’Académie': 2, 'Apparis': 1,
   },
   australian: {
@@ -107,7 +107,7 @@ export const FAMILY_BRACKETS: Record<string, Record<string, Bracket>> = {
   },
   night: {
     'The Attico': 4, '16Arlington': 3, 'Magda Butrym': 4, 'Rat & Boa': 2, 'De La Vali': 2, 'Simkhai': 3,
-    'Rotate': 2, 'David Koma': 4, 'Nensi Dojaka': 4, 'Mônot': 3, 'Seam': 2, 'Studio83': 2, 'Scarlet & Sam': 2,
+    'Rotate': 2, 'David Koma': 4, 'Nensi Dojaka': 4, 'Mônot': 3, 'Seam': 2, 'Scarlet & Sam': 2,
     'Redondo Brand': 2, 'Rumored': 2, 'Saint Art': 2, 'Sloan': 2, 'The Veil': 2,
   },
   finish: {
@@ -118,7 +118,7 @@ export const FAMILY_BRACKETS: Record<string, Record<string, Bracket>> = {
   shoes: {
     'Manolo Blahnik': 4, 'Aquazzura': 4, 'Roger Vivier': 4, 'Amina Muaddi': 4, 'Aeyde': 3, 'Le Monde Béryl': 3,
     'Loeffler Randall': 2, 'Emme Parsons': 3, 'Anonymous Copenhagen': 2, 'A.Emery': 2, 'Jude': 2,
-    'Florrie London': 2, 'Herbert Levine': 3, 'Giaborghini': 3, 'Edward Meller': 3, 'Nomasei': 3, 'Carel': 2,
+    'Florrie London': 2, 'Herbert Levine': 3, 'Giaborghini': 3, 'Edward Meller': 3, 'Carel': 2,
     'Jonak': 1, 'Bobbies': 1, 'Capulette Paris': 2, 'Roberto Festa': 3,
   },
 }

@@ -107,7 +107,7 @@ describe('controlled brand groups', () => {
     // Normalisation: case, accents, and "&" spellings all resolve.
     expect(brandGroupsForBrand('RIXO')).toEqual(['contemporary'])
     expect(brandGroupsForBrand('Bec + Bridge')).toEqual(['australian'])
-    expect(brandGroupsForBrand('Sezane')).toEqual(['parisian'])
+    expect(brandGroupsForBrand('Sessun')).toEqual(['parisian'])
     // A brand in no controlled list has no membership.
     expect(brandGroupsForBrand('Some Unknown Label')).toEqual([])
     expect(brandGroupsForBrand(null)).toEqual([])
