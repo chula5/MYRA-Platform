@@ -62,6 +62,25 @@ export function stylingFor(occasion: string, now = new Date()): OccasionStyling 
   return r ? { label, sections: r.sections, never: r.never, modifiers: r.modifiers } : null
 }
 
+/** The recipes her own asks are held to when MYRA composes for her. Others are read by Browse and Events only. */
+const HELD_ASKS = new Set(['beach'])
+
+/**
+ * The occasion in a member's ask ("A holiday · Day · somewhere hot · Beach"),
+ * for the composer. The composer only knew "travel" and "hot", so the beach
+ * itself was lost on the way (Chloe, 2026-12-29).
+ */
+export function stylingForAsk(words: string | null | undefined): OccasionStyling | null {
+  const r = readOccasion(words ?? '')
+  return r && HELD_ASKS.has(r.recipe.key) ? { label: r.recipe.title, sections: r.sections, never: r.never, modifiers: r.modifiers } : null
+}
+
+/** The same, said to MYRA's eye, so it judges the look for where it will be worn. */
+export function askBriefForEye(o: OccasionStyling | null): string | undefined {
+  if (!o) return undefined
+  return `She asked for this outfit for: ${o.label}. Judge it for that place. A look she could not sensibly wear there (city, office or evening clothes at the beach, a heel on sand) clashes, however well the pieces go together. So does a look whose shoe photo shows something that is not a shoe.`
+}
+
 const slotOf = (type: unknown) => slotForItemType(String(type ?? '') as never) as string
 /** Filed as a shoe, a bag or a top, and by its own name not one: "Tailored Daddy Bootcut Pants", a phone pouch, "Oriana knitted skirt", "Aurelie Abito Canotta" (abito: a dress). */
 export function misfiled(it: RecipePiece): boolean {

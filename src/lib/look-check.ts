@@ -283,6 +283,8 @@ export async function judgeLooksForMember(
   memberId: string,
   looks: { items: any[] }[],
   sizeRefresh: 'none' | 'unknown' | 'all' = 'unknown',
+  /** What she asked for this time, read with her profile. */
+  brief?: string,
 ): Promise<JudgedLook[]> {
   // Everything MYRA knows about her, not only her profile: her pictures, her
   // archival looks, the looks she kept and her own wardrobe (lib/member-memory).
@@ -291,7 +293,7 @@ export async function judgeLooksForMember(
     memberMemory(memberId).then((m) => m.text).catch(() => loadClientDescription(admin, memberId)),
     checkSizesForMember(admin, memberId, looks.flatMap((l) => l.items), sizeRefresh),
   ])
-  const checks = await Promise.all(looks.map((l) => checkLook(l.items, description)))
+  const checks = await Promise.all(looks.map((l) => checkLook(l.items, brief ? `${description}\n\n${brief}` : description)))
   return looks.map((l, i) => ({
     check: checks[i],
     sizes: Object.fromEntries(

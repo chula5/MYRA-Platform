@@ -74,6 +74,8 @@ export interface OccasionRecipe {
   /** Extra nevers for one end of the year. */
   neverCold?: RecipeNevers
   neverWarm?: RecipeNevers
+  /** Dressed for heat whatever the month: a beach asked for in December is still a beach. */
+  alwaysWarm?: boolean
 }
 
 // ── Shared words ──────────────────────────────────────────────────────────────
@@ -196,6 +198,54 @@ const DINNER_SMART_WARM: RecipeSection[] = [
   { ...DINNER_SMART_COLD[1], types: ['blouse', 'bodysuit', 'knitwear'], words: ['silk', 'satin', 'lace', 'sheer', 'halter', 'cami', 'camisole', 'fine knit'], colours: undefined },
   SMART_SHOE_WARM,
   { key: 'dress', title: 'OR ONE DRESS', line: 'Or one dress in silk, and nothing else to think about.', types: ['slip_dress', 'midi_dress'], words: ['silk', 'satin', 'slip', 'crepe'], need: true, max: 3 },
+]
+
+// THE BEACH (Chloe, 2026-12-29: "these aren't beach looks"). She asked for the
+// beach and was given black culottes with a check tote, a satin top with
+// glitter jeans, and an organza bow blouse with ivory tailoring. Every garment
+// has to be a cloth you would wear on sand, the shoe flat, the bag a basket.
+const BEACH_CLOTH = ['linen', 'cotton', 'poplin', 'voile', 'crochet', 'gauze', 'broderie', 'cheesecloth', 'seersucker', 'muslin', 'ramie']
+const BEACH_LIGHT = ['white', 'cream', 'camel', 'blue', 'yellow', 'orange', 'pink', 'green', 'red', 'multicolour']
+const BEACH_TOO_SMART = ['twill', 'sateen', 'faille', 'taffeta', 'culotte', 'chino', 'cargo', 'utility', 'military', 'jersey', 'crop', 'pleat', 'pleated', 'darted', 'leather']
+const BEACH: RecipeSection[] = [
+  {
+    key: 'dress', title: 'THE DRESS YOU THROW ON', line: 'Cotton or linen, loose enough to go over a swimsuit.',
+    types: ['maxi_dress', 'midi_dress', 'mini_dress', 'shirt_dress', 'slip_dress'],
+    words: [...BEACH_CLOTH, 'beach', 'kaftan', 'caftan', 'sundress'], need: true, colours: BEACH_LIGHT, max: 5,
+  },
+  {
+    key: 'top', title: 'OR A LIGHT TOP', line: 'A cotton vest, a crochet top or a linen shirt left open.',
+    types: ['blouse', 'shirt', 't-shirt', 'knitwear'],
+    words: [...BEACH_CLOTH, 'tank', 'cami'], need: true, colours: BEACH_LIGHT,
+    avoid: ['oxford', 'collar', 'cuff', 'bow', 'crew', 'cardigan', 'winter', 'high neck', 'long sleeve', 'long-sleeve'], max: 4,
+  },
+  {
+    key: 'bottom', title: 'WITH SOMETHING LOOSE', line: 'A cotton skirt or shorts, in a pale or bright colour.',
+    types: ['shorts', 'skirt'],
+    words: BEACH_CLOTH, need: true, onlyColours: BEACH_LIGHT, avoid: BEACH_TOO_SMART, max: 4,
+  },
+  {
+    // Plain "cotton" on a trouser is most often a tailored one.
+    key: 'trouser', title: 'OR A LINEN TROUSER', line: 'Loose and pale, rolled at the ankle.',
+    types: ['trousers'],
+    words: ['linen', 'voile', 'gauze', 'seersucker', 'cheesecloth', 'muslin', 'ramie', 'crochet', 'broderie', 'drawstring'], need: true,
+    onlyColours: BEACH_LIGHT, avoid: BEACH_TOO_SMART, max: 3,
+  },
+  {
+    key: 'shoe', title: 'THE FLAT SANDAL', line: 'Flat, and easy to kick off.',
+    types: ['sandal'], avoid: ['heel', 'heeled', 'kitten', 'wedge', 'platform', 'block', 'suede', 'croc', 'croco', 'patent'], words: ['flat', 'slide', 'leather', 'raffia', 'thong'], max: 3,
+  },
+  {
+    key: 'slide', title: 'OR A SLIDE', line: 'A slide or an espadrille.',
+    types: ['flat', 'mule'], words: ['slide', 'espadrille', 'espadrilles', 'sandal', 'thong', 'raffia', 'flip flop', 'flip-flop', 'fisherman'], need: true,
+    avoid: ['heel', 'heeled', 'wedge', 'platform'], max: 3,
+  },
+  {
+    key: 'bag', title: 'THE BASKET', line: 'Raffia, straw or canvas, big enough for a towel.',
+    types: ['tote', 'shoulder_bag', 'structured_bag', 'crossbody'],
+    words: ['raffia', 'straw', 'basket', 'crochet', 'canvas', 'linen', 'jute', 'wicker', 'rattan'], need: true,
+    avoid: ['laptop', 'lunch', 'case', 'monogram', 'coated', 'bowling', 'travel', 'charm', 'pouch', 'leather', 'moon', 'bows', 'pearls', 'lizard', 'croc'], max: 3,
+  },
 ]
 
 // ── The recipes ───────────────────────────────────────────────────────────────
@@ -484,6 +534,16 @@ export const OCCASION_RECIPES: OccasionRecipe[] = [
     },
     never: { types: ['clutch', 'heel', 'slip_dress', 'mini_dress'], words: [...SHINE, 'satin', 'stiletto', 'gown', 'evening'] },
   },
+  {
+    key: 'beach', title: 'THE BEACH',
+    phrases: ['beach', 'the beach', 'beach day', 'beach club', 'beach bar', 'beach lunch', 'beach holiday', 'poolside', 'by the pool', 'pool day'],
+    formality: [1, 2], time: 2, alwaysWarm: true,
+    sections: { cold: BEACH, warm: BEACH },
+    never: {
+      types: ['blazer', 'jacket', 'coat', 'trench', 'cape', 'gilet', 'boot', 'heel', 'sneaker', 'jeans', 'corset', 'clutch'],
+      words: [...SHINE, 'satin', 'organza', 'tailored', 'suit', 'tux', 'tuxedo', 'evening', 'gown', 'pencil', 'bolero', 'cashmere', 'cord', 'velour', 'boucle', 'bouclé', 'denim', 'sweater', 'jumper'],
+    },
+  },
 ]
 
 // ── Reading her words ────────────────────────────────────────────────────────
@@ -571,7 +631,8 @@ export function readOccasion(raw: string, opts: ReadOccasionOpts = {}): Occasion
   let warmthFrom: OccasionReading['warmthFrom']
   const saidCold = COLD_WORDS.test(text)
   const saidWarm = WARM_WORDS.test(text)
-  if (saidCold !== saidWarm) { warmth = saidCold ? 'cold' : 'warm'; warmthFrom = 'said' }
+  if (recipe.alwaysWarm) { warmth = 'warm'; warmthFrom = 'said' }
+  else if (saidCold !== saidWarm) { warmth = saidCold ? 'cold' : 'warm'; warmthFrom = 'said' }
   else if (opts.climate) { warmth = opts.climate === 'warm' || opts.climate === 'hot' ? 'warm' : 'cold'; warmthFrom = 'climate' }
   else { warmth = warmthForMonth(opts.month ?? ((opts.now ?? new Date()).getMonth() + 1)); warmthFrom = 'month' }
 

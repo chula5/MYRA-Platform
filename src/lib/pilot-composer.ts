@@ -37,6 +37,7 @@ import { isOwnedItem, ownedBrandLabel, estimatedValueOf } from '@/lib/wardrobe/o
 import { traitBlocked, traitPenalty, type TraitModel } from '@/lib/member-traits'
 import { COMPOSER_GATE, COMPOSER_GATE_CORE, isNotAShoe, passesStylingGate, shoeKind } from '@/lib/review-checks'
 import { climateReason, climateScore, type ClimateId } from '@/lib/climate'
+import { occasionPull, suitsOccasion, type Hold, type OccasionStyling } from '@/lib/occasion-styling'
 
 // ── Persona lens ────────────────────────────────────────────────────────────
 // A member can be assigned a stylist persona. Its envelope — the mean and
@@ -209,6 +210,8 @@ export interface OccasionContext {
   climate?: ClimateId | null
   /** Her office's dress code: on work occasions a floor on how dressed a look must read. */
   workDressCode?: WorkDressCode | null
+  /** What she is dressing for, when MYRA has a recipe asks are held to (the beach). It outranks the type prior. */
+  styling?: OccasionStyling | null
 }
 
 const BAND_RANK = { casual: 0, mid: 1, dressy: 2 } as const
@@ -248,6 +251,8 @@ function pseudoVec(item: ItemWithBrand): number[] {
 // ~[-0.35, 0.15]: the type prior for the occasion, nothing else.
 export function occasionItemScore(occ: OccasionContext | undefined, item: ItemWithBrand): number {
   if (!occ) return 0
+  // "Travel" favours jeans, knitwear and flats: right for a flight, wrong for the beach.
+  if (occ.styling) return 2 * occasionPull(item as any, occ.styling)
   let s = 0
   const prior = occ.id ? OCCASION_TYPE_PRIOR[occ.id] : undefined
   if (prior) {
@@ -772,7 +777,9 @@ function extraSlotsFor(occ: OccasionContext | undefined): ExtraSlot[] {
   const slots: ExtraSlot[] = []
   if (climate === 'cold') slots.push({ slot: 'outerwear', required: true })
   else if (climate !== 'hot') slots.push({ slot: 'outerwear', required: false })
-  slots.push({ slot: 'jewellery', required: false })
+  // A held occasion says what it is made of; one that names no jewellery (the beach) gets none.
+  const wantsJewellery = !occ?.styling || occ.styling.sections.some((s) => s.types.some((t) => slotForItemType(t as any) === 'jewellery'))
+  if (wantsJewellery) slots.push({ slot: 'jewellery', required: false })
   return slots
 }
 
@@ -938,7 +945,14 @@ export function composeMemberLooks(
   // thin the pool gets, so this gate sits OUTSIDE the starvation net — the old
   // net released all four gates together, and one over-tight preference was
   // enough to put houndstooth wool trousers in a hot-holiday look.
-  const weatherOk = inStock.filter((i) => !climateReason(occ?.climate, i as any))
+  const inWeather = inStock.filter((i) => !climateReason(occ?.climate, i as any))
+  // Where she is going is not a preference either. Held to the occasion's
+  // recipe, loosened a step at a time when the pool is thin, never let go of:
+  // what is plainly wrong for the beach stays out at every step.
+  const held = (hold: Hold) => inWeather.filter((i) => suitsOccasion(i as any, occ!.styling!, hold))
+  const weatherOk = !occ?.styling
+    ? inWeather
+    : (['strict', 'types'] as Hold[]).map(held).find(canBuildLooks) ?? held('nevers')
 
   const preferred = weatherOk.filter(
     (i) => avoidReasons(t.prefs, i as any).length === 0 &&
@@ -958,7 +972,7 @@ export function composeMemberLooks(
     ? preferred
     : canBuildLooks(weatherOk)
       ? weatherOk
-      : inStock
+      : occ?.styling ? weatherOk : inStock
   const usable = withoutBanned(t, preferLovedShoes(t, usableBase), undefined)
 
   const itemScore = (i: ItemWithBrand) =>
